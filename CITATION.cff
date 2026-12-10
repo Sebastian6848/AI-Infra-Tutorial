@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "引用本教程时，请附上相关章节链接或所用的 PDF 版本。"
+title: "AI Infra 学习教程（AI Infrastructure Tutorial）"
+authors:
+  - family-names: Sebastian
+url: "https://github.com/Sebastian6848/AI-Infra-Tutorial"
+abstract: "面向大模型工程师、系统开发者和初学者的开源中文 AI 基础设施教程，涵盖模型执行建模、模型架构的资源消耗、训练与推理负载，以及加速器架构。"
+keywords:
+  - AI infrastructure
+  - large language models
+  - LLM inference
+  - LLM training
+  - KV cache
+  - accelerator architecture
+  - 大模型系统
+preferred-citation:
+  type: book
+  title: "AI Infra 学习教程（AI Infrastructure Tutorial）"
+  authors:
+    - family-names: Sebastian
+  url: "https://github.com/Sebastian6848/AI-Infra-Tutorial"
