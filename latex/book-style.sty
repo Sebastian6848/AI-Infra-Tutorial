@@ -1,11 +1,11 @@
 \NeedsTeXFormat{LaTeX2e}
 \ProvidesPackage{book-style}
 
-\RequirePackage[a4paper,hmargin=23mm,top=25mm,bottom=25mm,headheight=24pt]{geometry}
+\RequirePackage[a4paper,hmargin=19mm,top=21mm,bottom=21mm,headheight=23pt,headsep=5mm,footskip=10mm]{geometry}
 \RequirePackage{amsmath}
 \RequirePackage{unicode-math}
 \RequirePackage[table]{xcolor}
-\RequirePackage{graphicx}
+\RequirePackage{graphicx,flafter}
 \RequirePackage{tikz}
 \usetikzlibrary{arrows.meta,backgrounds,fit}
 \RequirePackage{booktabs,longtable,array,ragged2e}
@@ -63,15 +63,15 @@
     format={\raggedright\sffamily\bfseries\color{BookBlue}},
     nameformat={\Large\color{BookTeal}},
     titleformat={\huge},
-    beforeskip=18pt, afterskip=26pt
+    beforeskip=7pt, afterskip=16pt
   },
   section = {
     format={\raggedright\Large\sffamily\bfseries\color{BookBlue}},
-    aftername=\quad, beforeskip=2.3ex plus .6ex, afterskip=.9ex
+    aftername=\quad, beforeskip=1.95ex plus .45ex, afterskip=.65ex
   },
   subsection = {
     format={\raggedright\large\sffamily\bfseries\color{BookInk}},
-    aftername=\quad, beforeskip=1.8ex plus .5ex, afterskip=.6ex
+    aftername=\quad, beforeskip=1.5ex plus .4ex, afterskip=.5ex
   }
 }
 \setcounter{secnumdepth}{2}
@@ -79,19 +79,21 @@
 \setlength{\cftchapnumwidth}{2em}
 \setlength{\cftsecindent}{2em}
 \setlength{\cftsecnumwidth}{3.1em}
-\setlength{\cftbeforechapskip}{10pt}
-\setlength{\cftbeforesecskip}{2pt}
-\renewcommand{\cfttoctitlefont}{\Huge\sffamily\bfseries\color{BookBlue}}
+\setlength{\cftbeforetoctitleskip}{13pt}
+\setlength{\cftaftertoctitleskip}{17pt}
+\setlength{\cftbeforechapskip}{7pt}
+\setlength{\cftbeforesecskip}{1pt}
+\renewcommand{\cfttoctitlefont}{\huge\sffamily\bfseries\color{BookBlue}}
 \renewcommand{\cftchapfont}{\sffamily\bfseries\color{BookBlue}}
 
 \setlength{\parindent}{2\ccwd}
-\setlength{\parskip}{3pt plus 1pt}
-\linespread{1.22}
+\setlength{\parskip}{2pt plus .7pt}
+\linespread{1.15}
 \setlength{\emergencystretch}{1.75em}
 \raggedbottom
-\clubpenalty=8000
-\widowpenalty=8000
-\displaywidowpenalty=8000
+\clubpenalty=4500
+\widowpenalty=4500
+\displaywidowpenalty=3000
 \allowdisplaybreaks[1]
 \setlist{nosep,topsep=4pt,leftmargin=*}
 
@@ -119,7 +121,7 @@
   book box/.style={
     enhanced, breakable, sharp corners, boxrule=0pt,
     boxsep=0pt, left=9pt, right=9pt, top=7pt, bottom=7pt,
-    before skip=8pt, after skip=8pt,
+    before skip=6pt, after skip=6pt,
     fonttitle=\sffamily\bfseries, coltitle=BookInk,
     colbacktitle=BookBlue!12, colback=BookTint,
     borderline west={1.25pt}{0pt}{BookBlue},
@@ -138,17 +140,34 @@
 \newtcolorbox{BookQuote}{book box,colback=BookStripe}
 
 \newenvironment{BookTable}{%
-  \par\begingroup\small\renewcommand{\arraystretch}{1.22}%
-  \setlength{\LTpre}{5pt}\setlength{\LTpost}{6pt}%
+  \par\begingroup\small\renewcommand{\arraystretch}{1.17}%
+  \setlength{\LTpre}{4pt}\setlength{\LTpost}{4pt}%
   \setlength{\tabcolsep}{5pt}\arrayrulecolor{BookRule}%
 }{\endgroup\par}
 \newcolumntype{B}[1]{>{\RaggedRight\arraybackslash\hspace{0pt}}p{#1}}
 \newcommand{\BookTableHead}{\rowcolor{BookBlue!13}}
 \newcommand{\BookTableStripe}{\rowcolor{BookStripe}}
 
-\newcommand{\BookFigure}[2][1]{%
-  \par\addvspace{6pt}%
-  \noindent\makebox[\linewidth]{%
-    \includegraphics[width=#1\linewidth,height=.38\textheight,keepaspectratio]{#2}%
-  }\par\addvspace{6pt}%
+\newcommand{\BookTableNote}[2]{%
+  \multicolumn{#1}{@{}B{\linewidth}@{}}{%
+    \vspace{2pt}\small\color{BookMuted}#2%
+  }\\%
+}
+
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+\renewcommand{\topfraction}{.86}
+\renewcommand{\bottomfraction}{.7}
+\renewcommand{\textfraction}{.14}
+\renewcommand{\floatpagefraction}{.78}
+\setlength{\textfloatsep}{9pt plus 2pt minus 2pt}
+\setlength{\floatsep}{7pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+
+\newcommand{\BookFigure}[2][.96]{%
+  \begin{figure}[htbp]
+    \centering
+    \includegraphics[width=#1\linewidth,height=.36\textheight,keepaspectratio]{#2}%
+  \end{figure}%
 }

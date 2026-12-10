@@ -22,7 +22,7 @@
 
 而在模型驱动的应用（例如 Agent）中，大量原本需要手写规则的判断逻辑上移到了模型接口与上下文（Context）之中。上下文指本次调用中模型可以看见的全部信息，包括系统指令、检索参考材料、历史对话以及此前调用工具返回的日志。模型参数可以纹丝不动，开发者只需修改几行提示词、换一批检索材料或开放几个工具，就能彻底改变系统的对外行为。此时代码不再事无巨细地包办所有分支判断，而是退居为“组织上下文、把决策交给模型、再代模型执行受权限管控的工具（读写文件、跑单元测试）并将结果喂回下一轮上下文”的协调骨架。
 
-\BookFigure{figures/diagram-01-02.pdf}
+\input{figures/application-paths}
 
 这种编程抽象的上移，对底层系统产生了两项极其深远的连锁影响：
 
@@ -119,6 +119,7 @@
 \midrule
 \endfoot
 \bottomrule
+\BookTableNote{4}{注：全书统一时间与容量换算约定。时间上 \BookCode{1 ms = 1,000 μs}，\BookCode{1 μs = 1,000 ns}；容量和字节计数中，\BookCode{KB/MB/GB/TB} 采用十进制 $10^3, 10^6, 10^9, 10^{12}$ bytes，\BookCode{KiB/MiB/GiB} 采用二进制 $2^{10}, 2^{20}, 2^{30}$ bytes；网络与链路标称常用 \BookCode{bit/s}，\BookCode{1 byte = 8 bit}。}
 \endlastfoot
 访问一级缓存（L1 Cache） & 0.5 ns & 半纳秒 & 紧贴计算核心的超快工作台 \\
 \BookTableStripe 分支预测错误后的恢复 & 5 ns & 5 纳秒 & 猜错代码跳转方向导致的流水线清空税 \\
@@ -132,7 +133,6 @@
 \BookTableStripe 机械磁盘寻道（Disk Seek） & 10,000,000 ns & 10 ms & 机械磁头物理移动，比主存慢十万倍 \\
 从机械磁盘连续读取 \BookCode{1 MB} & 20,000,000 ns & 20 ms & 外存顺序吞吐 \\
 \BookTableStripe 数据包从加州往返荷兰 & 150,000,000 ns & 150 ms & 跨越洲际光缆的物理光速极限 \\
-（注：全书统一时间与容量换算约定。时间上 \BookCode{1 ms = 1,000 μs}，\BookCode{1 μs = 1,000 ns}；容量和字节计数中，\BookCode{KB/MB/GB/TB} 采用十进制 $10^3, 10^6, 10^9, 10^{12}$ bytes，\BookCode{KiB/MiB/GiB} 采用二进制 $2^{10}, 2^{20}, 2^{30}$ bytes；网络与链路标称常用 \BookCode{bit/s}，\BookCode{1 byte = 8 bit}。） &  &  &  \\
 \end{longtable}
 \end{BookTable}
 
@@ -331,12 +331,12 @@ T_{\text{step}} \approx \max\left( \frac{B \, F_1}{\Pi}, \; \frac{R_W + B \, R_{
 \midrule
 \endfoot
 \bottomrule
+\BookTableNote{5}{注：此处的吞吐计入了 Prefill 输入处理在内的整批总耗时，TPOT 则以首末输出之间的总耗时除以 \BookCode{255} 个间隔来刻画用户体验到的出字节奏。}
 \endlastfoot
 1 & 37.31 & 1.0 倍 & 26.53 & 基准（1.00 倍） \\
 \BookTableStripe 4 & 141.73 & 3.8 倍 & 26.97 & 几乎持平（+1.7\%） \\
 16 & 479.33 & 12.8 倍 & 29.30 & 温和拉长（+10.4\%） \\
 \BookTableStripe 64 & 1,164.94 & 31.2 倍 & 40.48 & 拉长 52.6\% \\
-（注：此处的吞吐计入了 Prefill 输入处理在内的整批总耗时，TPOT 则以首末输出之间的总耗时除以 \BookCode{255} 个间隔来刻画用户体验到的出字节奏。） &  &  &  &  \\
 \end{longtable}
 \end{BookTable}
 

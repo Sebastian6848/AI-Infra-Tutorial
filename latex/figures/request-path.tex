@@ -1,29 +1,30 @@
-\par\begin{center}
+\begin{figure}[htbp]
+\centering
 \begin{tikzpicture}[
   stage/.style={
     draw=BookBlue!55, fill=white, rounded corners=1.5pt,
-    text width=41mm, inner xsep=2mm, inner ysep=2.5mm,
-    minimum height=15mm, align=center, font=\small\sffamily
+    text width=44mm, inner xsep=2mm, inner ysep=2.5mm,
+    minimum height=17mm, align=center, font=\small\sffamily
   },
   flow arrow/.style={-{Stealth[length=2mm]}, BookBlue, semithick}
 ]
   \node[stage] (app) at (0,0) {\textbf{应用层}\\组织上下文};
-  \node[stage] (gateway) at (5.5,0) {\textbf{服务入口}\\鉴权、限流};
-  \node[stage] (route) at (11,0) {\textbf{服务路由器}\\选择负载合适的推理实例};
-  \node[stage] (scheduler) at (11,-2.45)
+  \node[stage] (gateway) at (5.55,0) {\textbf{服务入口}\\鉴权、限流};
+  \node[stage] (route) at (11.1,0) {\textbf{服务路由器}\\选择负载合适的推理实例};
+  \node[stage] (scheduler) at (11.1,-3.1)
     {\textbf{实例调度器}\\分词、分配 KV 槽、组 Batch};
-  \node[stage] (host) at (5.5,-2.45) {\textbf{主机 CPU}\\提交算子指令};
-  \node[stage] (accelerator) at (0,-2.45)
+  \node[stage] (host) at (5.55,-3.1) {\textbf{主机 CPU}\\提交算子指令};
+  \node[stage] (accelerator) at (0,-3.1)
     {\textbf{加速器集群}\\执行 Prefill / Decode 计算};
 
+  \node[anchor=south west,inner sep=0pt,font=\small\sffamily\bfseries,text=BookTeal]
+    (instance title) at ([yshift=1.8mm]accelerator.north west) {选中的推理实例};
   \begin{scope}[on background layer]
     \node[
-      fit=(scheduler)(host)(accelerator), inner sep=3mm,
+      fit=(scheduler)(host)(accelerator)(instance title), inner sep=2.5mm,
       draw=BookRule, fill=BookTint, rounded corners=2pt
     ] {};
   \end{scope}
-  \node[anchor=north west,font=\small\sffamily\bfseries,text=BookTeal]
-    at (-2.25,-1.35) {选中的推理实例};
 
   \draw[flow arrow] (app) -- (gateway);
   \draw[flow arrow] (gateway) -- (route);
@@ -31,4 +32,4 @@
   \draw[flow arrow] (scheduler) -- (host);
   \draw[flow arrow] (host) -- (accelerator);
 \end{tikzpicture}
-\end{center}\par
+\end{figure}

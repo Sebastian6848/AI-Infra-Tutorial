@@ -215,6 +215,7 @@ F_{\text{attn}} = 4 n_Q d_h N_{\text{pair}}
 \midrule
 \endfoot
 \bottomrule
+\BookTableNote{5}{表 2-1：Qwen3-8B 模型计算模块与张量维度拆解（全模型共 $8,190,735,360 \approx 8.19\text{ B}$ 参数，包含归一化缩放向量等非矩阵参数；表内主矩阵权重按 36 层与首尾汇总）。}
 \endlastfoot
 \textbf{输入端} & Token Embedding & $151,936 \times 4096$ & $622,329,856$ & 词元查表，非 GEMM，几乎无 FLOPs \\
 \BookTableStripe \textbf{注意力（$\times 36$ 层）} & $W_Q$ & $4096 \times 4096$ & $16,777,216$ & 32 个 Q 头，每头 $d_h = 128$ \\
@@ -224,7 +225,6 @@ F_{\text{attn}} = 4 n_Q d_h N_{\text{pair}}
 \BookTableStripe \textbf{FFN（$\times 36$ 层）} & $W_{\text{gate}},\; W_{\text{up}}$（各 1 个） & $4096 \times 12288$ & $50,331,648 \times 2$ & SwiGLU 双分支升维，BF16 占 $96\text{ MiB/矩阵}$ \\
 \textbf{FFN（$\times 36$ 层）} & $W_{\text{down}}$ & $12288 \times 4096$ & $50,331,648$ & 降维回隐藏空间 \\
 \BookTableStripe \textbf{输出端} & LM Head & $4096 \times 151,936$ & $622,329,856$ & 仅对最后 $m_{\text{out}} = B$ 个位置做投影 \\
-\emph{表 2-1：Qwen3-8B 模型计算模块与张量维度拆解（全模型共 $8,190,735,360 \approx 8.19\text{ B}$ 参数，包含归一化缩放向量等非矩阵参数；表内主矩阵权重按 36 层与首尾汇总）。} &  &  &  &  \\
 \end{longtable}
 \end{BookTable}
 

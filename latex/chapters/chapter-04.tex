@@ -170,10 +170,12 @@ NVLink-C2C 芯片间链路 & 1.3 pJ / bit & 10.4 pJ / byte & NVIDIA Grace Hopper
 \BookTableStripe HBM2 堆叠显存 & 3.97 pJ / bit & 31.76 pJ / byte & MICRO 2017（28 nm DRAM 模型） \\
 LPDDR 低功耗内存 & 640 pJ / 32-bit 字 & 160 pJ / byte & Horowitz ISSCC 2014（45 nm） \\
 \BookTableStripe 16 位浮点乘加（2 FLOPs） & 1.5 pJ / 次 & 0.75 pJ / FLOP & Dally Hot Chips 2023（45 nm） \\
-从表中首先可以看出，搬运一个权重的能量成本，远高于使用改权重的成本（0.75 pJ / FLOP）。 &  &  &  \\
-\BookTableStripe 此外，特别值得留意 HBM2 的内部能耗分解：在那看似不起眼的 \BookCode{3.97 pJ/bit} 里，DRAM 存储阵列内部送到最底层基底裸片（Base Die）就吃掉了 \BookCode{2.24 pJ/bit}，打开存储行（行激活）占 \BookCode{1.21 pJ/bit}，真正通过硅中介层跨过物理接口送进 GPU 芯片的 I/O 能耗反而只占 \BookCode{0.30 pJ/bit}（计入 ECC 后总计 \BookCode{3.97 pJ/bit}）。片外访存之所以耗电，根源主要在存储器件自身的内部充放电链路，单纯把 HBM 摆得更近并不能把这部分能耗归零。 &  &  &  \\
 \end{longtable}
 \end{BookTable}
+
+从表中首先可以看出，搬运一个权重的能量成本，远高于使用改权重的成本（0.75 pJ / FLOP）。
+
+此外，特别值得留意 HBM2 的内部能耗分解：在那看似不起眼的 \BookCode{3.97 pJ/bit} 里，DRAM 存储阵列内部送到最底层基底裸片（Base Die）就吃掉了 \BookCode{2.24 pJ/bit}，打开存储行（行激活）占 \BookCode{1.21 pJ/bit}，真正通过硅中介层跨过物理接口送进 GPU 芯片的 I/O 能耗反而只占 \BookCode{0.30 pJ/bit}（计入 ECC 后总计 \BookCode{3.97 pJ/bit}）。片外访存之所以耗电，根源主要在存储器件自身的内部充放电链路，单纯把 HBM 摆得更近并不能把这部分能耗归零。
 
 \begin{BookExample}{例题 4-1：单请求 Decode 一步的能源账单究竟花在哪里？}
 任务设定：运行 Qwen3-8B（BF16），单请求（$B=1$），上下文长度为 \BookCode{8K}。第 4.8 节测算出这一步需从显存读取权重 \BookCode{15.137 GB}、读取历史 KV \BookCode{1.208 GB}（合计 \BookCode{16.345 GB}），并执行 \BookCode{19.97 GFLOPs} 矩阵计算。利用上表的参考能耗估算这一步的能量去向：
@@ -223,14 +225,13 @@ R_{\text{stack}} = \frac{1024}{8} \, r, \qquad C_{\text{stack}} = \text{层数} 
 \midrule
 \endfoot
 \bottomrule
+\BookTableNote{7}{说明：Blackwell 技术简报早期规格表标注单卡 B200 为 \BookCode{192 GB / 7.7 TB/s}，HGX B200 量产规格为启用 \BookCode{180 GB / 最高 8.0 TB/s}，后文除特定对比外统一采用 \BookCode{180 GB / 8 TB/s} 作为基准；到下一代 Blackwell Ultra B300 时，借由换装 12 层 \BookCode{36 GB} 堆栈在不加堆数的前提下直接将显存扩展到 \BookCode{288 GB}。}
 \endlastfoot
 H100 SXM5 & 80 GB & 3,350 GB/s & 5 堆（5120 位总线） & 16 GB（HBM3） & 670 GB/s & 5.24 Gbit/s（2619 MHz DDR） \\
 \BookTableStripe H200 SXM & 141 GB & 4,800 GB/s & 6 堆（物理 144 GB） & 24 GB（8 层 HBM3E） & 800 GB/s & 6.25 Gbit/s \\
 B200（HGX 平台） & 180 GB & 8,000 GB/s & 8 堆（物理 192 GB） & 24 GB（8 层 HBM3E） & 1,000 GB/s & 7.81 Gbit/s \\
 \end{longtable}
 \end{BookTable}
-
-（说明：Blackwell 技术简报早期规格表标注单卡 B200 为 \BookCode{192 GB / 7.7 TB/s}，HGX B200 量产规格为启用 \BookCode{180 GB / 最高 8.0 TB/s}，后文除特定对比外统一采用 \BookCode{180 GB / 8 TB/s} 作为基准；到下一代 Blackwell Ultra B300 时，借由换装 12 层 \BookCode{36 GB} 堆栈在不加堆数的前提下直接将显存扩展到 \BookCode{288 GB}。）
 
 \textbf{最后一堵高墙则是热设计功耗（TDP）下的功率封顶降频}。H100 SXM 整卡允许的最高持续功耗是 \BookCode{700 W}（B200 升至 \BookCode{1,000 W}）。如果 HBM 满速运转（$3.35\text{ TB/s} \times 31.76\text{ pJ/byte} \approx 106\text{ W}$），留给计算芯片的功率空间只剩 \BookCode{594 W}。将这 \BookCode{594 W} 摊给标称 \BookCode{989.4 TFLOP/s} 的 BF16 稠密算力峰值，平均每完成一次浮点运算只能分到能量预算：
 
@@ -667,7 +668,7 @@ T_{\text{pipe}} = t_l + t_c + (n - 1)\max(t_l, t_c)
 
 跨 SM 交接是一场带有严格内存顺序约束的接力赛（释放与获取语义，Release-Acquire）：
 
-\BookFigure{figures/diagram-04-03.pdf}
+\input{figures/sm-handoff}
 
 为什么偏偏要在第 2 步死等一个 \BookCode{fence}？因为结果数据与状态标志 Flag 极大概率散落在不同的 L2 地址分片上。片上交叉互连并不保证先发出的数据包一定先到达目的地！如果去掉 \BookCode{fence}，消费者提前瞥见了 \BookCode{Flag=1} 并兴冲冲去读数据，极有可能读到还没同步完的陈旧脏数值。
 
@@ -779,9 +780,10 @@ PCIe & CPU \ensuremath{\leftrightarrow} GPU、其他外设 & 通用高速 I/O \\
 NVLink & GPU \ensuremath{\leftrightarrow} GPU & 高速加速器间通信 \\
 \BookTableStripe NV-HBI & Blackwell 封装内 Die \ensuremath{\leftrightarrow} Die & 封装内超高带宽互联 \\
 NVSwitch & 多个 GPU & NVLink 交换结构 \\
-\BookTableStripe 它们并不是简单的替代关系，而是服务于不同互联层次。例如，NVLink-C2C 可以让 CPU 和 GPU 更高效地访问对方的物理内存，但是远端 LPDDR 和 GPU 本地 HBM 仍然具有不同的性能特征。 &  &  \\
 \end{longtable}
 \end{BookTable}
+
+它们并不是简单的替代关系，而是服务于不同互联层次。例如，NVLink-C2C 可以让 CPU 和 GPU 更高效地访问对方的物理内存，但是远端 LPDDR 和 GPU 本地 HBM 仍然具有不同的性能特征。
 
 \subsection{加速器之间的数据交换}
 
@@ -1102,7 +1104,7 @@ KV 状态所需芯片数：已知 Qwen3-8B 每个 token 的 BF16 KV 为 \BookCod
 
 最后一行提到的“固定权重存储”，是针对推理负载特征提出的进一步专用化思路。在推理阶段，模型权重 $W$ 是只读的常量，真正随请求变化的可写状态主要是用户的 KV Cache。OpenTallas 项目定量分析了一种“用高密度掩模 ROM（Mask ROM，出厂时即固定内容）独立存放权重，同时将昂贵的可写 HBM 全部专用于 KV Cache”的设计，通过清晰的计算可以验证这种存储分离的收益边界。
 
-\BookFigure{figures/figure-04-31.pdf}
+\input{figures/fixed-weights}
 
 沿用 Qwen3-8B（BF16）的精确载荷参数：每步推理需读取参与计算的激活权重约 $W = 15.1\text{ GB}$（含 \BookCode{15.137 GB} 取约数），单条 \BookCode{8K} 上下文请求每步读取 KV 约 $K = 1.21\text{ GB}$（即 \BookCode{1.125 GiB}）。
 
@@ -1216,7 +1218,14 @@ M^* = \frac{163.89 \times 4096}{4096 - 2 \times 163.89} = \frac{671,293}{3,768.2
 
 \begin{itemize}
 \item
-$M = 1$ 时：矩阵计算耗时 $33.55\text{ MFLOPs} / 165.2\text{ TFLOP/s} \approx 0.20\text{ }\mu\text{s}$，片外访存耗时 $32.016\text{ MiB} / 1.008\text{ TB/s} \approx 33.3\text{ }\mu\text{s}$，属于内存带宽主导；
+$M = 1$ 时，两项耗时分别为：
+\[
+\begin{aligned}
+\text{矩阵计算}\quad &33.55\text{ MFLOPs} / 165.2\text{ TFLOP/s} \approx 0.20\,\mu\text{s},\\
+\text{片外访存}\quad &32.016\text{ MiB} / 1.008\text{ TB/s} \approx 33.3\,\mu\text{s}.
+\end{aligned}
+\]
+此时受内存带宽限制；
 \item
 从第 \BookCode{179} 个输入 token 起，计算耗时开始超过片外读取耗时；
 \item
@@ -1240,7 +1249,11 @@ W_{\text{layer}} = 2 \times 4096^2 + 2 \times 4096 \times 1024 + 3 \times 4096 \
 
 \begin{enumerate}[start=2]
 \item
-\textbf{4K 输入 Prefill}：处理 \BookCode{4,096} 个输入 token 时，线性投影计算量按长度等比扩展为 $4096 \times 13.89\text{ GFLOPs} \approx 56.89\text{ TFLOPs}$；因果注意力只计算下三角可见位置对（共 $4096 \times 4097 / 2$ 对，每对在 32 个头上各执行一次点积和一次加权累加），总有效注意力计算量为 $2 \times 36 \times 4096 \times 4096 \times 4097 \approx 4.95\text{ TFLOPs}$，叠加输出头共计约 \BookCode{61.85 TFLOPs}。
+\textbf{4K 输入 Prefill}：处理 \BookCode{4,096} 个输入 token 时，线性投影计算量按长度等比扩展为：
+\[
+4096 \times 13.89\text{ GFLOPs} \approx 56.89\text{ TFLOPs}.
+\]
+因果注意力只计算下三角可见位置对（共 $4096 \times 4097 / 2$ 对，每对在 32 个头上各执行一次点积和一次加权累加），总有效注意力计算量为 $2 \times 36 \times 4096 \times 4096 \times 4097 \approx 4.95\text{ TFLOPs}$，叠加输出头共计约 \BookCode{61.85 TFLOPs}。
 \end{enumerate}
 
 \BookFigure{figures/figure-04-32.pdf}
@@ -1330,7 +1343,11 @@ T_{\text{step}} \approx T_0 + \max\left( \frac{F}{P_{\text{eff}}}, \; \frac{V}{B
 
 可见在低批量延迟优化中，削减关键路径上的固定发射与同步间隙，往往远比堆砌显存带宽更直接。
 
-\textbf{第三步：利用硬件计数器，验证单算子访存假设}。将分析粒度缩小到单个 Q 投影矩阵乘（$X_{M\times 4096} W_{4096\times 4096}$，输入、权重与输出均为 BF16）。在 RTX PRO 6000 与 Apple M2 Max 上同时准备 \BookCode{16} 份数值完全相同、但内存起始地址错开的 \BookCode{32 MiB} 权重矩阵：“复用组”连续 \BookCode{16} 次都读取同一地址，“轮换组”每次切换不同地址以改变缓存工作集（每轮执行 \BookCode{16} 次调用，测 \BookCode{11} 轮取平均值中位数）：
+\textbf{第三步：利用硬件计数器，验证单算子访存假设}。将分析粒度缩小到单个 Q 投影：
+\[
+X_{M\times 4096} W_{4096\times 4096}.
+\]
+输入、权重与输出均为 BF16。在 RTX PRO 6000 与 Apple M2 Max 上同时准备 \BookCode{16} 份数值完全相同、但内存起始地址错开的 \BookCode{32 MiB} 权重矩阵：“复用组”连续 \BookCode{16} 次都读取同一地址，“轮换组”每次切换不同地址以改变缓存工作集（每轮执行 \BookCode{16} 次调用，测 \BookCode{11} 轮取平均值中位数）：
 
 \begin{BookTable}
 \begin{longtable}{B{\dimexpr 0.14088\linewidth-2\tabcolsep\relax} B{\dimexpr 0.12014\linewidth-2\tabcolsep\relax} B{\dimexpr 0.16451\linewidth-2\tabcolsep\relax} B{\dimexpr 0.19466\linewidth-2\tabcolsep\relax} B{\dimexpr 0.23266\linewidth-2\tabcolsep\relax} B{\dimexpr 0.14715\linewidth-2\tabcolsep\relax}}

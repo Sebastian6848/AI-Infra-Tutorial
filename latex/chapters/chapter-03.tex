@@ -82,9 +82,10 @@ A_M = \int_{t_{\text{start}}}^{t_{\text{end}}} M(t)\,dt
 \BookTableStripe 每秒能交付多少合格结果？ & 在质量与时限门槛约束下的\textbf{有效吞吐率} \\
 拿到一个成功结果实付多少钱？ & \textbf{成功任务成本} $= \dfrac{\text{全部尝试的模型、工具与环境总成本}}{\text{通过验证的成功任务数}}$ \\
 \BookTableStripe 等待期间还占着什么资源？ & 状态归属请求与版本、字节大小 $M(t)$、所在介质及驻留时长 $\tau$ \\
-特别要注意\textbf{成功任务成本}：所有失败的生成、超时的沙箱、出错的重试全都必须算进分子，只有真正合格交付给用户的任务才能进入分母；如果一整批尝试零成功，应当独立记录消耗总量与失败归因，决不能假装单次试错免费。 &  \\
 \end{longtable}
 \end{BookTable}
+
+特别要注意\textbf{成功任务成本}：所有失败的生成、超时的沙箱、出错的重试全都必须算进分子，只有真正合格交付给用户的任务才能进入分母；如果一整批尝试零成功，应当独立记录消耗总量与失败归因，决不能假装单次试错免费。
 
 \subsection{请求分布：为什么平均处理能力够用，队列依然会雪崩？}
 
@@ -124,14 +125,13 @@ A_M = \int_{t_{\text{start}}}^{t_{\text{end}}} M(t)\,dt
 \midrule
 \endfoot
 \bottomrule
+\BookTableNote{4}{注：初学者很容易误将总输出 \BookCode{4,608} 当作 Decode 步数；因为每秒 4 条请求的第一个输出均由 Prefill 给出，所以实际每秒后续 Decode 步数为 \BookCode{4,608 - 4 = 4,604} 步。}
 \endlastfoot
 \textbf{均匀混合（全 120 s）} & \BookCode{18,432.0} & \BookCode{4,608.0} & \textbf{\BookCode{4,604.0}}（$= 2 \times 255 + 2 \times 2047$） \\
 \BookTableStripe \textbf{波动前 1 分钟（9:1）} & \BookCode{29,900.8} & \BookCode{1,740.8} & \textbf{\BookCode{1,736.8}}（$= 3.6 \times 255 + 0.4 \times 2047$） \\
 \textbf{波动后 1 分钟（1:9）} & \BookCode{6,963.2} & \BookCode{7,475.2} & \textbf{\BookCode{7,471.2}}（$= 0.4 \times 255 + 3.6 \times 2047$） \\
 \end{longtable}
 \end{BookTable}
-
-\emph{(注：初学者很容易误将总输出 \BookCode{4,608} 当作 Decode 步数；因为每秒 4 条请求的第一个输出均由 Prefill 给出，所以实际每秒后续 Decode 步数为 \BookCode{4,608 - 4 = 4,604} 步。)}
 
 \textbf{硬件配置与带宽上限估算}：用两张 \textbf{RTX PRO 6000 Blackwell Workstation Edition}（单卡显存 \BookCode{96 GB}、带宽 \textbf{\BookCode{1792 GB/s}}）专门承担 Decode，每卡各放一套完整的 Qwen3-8B BF16 权重，最大并行度设为 \BookCode{64} 条序列。
 
@@ -339,9 +339,11 @@ n_v = \frac{H_{\text{img}} W_{\text{img}}}{p_{\text{patch}}^2 \, r^2}
 
 套用一组具体数字追踪同一张图在整个系统中的“三次变形”：设一张原始压缩文件 \textbf{\BookCode{0.8 MB}} 的 \BookCode{640 × 640} 截图，按 \BookCode{16 × 16} 分块得到 $40 \times 40 = 1600$ 个 patch，再相邻 \BookCode{2 × 2} 合并为 \textbf{\BookCode{400} 个视觉 token}。如果只看视觉编码器末层（宽度 \BookCode{2560}，BF16），这组特征张量 $[400, 2560]$ 占 $2,048,000\text{ B}$；但为了给 LLM 注入多尺度视觉语义，Qwen3-VL 采用了 \textbf{DeepStack} 机制——额外抽取 3 个中间视觉层与末层拼接，宽度翻四倍成 $[400, 10240]$，构成完整的 \textbf{编码缓存（Encoder Cache, EC）}，占用 \textbf{\BookCode{8,192,000 B = 7.8125 MiB}}（视觉编码消耗约 \BookCode{1.310 TFLOPs}）。而当这 400 个视觉 token 正式进入语言主干（按每 token \BookCode{144 KiB} 计），它们又进一步膨胀成 \textbf{\BookCode{56.25 MiB}} 的 \textbf{KV Cache}！若一次输入 4 张同规格图片外加 400 个文本 token，仅输入逻辑 KV 就达 $4 \times 56.25 + 56.25 = \mathbf{281.25\text{ MiB}}$（外加 \BookCode{31.25 MiB} EC）。
 
-\BookFigure{../Chapters/figures/figure-03-02.png}
-
-\BookFigure{../Chapters/figures/figure-03-03.png}
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=.47\linewidth]{../Chapters/figures/figure-03-02.png}\hfill
+  \includegraphics[width=.49\linewidth]{../Chapters/figures/figure-03-03.png}
+\end{figure}
 
 这三种形态刚好划定了多模态分布式推理系统里的\textbf{三个工程交接边界}，并且决定了缓存的生死规则：
 
@@ -451,9 +453,10 @@ n_v = \frac{H_{\text{img}} W_{\text{img}}}{p_{\text{patch}}^2 \, r^2}
 \textbf{前向 $Y = XW$} & 根据当前权重算激活输出 & $[m, k] \times [k, n]$ & $[m, n]$ & $2mkn$ \\
 \BookTableStripe \textbf{输入梯度 $dX$} & 把损失敏感度传回前一层 & $[m, n] \times [n, k]$ & $[m, k]$ & $2mkn$ \\
 \textbf{权重梯度 $dW$} & 计算本层参数该往哪调 & $[k, m] \times [m, n]$ & $[k, n]$ & $2mkn$ \\
-\BookTableStripe 三次矩阵乘法虽然转置方向不同，底层的乘加次数却分毫不差全都是 $mkn$（各耗 \BookCode{2mkn} FLOPs），因此\textbf{训练一次完整前反向的总矩阵算力恰是纯前向推理的 3 倍}（$6mkn$）！把全模型全部矩阵合并，对于参数量 $N$、训练总 token 数 $D$，就得到了大模型训练的估算金律： &  &  &  &  \\
 \end{longtable}
 \end{BookTable}
+
+三次矩阵乘法虽然转置方向不同，底层的乘加次数却分毫不差全都是 $mkn$（各耗 \BookCode{2mkn} FLOPs），因此\textbf{训练一次完整前反向的总矩阵算力恰是纯前向推理的 3 倍}（$6mkn$）！把全模型全部矩阵合并，对于参数量 $N$、训练总 token 数 $D$，就得到了大模型训练的估算金律：
 
 \[
 F_{\text{train}} \approx 6 N D
@@ -515,9 +518,10 @@ F_{\text{train}} \approx 6 N D
 Pretraining & 学习通用语言及知识 & 大规模文本、代码 \\
 \BookTableStripe Mid-training & 强化特定能力、扩展上下文 & 数学、代码、推理、长文本 \\
 SFT & 学习指令遵循和目标行为 & 指令与目标回答 \\
-\BookTableStripe 序列长度哪怕在“总 token 数不变”的打包前提下，依然剧烈改变底层算力：对比两组同样凑满 \BookCode{8192} token 的文档包——\textbf{\BookCode{4096 + 4096}} vs \textbf{\BookCode{7168 + 1024}}——前向投影与 FFN 完全一致，但因果注意力的有效 Q–K 配对总数却从 \BookCode{16,781,312} 飙升到 \BookCode{26,218,496}，导致 Qwen3-8B 单层 $QK^T$ 与 $AV$ 前向计算量从 \BookCode{0.275} 暴涨至 \BookCode{0.430 TFLOPs}（\textbf{暴增 \BookCode{56\%}！}）。 &  &  \\
 \end{longtable}
 \end{BookTable}
+
+序列长度哪怕在“总 token 数不变”的打包前提下，依然剧烈改变底层算力：对比两组同样凑满 \BookCode{8192} token 的文档包——\textbf{\BookCode{4096 + 4096}} vs \textbf{\BookCode{7168 + 1024}}——前向投影与 FFN 完全一致，但因果注意力的有效 Q–K 配对总数却从 \BookCode{16,781,312} 飙升到 \BookCode{26,218,496}，导致 Qwen3-8B 单层 $QK^T$ 与 $AV$ 前向计算量从 \BookCode{0.275} 暴涨至 \BookCode{0.430 TFLOPs}（\textbf{暴增 \BookCode{56\%}！}）。
 
 \BookFigure{../Chapters/figures/figure-03-10.png}
 
@@ -548,9 +552,10 @@ SFT & 学习指令遵循和目标行为 & 指令与目标回答 \\
 \textbf{精确前反向合计} & \textbf{\BookCode{431.368}} & \textbf{基准真实算力下界} \\
 \BookTableStripe 其中：因果注意力 $QK^T$ 与 $AV$ 前反向 & \BookCode{59.381} & $19.794 \times 3$（不对应任何静态参数！） \\
 若用总参数粗算 $6 N D$ & \BookCode{402.591} & \textbf{偏低约 \BookCode{7.15\%}}：漏掉了 \BookCode{59.381} 注意力二次项，同时多算了不走矩阵乘的 Embedding 查表 \\
-\BookTableStripe 对于一层 Causal Attention，有两个主要矩阵乘法：$QK^\mathsf T$ 和 $AV$，有效 Query-Key 配对数为 $C=\frac{8192\times8193}{2} = =33,558,528$，对于每一个 Query-Key 配对，每个 Query Head 的两次矩阵运算对应 $2d_h+2d_h=4d_h$，因此所有层的 Attention 前向计算量为$F_{\mathrm{attn,fwd}} =4LH_qd_hC$，反向计算量为前向的两倍。 &  &  \\
 \end{longtable}
 \end{BookTable}
+
+对于一层 Causal Attention，有两个主要矩阵乘法：$QK^\mathsf T$ 和 $AV$，有效 Query-Key 配对数为 $C=\frac{8192\times8193}{2} = 33,558,528$，对于每一个 Query-Key 配对，每个 Query Head 的两次矩阵运算对应 $2d_h+2d_h=4d_h$，因此所有层的 Attention 前向计算量为$F_{\mathrm{attn,fwd}} =4LH_qd_hC$，反向计算量为前向的两倍。
 
 若在 SFT 场景下把参与监督的有效标签减半到 \BookCode{4096}，且工程实现精准地\textbf{只对这 4096 个监督 token 提取隐藏态计算词表投影}，精确前反向算力立刻顺滑降到 \textbf{\BookCode{416.074 TFLOPs}}。由此提炼出任意稠密训练更严谨的修正骨架公式：
 

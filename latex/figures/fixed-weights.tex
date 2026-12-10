@@ -1,0 +1,24 @@
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  x=1mm,y=1mm,
+  component/.style={
+    rounded corners=1.5pt,minimum width=53mm,minimum height=13mm,
+    align=center,font=\small\sffamily
+  },
+  flow arrow/.style={-{Stealth[length=1.8mm]},semithick},
+  bandwidth/.style={above=1.5pt,font=\small\sffamily}
+]
+  \node[component,fill=BookTint,draw=BookBlue!55] (rom) at (-33,0)
+    {\textbf{Mask ROM}\\固定权重 \(W\)};
+  \node[component,fill=BookAmberTint,draw=BookAmber!55] (hbm) at (33,0)
+    {\textbf{HBM}\\动态 KV：\(BK\)};
+  \node[component,fill=BookTealTint,draw=BookTeal!55] (compute) at (0,-24)
+    {\textbf{Compute}};
+
+  \draw[flow arrow,BookBlue] (rom.south) -- (-33,-12)
+    -- node[midway,bandwidth]{ROM 带宽} (-13,-12) -- ([xshift=-13mm]compute.north);
+  \draw[flow arrow,BookAmber] (hbm.south) -- (33,-12)
+    -- node[midway,bandwidth]{HBM 带宽} (13,-12) -- ([xshift=13mm]compute.north);
+\end{tikzpicture}
+\end{figure}
