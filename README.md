@@ -4,7 +4,7 @@
 
 **已完成第 1–4 章，共规划 12 章。**
 
-[在线阅读](https://sebastian6848.github.io/AI-Infra-Tutorial/) · [下载 PDF](https://github.com/Sebastian6848/AI-Infra-Tutorial/releases) · [引用教程](#引用教程)
+[在线阅读](https://sebastian6848.github.io/AI-Infra-Tutorial/) · [下载 PDF](https://github.com/Sebastian6848/AI-Infra-Tutorial/releases)
 
 ![AI 基础设施示意图，从模型计算图和并行数据流到加速器、存储层级、互联和服务器集群](assets/hero-banner.png)
 
@@ -50,12 +50,6 @@ flowchart LR
 | 第 10 章 | 训练系统（Training Systems） | 规划中 | 3D 并行、ZeRO/FSDP、流水线调度与异步 Checkpoint。 |
 | 第 11 章 | 资源调度与运行环境（Scheduling & Runtime Env） | 规划中 | 算力集群的弹性调度、多租户混部、异构资源隔离与容错恢复。 |
 | 第 12 章 | 端边云协同（Edge-Cloud Collaboration） | 规划中 | 端侧与云端协同推理、分级路由与隐私约束下的系统编排。 |
-
-## 引用教程
-
-> Sebastian. *AI Infra 学习教程（AI Infrastructure Tutorial）*. GitHub. [项目主页](https://github.com/Sebastian6848/AI-Infra-Tutorial)
-
-引用具体推导或案例时，可附上章节链接。引用 PDF 时，请标注所用的 Release 版本。APA 与 BibTeX 可通过 GitHub 的 **Cite this repository** 获取。[CITATION.cff](CITATION.cff)
 
 ## 编译 PDF
 

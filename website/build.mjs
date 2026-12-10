@@ -219,7 +219,6 @@ function page({ title, description, current, content, outline, url }) {
   </div>
   <footer class="site-footer"><span>AI Infra 学习教程 · Sebastian</span>
     <a href="${repo}/blob/main/LICENSE">CC BY 4.0</a>
-    <a href="${prefix}#citation">引用教程</a>
   </footer>
   <dialog id="search-dialog" class="search-dialog" aria-labelledby="search-label">
     <div class="search-bar">${icon('search')}<label id="search-label" class="visually-hidden" for="query">搜索教程</label>
@@ -235,7 +234,6 @@ function page({ title, description, current, content, outline, url }) {
 
 const homeOutline = [
   { depth: 2, id: 'chapters', title: '教程目录' },
-  { depth: 2, id: 'citation', title: '引用教程' },
 ];
 const home = `<section class="hero">
     <div class="hero-copy">
@@ -253,12 +251,6 @@ const home = `<section class="hero">
       <h3>${escape(chapter.label)}</h3>
       <p>${escape(chapter.description)}</p>
     </a>`).join('')}</div>
-  </section>
-  <section class="home-section citation" aria-labelledby="citation">
-    <h2 id="citation">引用教程</h2>
-    <p>Sebastian. <cite>AI Infra 学习教程（AI Infrastructure Tutorial）</cite>. GitHub.</p>
-    <p>引用具体推导或案例时，可使用对应小节的网址。引用 PDF 时，请注明 Release 版本。</p>
-    <a href="${repo}/blob/main/CITATION.cff">引用元数据</a>
   </section>`;
 
 await rm(out, { recursive: true, force: true });

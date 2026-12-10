@@ -95,8 +95,7 @@ main { min-width: 0; }
 .chapter-card:hover { border-color: var(--accent); background: var(--surface); }
 .card-number { color: var(--accent); font-size: .85rem; font-weight: 700; }
 .chapter-card h3 { margin: .3rem 0 .35rem; color: var(--heading); font-size: 1.1rem; }
-.chapter-card p, .citation p { margin: .4rem 0; line-height: 1.7; }
-.citation { border-top: 1px solid var(--line); padding-top: 1.45rem; }
+.chapter-card p { margin: .4rem 0; line-height: 1.7; }
 .chapter-header { padding: .2rem 0 1.4rem; border-bottom: 1px solid var(--line); margin-bottom: 1.45rem; }
 .chapter-header h1 { font-size: clamp(1.75rem, 2.8vw, 2.65rem); }
 .prose { font-size: 1.035rem; line-height: 1.85; overflow-wrap: anywhere; }
