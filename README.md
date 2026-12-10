@@ -4,7 +4,7 @@
 
 **已完成第 1–4 章，共规划 12 章。**
 
-[在线阅读](#在线阅读) · [下载 PDF](https://github.com/Sebastian6848/AI-Infra-Tutorial/releases) · [引用教程](#引用教程)
+[在线阅读](https://sebastian6848.github.io/AI-Infra-Tutorial/) · [下载 PDF](https://github.com/Sebastian6848/AI-Infra-Tutorial/releases) · [引用教程](#引用教程)
 
 ![AI 基础设施示意图，从模型计算图和并行数据流到加速器、存储层级、互联和服务器集群](assets/hero-banner.png)
 
@@ -30,16 +30,18 @@ flowchart LR
 
 ## 在线阅读
 
-可以直接在 GitHub 阅读，也可以用 Obsidian 或 Typora 打开 Markdown，查看公式和图表。
+在阅读站查看已上线的章节、公式和插图。[打开在线阅读站](https://sebastian6848.github.io/AI-Infra-Tutorial/)
+
+各章的 Markdown 原文也可以用 GitHub、Obsidian 或 Typora 阅读。
 
 ### 教程目录
 
 | 章节 | 标题与阅读链接 | 状态 | 内容简介 |
 | :--- | :--- | :---: | :--- |
-| 第 1 章 | [初识 AI Infra，如何用几个关键数字看透一次模型执行？](<Chapters/第 1 章：初识 AI Infra，如何用几个关键数字看透一次模型执行？.md>) | 已完成 | 从零建立 AI Infra 的定量分析视角，用算力、容量、带宽与延迟估算模型执行的瓶颈和预算。 |
-| 第 2 章 | [AI Infra 为什么要关心模型架构？](<Chapters/第 2 章：AI Infra 为什么要关心模型架构？.md>) | 已完成 | 拆解前向计算图、Prefill 与 Decode 的差异、KV Cache 压缩及 MoE 专家路由的资源消耗。 |
-| 第 3 章 | [为什么“平均速率 × 单次开销”算不准真实系统？从推理与训练负载聊起](<Chapters/第 3 章：为什么“平均速率 × 单次开销”算不准真实系统？从推理与训练负载聊起.md>) | 已完成 | 分析突发请求、多轮 Agent、多模态、训练显存与强化学习负载，估算全生命周期的算力成本。 |
-| 第 4 章 | [算力翻倍了，为什么推理还是那么慢？从加速器架构聊起](<Chapters/第 4 章：算力翻倍了，为什么推理还是那么慢？从加速器架构聊起.md>) | 已完成 | 深入计算单元、存储层次、数据搬移与芯片互联，对比 GPU、昇腾 NPU、Apple Silicon 和 TPU，介绍性能分析（profiling）方法。 |
+| 第 1 章 | [初识 AI Infra，如何用几个关键数字看透一次模型执行？](https://sebastian6848.github.io/AI-Infra-Tutorial/chapter-01/) · [Markdown 原文](<Chapters/第 1 章：初识 AI Infra，如何用几个关键数字看透一次模型执行？.md>) | 已完成 | 从零建立 AI Infra 的定量分析视角，用算力、容量、带宽与延迟估算模型执行的瓶颈和预算。 |
+| 第 2 章 | [AI Infra 为什么要关心模型架构？](https://sebastian6848.github.io/AI-Infra-Tutorial/chapter-02/) · [Markdown 原文](<Chapters/第 2 章：AI Infra 为什么要关心模型架构？.md>) | 已完成 | 拆解前向计算图、Prefill 与 Decode 的差异、KV Cache 压缩及 MoE 专家路由的资源消耗。 |
+| 第 3 章 | [为什么“平均速率 × 单次开销”算不准真实系统？从推理与训练负载聊起](https://sebastian6848.github.io/AI-Infra-Tutorial/chapter-03/) · [Markdown 原文](<Chapters/第 3 章：为什么“平均速率 × 单次开销”算不准真实系统？从推理与训练负载聊起.md>) | 已完成 | 分析突发请求、多轮 Agent、多模态、训练显存与强化学习负载，估算全生命周期的算力成本。 |
+| 第 4 章 | [算力翻倍了，为什么推理还是那么慢？从加速器架构聊起](https://sebastian6848.github.io/AI-Infra-Tutorial/chapter-04/) · [Markdown 原文](<Chapters/第 4 章：算力翻倍了，为什么推理还是那么慢？从加速器架构聊起.md>) | 已完成 | 深入计算单元、存储层次、数据搬移与芯片互联，对比 GPU、昇腾 NPU、Apple Silicon 和 TPU，介绍性能分析（profiling）方法。 |
 | 第 5 章 | 算子与运行时（Operators & Runtime） | 规划中 | GEMM/GEMV 切分、Kernel 融合、计算与访存重叠以及运行时调度。 |
 | 第 6 章 | 超节点（Supernode） | 规划中 | 单机多卡高带宽互联拓扑与卡间集合通信如何支撑大模型并行。 |
 | 第 7 章 | 数据中心网络（Datacenter Networking） | 规划中 | RDMA、RoCE、InfiniBand、网络拓扑与跨机通信如何影响分布式扩展性。 |
