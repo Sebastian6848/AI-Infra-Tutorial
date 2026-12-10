@@ -1,0 +1,88 @@
+name: Build PDF
+
+on:
+  pull_request:
+    paths:
+      - 'latex/**'
+      - 'Chapters/figures/**'
+      - '.github/workflows/pdf.yml'
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths:
+      - 'latex/**'
+      - 'Chapters/figures/**'
+      - '.github/workflows/pdf.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install XeLaTeX and book dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            latexmk texlive-xetex texlive-lang-chinese texlive-lang-japanese texlive-latex-extra \
+            texlive-pictures texlive-fonts-recommended tex-gyre \
+            fonts-texgyre fonts-texgyre-math
+
+      - name: Typeset the book
+        working-directory: latex
+        run: latexmk -xelatex -halt-on-error -interaction=nonstopmode -file-line-error AI-Infra-Tutorial.tex
+
+      - name: Archive the compiled PDF
+        uses: actions/upload-artifact@v7
+        with:
+          name: AI-Infra-Tutorial
+          path: latex/build/AI-Infra-Tutorial.pdf
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: pdf-release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: AI-Infra-Tutorial
+
+      - name: Publish PDF to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          asset=AI-Infra-Tutorial.pdf
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          if release=$(gh release view "$GITHUB_REF_NAME" --json assets,isDraft); then
+            if ! jq -e --arg name "$asset" '.assets | any(.name == $name and .size > 0)' <<< "$release"; then
+              gh release upload "$GITHUB_REF_NAME" "$asset" --clobber
+            fi
+            if jq -e '.isDraft' <<< "$release"; then
+              gh release edit "$GITHUB_REF_NAME" --draft=false "${flags[@]}"
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" "$asset" --verify-tag \
+              --title "AI Infra 教程 $GITHUB_REF_NAME" \
+              --notes "下载附件中的 PDF。Markdown 正文及 LaTeX 源码可在此版本对应的 Git 标签下阅读。" \
+              "${flags[@]}"
+          fi

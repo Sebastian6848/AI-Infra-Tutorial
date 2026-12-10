@@ -1,0 +1,67 @@
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[BookBlue] (current page.north west)
+    rectangle ([yshift=-8mm]current page.north east);
+  \fill[BookTeal] ([xshift=23mm,yshift=-8mm]current page.north west)
+    rectangle ([xshift=53mm,yshift=-9.4mm]current page.north west);
+  \draw[BookRule] ([xshift=23mm,yshift=24mm]current page.south west)
+    -- ([xshift=-23mm,yshift=24mm]current page.south east);
+\end{tikzpicture}
+
+\vspace*{28mm}
+\noindent{\sffamily\bfseries\color{BookTeal}第 1--4 章\enspace·\enspace 预览版\par}
+\vspace{7mm}
+\noindent{\fontsize{51}{57}\selectfont\bfseries\color{BookBlue}AI Infra 教程\par}
+\vspace{6mm}
+\noindent{\Large\sffamily\color{BookMuted}从模型执行到加速器架构\par}
+
+\vfill
+\begin{center}
+\begin{tikzpicture}[
+  x=7.5mm,y=7.5mm,
+  wire/.style={BookBlue!68,line width=.75pt,line join=round},
+  pad/.style={fill=BookTeal!85,draw=white,line width=.45pt}
+]
+  \draw[BookRule,rounded corners=2mm] (-8.1,-5.2) rectangle (8.1,5.2);
+  \foreach \x in {-7,-6,...,7}
+    \draw[BookRule!40] (\x,-5) -- (\x,5);
+  \foreach \y in {-4,-3,...,4}
+    \draw[BookRule!40] (-7.9,\y) -- (7.9,\y);
+  \filldraw[fill=BookTint,draw=BookBlue,line width=1pt,rounded corners=2mm]
+    (-2.75,-2.4) rectangle (2.75,2.4);
+  \filldraw[fill=white,draw=BookBlue!70,rounded corners=1mm]
+    (-1.75,-1.55) rectangle (1.75,1.55);
+  \foreach \x in {-1,0,1} {
+    \foreach \y in {-1,0,1}
+      \fill[BookTeal!80,rounded corners=.35mm]
+        (\x-.32,\y-.32) rectangle (\x+.32,\y+.32);
+    \draw[wire] (\x,2.4) -- (\x,3.65) -- ({1.5*\x},4.15);
+    \draw[wire] (\x,-2.4) -- (\x,-3.65) -- ({1.5*\x},-4.15);
+    \filldraw[pad] ({1.5*\x},4.15) circle (.11);
+    \filldraw[pad] ({1.5*\x},-4.15) circle (.11);
+  }
+  \foreach \side in {-1,1} {
+    \foreach \track in {-1,0,1} {
+      \draw[wire] ({\side*2.75},\track) -- ({\side*(4.1-.45*abs(\track))},\track)
+        -- ({\side*5.35},{1.45*\track}) -- ({\side*6.65},{1.45*\track});
+      \filldraw[pad] ({\side*6.65},{1.45*\track}) circle (.11);
+    }
+  }
+\end{tikzpicture}
+\end{center}
+\vfill
+
+\noindent{\large\sffamily\bfseries Sebastian\par}
+\vspace{3mm}
+\noindent{\small\sffamily\color{BookMuted}
+  \href{https://github.com/Sebastian6848/AI-Infra-Tutorial}{github.com/Sebastian6848/AI-Infra-Tutorial}\par}
+\vspace{3mm}
+\noindent{\small\color{BookMuted}
+  书稿框架与 PDF 排版参考李博杰的
+  \href{https://github.com/bojieli/ai-agent-book}{《深入理解 AI Agent：设计原理与工程实践》}。
+  正文由作者根据自己的学习体会撰写。\par}
+\noindent{\small\color{BookMuted}
+  正文和自有插图采用 \href{https://creativecommons.org/licenses/by/4.0/}{CC BY 4.0} 许可。\par}
+\vspace{9mm}
+\end{titlepage}

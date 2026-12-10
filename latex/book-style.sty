@@ -1,0 +1,154 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{book-style}
+
+\RequirePackage[a4paper,hmargin=23mm,top=25mm,bottom=25mm,headheight=24pt]{geometry}
+\RequirePackage{amsmath}
+\RequirePackage{unicode-math}
+\RequirePackage[table]{xcolor}
+\RequirePackage{graphicx}
+\RequirePackage{tikz}
+\usetikzlibrary{arrows.meta,backgrounds,fit}
+\RequirePackage{booktabs,longtable,array,ragged2e}
+\RequirePackage{enumitem,fancyhdr,tocloft}
+\RequirePackage[skins,breakable]{tcolorbox}
+\RequirePackage{needspace}
+\RequirePackage{hyperref,bookmark}
+
+\setmainfont{texgyrepagella-regular.otf}[
+  BoldFont=texgyrepagella-bold.otf,
+  ItalicFont=texgyrepagella-italic.otf,
+  BoldItalicFont=texgyrepagella-bolditalic.otf
+]
+\setsansfont{texgyreheros-regular.otf}[
+  BoldFont=texgyreheros-bold.otf,
+  ItalicFont=texgyreheros-italic.otf,
+  BoldItalicFont=texgyreheros-bolditalic.otf
+]
+\setmonofont{texgyrecursor-regular.otf}[
+  BoldFont=texgyrecursor-bold.otf,
+  ItalicFont=texgyrecursor-italic.otf,
+  BoldItalicFont=texgyrecursor-bolditalic.otf,
+  Scale=0.92
+]
+\setmathfont{texgyrepagella-math.otf}
+
+% Fandol omits 昇 (as in 昇腾). Use the TeX Live fallback for this glyph.
+\setCJKmonofont{FandolHei-Regular.otf}[BoldFont=FandolHei-Bold.otf]
+\xeCJKsetup{AutoFallBack=true}
+\setCJKfallbackfamilyfont{\CJKrmdefault}
+  [BoldFont=HaranoAjiMincho-Bold.otf]{HaranoAjiMincho-Regular.otf}
+\setCJKfallbackfamilyfont{\CJKsfdefault}
+  [BoldFont=HaranoAjiGothic-Bold.otf]{HaranoAjiGothic-Regular.otf}
+\setCJKfallbackfamilyfont{\CJKttdefault}
+  [BoldFont=HaranoAjiGothic-Bold.otf]{HaranoAjiGothic-Regular.otf}
+\tracinglostchars=3
+
+\definecolor{BookInk}{HTML}{152A39}
+\definecolor{BookBlue}{HTML}{214F73}
+\definecolor{BookTeal}{HTML}{096E70}
+\definecolor{BookMuted}{HTML}{4C6373}
+\definecolor{BookRule}{HTML}{C9D9E2}
+\definecolor{BookTint}{HTML}{F0F6FA}
+\definecolor{BookTealTint}{HTML}{EDF7F6}
+\definecolor{BookAmber}{HTML}{865321}
+\definecolor{BookAmberTint}{HTML}{FBF4E9}
+\definecolor{BookStripe}{HTML}{F5F8FA}
+\AtBeginDocument{\color{BookInk}}
+\hypersetup{colorlinks=true,linkcolor=BookBlue,urlcolor=BookTeal,bookmarksdepth=2}
+\urlstyle{same}
+
+\ctexset{
+  chapter = {
+    name={第\space,\space 章}, number=\arabic{chapter}, aftername=\par,
+    format={\raggedright\sffamily\bfseries\color{BookBlue}},
+    nameformat={\Large\color{BookTeal}},
+    titleformat={\huge},
+    beforeskip=18pt, afterskip=26pt
+  },
+  section = {
+    format={\raggedright\Large\sffamily\bfseries\color{BookBlue}},
+    aftername=\quad, beforeskip=2.3ex plus .6ex, afterskip=.9ex
+  },
+  subsection = {
+    format={\raggedright\large\sffamily\bfseries\color{BookInk}},
+    aftername=\quad, beforeskip=1.8ex plus .5ex, afterskip=.6ex
+  }
+}
+\setcounter{secnumdepth}{2}
+\setcounter{tocdepth}{1}
+\setlength{\cftchapnumwidth}{2em}
+\setlength{\cftsecindent}{2em}
+\setlength{\cftsecnumwidth}{3.1em}
+\setlength{\cftbeforechapskip}{10pt}
+\setlength{\cftbeforesecskip}{2pt}
+\renewcommand{\cfttoctitlefont}{\Huge\sffamily\bfseries\color{BookBlue}}
+\renewcommand{\cftchapfont}{\sffamily\bfseries\color{BookBlue}}
+
+\setlength{\parindent}{2\ccwd}
+\setlength{\parskip}{3pt plus 1pt}
+\linespread{1.22}
+\setlength{\emergencystretch}{1.75em}
+\raggedbottom
+\clubpenalty=8000
+\widowpenalty=8000
+\displaywidowpenalty=8000
+\allowdisplaybreaks[1]
+\setlist{nosep,topsep=4pt,leftmargin=*}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{BookMuted}AI Infra 教程}
+\fancyhead[R]{\small\sffamily\color{BookMuted}\leftmark}
+\fancyfoot[R]{\sffamily\color{BookBlue}\thepage}
+\renewcommand{\chaptermark}[1]{\markboth{第 \thechapter\ 章}{}}
+\renewcommand{\headrule}{\hbox to \headwidth{\color{BookRule}\leaders\hrule height .45pt\hfill}}
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyfoot[R]{\sffamily\color{BookBlue}\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+  \renewcommand{\headrule}{}
+}
+
+\newcommand{\BookCode}[1]{\texttt{\color{BookTeal}#1}}
+\newcommand{\BookUnnumberedSection}[1]{%
+  \section*{#1}%
+  \addcontentsline{toc}{section}{#1}%
+}
+
+\tcbset{
+  book box/.style={
+    enhanced, breakable, sharp corners, boxrule=0pt,
+    boxsep=0pt, left=9pt, right=9pt, top=7pt, bottom=7pt,
+    before skip=8pt, after skip=8pt,
+    fonttitle=\sffamily\bfseries, coltitle=BookInk,
+    colbacktitle=BookBlue!12, colback=BookTint,
+    borderline west={1.25pt}{0pt}{BookBlue},
+    pad at break=2mm
+  }
+}
+\newtcolorbox{BookExample}[1]{book box,title={#1}}
+\newtcolorbox{BookNote}[1]{
+  book box,title={#1},colback=BookTealTint,colbacktitle=BookTeal!13,
+  borderline west={1.25pt}{0pt}{BookTeal}
+}
+\newtcolorbox{BookCaution}[1]{
+  book box,title={#1},colback=BookAmberTint,colbacktitle=BookAmber!15,
+  borderline west={1.25pt}{0pt}{BookAmber}
+}
+\newtcolorbox{BookQuote}{book box,colback=BookStripe}
+
+\newenvironment{BookTable}{%
+  \par\begingroup\small\renewcommand{\arraystretch}{1.22}%
+  \setlength{\LTpre}{5pt}\setlength{\LTpost}{6pt}%
+  \setlength{\tabcolsep}{5pt}\arrayrulecolor{BookRule}%
+}{\endgroup\par}
+\newcolumntype{B}[1]{>{\RaggedRight\arraybackslash\hspace{0pt}}p{#1}}
+\newcommand{\BookTableHead}{\rowcolor{BookBlue!13}}
+\newcommand{\BookTableStripe}{\rowcolor{BookStripe}}
+
+\newcommand{\BookFigure}[2][1]{%
+  \par\addvspace{6pt}%
+  \noindent\makebox[\linewidth]{%
+    \includegraphics[width=#1\linewidth,height=.38\textheight,keepaspectratio]{#2}%
+  }\par\addvspace{6pt}%
+}

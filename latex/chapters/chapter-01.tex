@@ -1,0 +1,475 @@
+\chapter{初识 AI Infra，如何用几个关键数字看透一次模型执行？}\label{chapter:01}
+
+在传统的计算机导论课上，一个软件系统的性能问题往往止步于操作系统和单机硬件之间：代码写得快不快，看算法复杂度和 CPU 缓存命中；服务扛不扛得住，看数据库索引和网络吞吐。可一旦把大语言模型塞进机房，整套直觉就失灵了。
+
+试想一个最常见的上线困惑：某团队把一个 \BookCode{70B} 参数的模型部署到单张旗舰 \BookCode{H100} 上，明明标称算力接近每秒一千万亿次浮点运算（\BookCode{989.4 TFLOP/s}），算完一个新 token 理论上只需要零点几毫秒，为什么实际生成速度连每秒 \BookCode{50} 个字都摸不到？更有意思的是，即便有人掏钱把集群算力翻一倍，用户的生成延迟往往一毫秒都没缩短；反而只是把请求攒成一批处理，总吞吐就能暴涨三十倍。
+
+这些反直觉的现象，正是 \textbf{AI Infra（AI 基础设施）} 真正存在的原因。AI Infra 指支撑大模型训练与推理的计算设备、存储系统、网络互联以及调度编译软件的统称。当计算的对象从成千上万条各不相同的普通网页请求，集中到寥寥几个千亿级参数矩阵和不断膨胀的上下文状态时，系统的物理瓶颈和软件抽象同时发生了位移。
+
+第 1 章要回答的核心主问题是：\textbf{当 AI 应用改由模型与上下文驱动后，一次模型请求究竟穿过了怎样的六层系统分工，我们又如何仅凭容量、算力、带宽和延迟这四个关键数字，在写下第一行优化代码前就算准系统的物理极限与演进方向？}
+
+围绕这一主问题，本章按 \BookCode{1.1 \textasciitilde{} 1.4} 逐层建立全局地图与纸笔估算体系：
+
+\BookFigure{figures/diagram-01-01.pdf}
+
+\section{AI Infra 为什么重要：从代码控制到上下文与数据流}
+
+要理解 AI 系统为什么和传统互联网后端长得不一样，得先看程序员控制计算机的入口发生了什么变化，再沿一条请求的生命周期把整座机房拆开。
+
+\subsection{编程抽象上移：从操作系统到模型上下文}
+
+在传统软件工程里，让计算机完成“审阅代码并修复缺陷”的任务，开发者必须穷举所有规则并写成确定性的程序代码，经过编译器翻译成机器指令，再交由操作系统分配 CPU、内存与文件权限去一步步执行。
+
+而在模型驱动的应用（例如 Agent）中，大量原本需要手写规则的判断逻辑上移到了模型接口与上下文（Context）之中。上下文指本次调用中模型可以看见的全部信息，包括系统指令、检索参考材料、历史对话以及此前调用工具返回的日志。模型参数可以纹丝不动，开发者只需修改几行提示词、换一批检索材料或开放几个工具，就能彻底改变系统的对外行为。此时代码不再事无巨细地包办所有分支判断，而是退居为“组织上下文、把决策交给模型、再代模型执行受权限管控的工具（读写文件、跑单元测试）并将结果喂回下一轮上下文”的协调骨架。
+
+\BookFigure{figures/diagram-01-02.pdf}
+
+这种编程抽象的上移，对底层系统产生了两项极其深远的连锁影响：
+
+\begin{enumerate}
+\item
+\textbf{跨应用共享同一份参数}：不同用户的任务虽然上下文千差万别，底层调用的却是同一组重达数十 GB 的模型权重。这让系统天然具备了“批处理（Batching）”的物理基础，可以把多条并发请求拼在一起，每从显存读一次权重就同时服务 $B$ 个请求（$B$ 即 batch size）。
+\item
+\textbf{模型与硬件的双向塑形}：模型在算子上省掉一点中间状态或稀疏激活专家，会彻底改写硬件的带宽和存储需求；反过来，加速器显存多大、互联有多快，也直接规定了哪些模型架构能低成本跑起来。更重要的是，相比运行未知程序的通用操作系统，AI 系统面对的负载高度集中且计算图已知，这为打破传统软件层边界、做跨层联合优化打开了巨大的空间。
+\end{enumerate}
+
+\subsection{从任务到硬件的六层分工}
+
+当用户在屏幕前提交一段代码请求排错时，一条请求穿越了从应用到底层机房芯片的漫长路径。华为半导体首席科学家廖恒博士曾提出“十八层宝塔”的比喻，用来描述芯片从应用、算法系统一直到底层器件工艺的层层依赖，指出只懂其中一两层往往会错失最有价值的跨层联合优化机会。借鉴这一全局观，全书将 AI Infra 清晰划分为六层分工：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.21263\linewidth-2\tabcolsep\relax} B{\dimexpr 0.42527\linewidth-2\tabcolsep\relax} B{\dimexpr 0.36210\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{系统层次} & \textbf{核心职责（解决什么问题）} & \textbf{典型载体与全书对应章节} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{系统层次} & \textbf{核心职责（解决什么问题）} & \textbf{典型载体与全书对应章节} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+1. 应用与任务 & 定义业务目标、延迟门槛与成本预算（含多轮 Agent、实时语音或限定周期的模型训练） & 对话界面、代码助手、自动化智能体 \\
+\BookTableStripe 2. 模型与负载 & 规定计算图结构、参数及状态大小，并反映真实请求何时到达、长短如何分布 & Transformer/MoE 架构与工作负载（第 2、3 章） \\
+3. 训练与推理系统 & 编排请求队列、组 batch、切分卡间并发、管理显存状态及训练参数同步与容错恢复 & vLLM 推理引擎、分布式训练框架（第 8 \textasciitilde{} 10 章） \\
+\BookTableStripe 4. 算子与编译运行时 & 把矩阵乘、归一化等数学运算转化为分块加载、算子融合与异步流水调度程序 & cuBLAS、Triton、编译器与运行时（第 5 章） \\
+5. 处理器与存储 & 提供高并行乘加电路与分层存储介质（片上 SRAM、显存 HBM、主存 DRAM） & GPU、NPU（如昇腾）、TPU、CPU（第 4 章） \\
+\BookTableStripe 6. 互联与数据中心 & 负责多芯片高速直连与跨机通信，并提供供电、液冷散热、虚拟化隔离与端云协同 & NVLink、Unified Bus、RDMA 网络、沙箱（第 6、7、11、12 章） \\
+\end{longtable}
+\end{BookTable}
+
+顺着这六层往深处看，会发现一条极其重要的统一线索：数学上的一个大矩阵乘法在一张卡内部需要按片上缓冲尺寸切成小块（Tiling），而在千卡集群上同样是把整个模型按样本、序列、特征维度、层或专家切成块分给不同设备。两者本质上都在回答同一件事：每一小块归谁算、操作数何时到达、算完在哪里汇合。区别仅仅在于，数据块跨越的物理沟壑是片内 SRAM、主板总线还是数据中心光缆。
+
+\subsection{一次生成请求的处理过程：从路由器到超节点}
+
+把视角落到真实线上集群，看一条文本生成请求如何在服务内部流转。能够独立承接模型推理的一组硬件和进程称为一个推理实例（Inference Instance），它可以跑在单张 GPU 上，也可以由多卡协作组成。
+
+\input{figures/request-path}
+
+请求进入实例后，首先经过分词变成 token（词元）序列，随后经历性格截然不同的两个阶段：
+
+\begin{itemize}
+\item
+预填充（Prefill）：一次性并行处理全部输入 token，生成首个输出 token，并把沿途每一层算出的键（Key）和值（Value）向量存进显存，构成 KV Cache。
+\item
+解码（Decode）：每次把上一步新吐出的 \BookCode{1} 个 token 喂进模型，配合显存里攒好的历史 KV Cache 算出下一个 token。生成必须顺着“上一步输出 $\to$ 下一步输入”的串行依赖一格格推进，直到吐出结束符或触发工具调用。
+\end{itemize}
+
+在这一过程中，GPU 面对的数据搬移呈现出两张截然不同的面孔。模型权重虽然庞大，但只在实例启动时从磁盘加载进显存驻留一次，后续可服务成千上万条请求；可一旦进入逐字生成的 Decode 阶段，哪怕这次只吐出短短一个词，加速器也必须把参与计算的整套权重和全部历史 KV 从显存里重新读取一遍。请求本身的文本只有几百字节，芯片内部每一毫秒却在翻动几十上百 GB 的张量。
+
+当单个芯片装不下巨型权重时，系统必须在物理上把计算卡紧密捆绑成超节点（Supernode）：
+
+\begin{itemize}
+\item
+纵向扩展（Scale-up）：在单机乃至整机柜内用超高带宽直连把多张卡捏合成一个逻辑大内存域。以 NVIDIA 目前量产的旗舰机柜级系统 GB200 NVL72 为例，它在单液冷机柜的 \BookCode{18} 个计算托盘中集成了 \BookCode{36} 颗 Grace CPU（共 \BookCode{2,592} 个 Arm 核心，通过 \BookCode{900 GB/s} NVLink-C2C 直连 GPU 并配最高 \BookCode{17 TB} LPDDR5X 主存）与 \BookCode{72} 颗 Blackwell GPU；全柜靠第 5 代 NVLink 交换网提供高达 \BookCode{130 TB/s} 聚合互联带宽，让 \BookCode{13.5 \textasciitilde{} 13.8 TB} HBM3e 显存如同同一张超级显卡一样协同工作。
+\item
+横向扩展（Scale-out）：通过高速网卡与以太网/InfiniBand 交换机将多个超节点连成万卡级数据中心。
+\end{itemize}
+
+同时，本书在后续全书推导中选定了两条互补的模型参照线索：Qwen3 系列（如稠密的 Qwen3-8B）用来建立直观、严密的基础数学计算账本；而前沿的 DeepSeek V4 与 V4.1 Flash 则用来检验新架构与系统的联合演化。传统的纯解码器（Decoder-only）模型要求所有输入和输出都走完同一条主干；DeepSeek V4.1 Flash 引入的因果编码器-解码器（CED）架构把编码上下文与自回归解码职责劈开，令大量长输入无需经过厚重的解码器主体计算，专门匹配“读多写少、工具频繁往返”的 Agent 负载形态。
+
+\subsection{从存储程序到数据流执行}
+
+为什么现代 AI 加速器越来越像一座精密的流水工厂，而不再是早年单纯“取一条指令、算一个数”的 CPU？
+
+可以用一座大楼的卫生间做个简单直觉类比：如果整栋楼只在底楼建一排公共厕所，虽然集中省地方，但每次上楼下楼的通勤距离和楼梯拥堵就会拖垮所有人；若每层都修卫生间，通勤瞬间缩短，却要占用每一层宝贵的建筑面积。计算机的寄存器、L1/L2 缓存、Shared Memory、HBM 与主存，正是芯片设计者在“访问距离”和“建造成本”之间权衡出的各级停靠站。
+
+自存储程序计算机诞生以来，通用 CPU 靠硬件自动缓存、分支预测与乱序执行去遮掩访存停顿；但当大模型把计算重心高度锁定在规律的矩阵乘加、逐层接力的 KV 访问以及动态专家路由上时，仅靠被动的自动缓存策略会反复遭遇污染和失效。因此，现代 GPU 和 NPU 逐步演化出\textbf{显式的数据流控制}：用硬件矩阵单元直接接管二维操作数复用，把片上局部缓冲交给程序和编译器显式管理，再用异步搬移引擎实现“边搬下一块边算这一块”。
+
+\section{系统设计的关键数字：如何用数量级与四维指标建模？}
+
+在打开 Profiler 写优化代码之前，资深系统工程师都会先在草稿纸上做一遍“数量级估算”。只要用几个核心数字算清瓶颈到底落在算力、显存还是网络上，就能避免把一个月精力花在只能提速千分之一的伪命题上。
+
+\subsection{用数量级与 Amdahl 定律判断方案}
+
+\BookCode{2009} 年，Google 资深研究员 Jeff Dean 在演讲中留下一份计算机系统工程师人手一份的经典清单，名为“每个人都应该知道的数字（Numbers Everyone Should Know）”。这组数字取自当年的主流服务器环境，虽然绝对数值已随十几年硬件演进而缩小，但各存储与网络层级之间相差数个数量级的物理鸿沟直到今天依然成立：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.30922\linewidth-2\tabcolsep\relax} B{\dimexpr 0.21865\linewidth-2\tabcolsep\relax} B{\dimexpr 0.19557\linewidth-2\tabcolsep\relax} B{\dimexpr 0.27657\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{系统基本操作（Jeff Dean 2009 基准参考）} & \textbf{耗时（ns）} & \textbf{换算直观尺度} & \textbf{硬件与系统含义} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{系统基本操作（Jeff Dean 2009 基准参考）} & \textbf{耗时（ns）} & \textbf{换算直观尺度} & \textbf{硬件与系统含义} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+访问一级缓存（L1 Cache） & 0.5 ns & 半纳秒 & 紧贴计算核心的超快工作台 \\
+\BookTableStripe 分支预测错误后的恢复 & 5 ns & 5 纳秒 & 猜错代码跳转方向导致的流水线清空税 \\
+访问二级缓存（L2 Cache） & 7 ns & 7 纳秒 & 较近但略慢的核心共享缓存 \\
+\BookTableStripe 对互斥锁（Mutex）加锁或解锁 & 25 ns & 25 纳秒 & 多线程争抢临界区的同步门槛 \\
+访问主存（Main Memory / DRAM） & 100 ns & 0.1 μs & 跨过内存控制器去主板内存条取数 \\
+\BookTableStripe 用 Zippy 压缩 \BookCode{1 KB} 数据 & 3,000 ns & 3 μs & 典型轻量级 CPU 数据计算耗时 \\
+经 \BookCode{1 Gbit/s} 网络发送 \BookCode{2 KB} 数据 & 20,000 ns & 20 μs & 小包序列化传输耗时 \\
+\BookTableStripe 从主存连续读取 \BookCode{1 MB} & 250,000 ns & 0.25 ms & 批量流式访问内存（远快于随机单次跳读） \\
+同一数据中心内网络往返（RTT） & 500,000 ns & 0.5 ms & 同机房跨机器发起 RPC 的基本延迟 \\
+\BookTableStripe 机械磁盘寻道（Disk Seek） & 10,000,000 ns & 10 ms & 机械磁头物理移动，比主存慢十万倍 \\
+从机械磁盘连续读取 \BookCode{1 MB} & 20,000,000 ns & 20 ms & 外存顺序吞吐 \\
+\BookTableStripe 数据包从加州往返荷兰 & 150,000,000 ns & 150 ms & 跨越洲际光缆的物理光速极限 \\
+（注：全书统一时间与容量换算约定。时间上 \BookCode{1 ms = 1,000 μs}，\BookCode{1 μs = 1,000 ns}；容量和字节计数中，\BookCode{KB/MB/GB/TB} 采用十进制 $10^3, 10^6, 10^9, 10^{12}$ bytes，\BookCode{KiB/MiB/GiB} 采用二进制 $2^{10}, 2^{20}, 2^{30}$ bytes；网络与链路标称常用 \BookCode{bit/s}，\BookCode{1 byte = 8 bit}。） &  &  &  \\
+\end{longtable}
+\end{BookTable}
+
+拿上面最具冲击力的数量级落差做一道选择题：假设一个任务需串行执行 \BookCode{20} 次机械磁盘寻道（每次 \BookCode{10 ms}），外加 \BookCode{1 ms} CPU 计算，总耗时 \BookCode{201 ms}。此时你有两种优化选择：把 CPU 算力翻一倍（省 \BookCode{0.5 ms}，耗时降至 \BookCode{200.5 ms}），或者把数据连续排版使寻道次数砍半到 \BookCode{10} 次（直接省下 \BookCode{100 ms}）。两者的收益相差整整 \BookCode{200} 倍，原因就在于那段工作在原始总耗时里占了多少比例。
+
+将这一逻辑写成数学公理，便得到计算机体系结构最著名的 \textbf{Amdahl（阿姆达尔）定律}：若一段串行完整任务中有比例 $f$ 的耗时能够被单独加速 $s$ 倍，其余 $(1 - f)$ 部分保持不变，整体加速比为：
+
+\[
+\text{Speedup} = \frac{1}{(1 - f) + f / s}
+\]
+
+即便你把那部分可优化工作变成神仙一般的零耗时（$s \to \infty$），整个任务能获得的最大加速比上限也永远被锁死在 $\frac{1}{1 - f}$。
+
+这个公式在 AI 工程实践中同样犀利。假设两个研发团队全面启用了 AI 编程辅助工具，让写代码的速度硬生生提快了 \BookCode{5} 倍（$s = 5$）：
+
+\begin{itemize}
+\item
+大厂大型协同团队：实际编码往往只占整个项目周期的 \BookCode{20\% \textasciitilde{} 30\%}，其余 \BookCode{70\% \textasciitilde{} 80\%} 时间花在跨部门对齐、会议、Code Review 和发布审批上。代入公式，整体交付效率只加快了 \BookCode{1.19 \textasciitilde{} 1.32} 倍（原本 \BookCode{100} 小时的需求，编码从 \BookCode{20} 小时缩到 \BookCode{4} 小时，总计依然要熬 \BookCode{84} 小时）。
+\item
+轻量敏捷创业团队：沟通链短，编码占到总工时的 \BookCode{70\% \textasciitilde{} 80\%}。同样的 \BookCode{5} 倍编码提速直接带来 \BookCode{2.27 \textasciitilde{} 2.78} 倍的整体提速（\BookCode{100} 小时直接砍到 \BookCode{20 + 80/5 = 36} 小时）。
+\end{itemize}
+
+无论是团队协作、CPU 程序还是 GPU 推理，Amdahl 定律的追问永远只有一句：你正在拼命压榨的那个环节，在整条关键路径上究竟占了百分之几？
+
+\subsection{分析 AI 系统需要哪些关键数字}
+
+落实到具体的 AI 加速器分析，任何模型执行都可以用“工作侧三元组”对齐“硬件侧三元组”，外加一项时间延迟标尺。设模型某步任务需要常驻保存 $M$ 字节数据、完成 $F$ 次浮点运算、并通过目标存储接口读写 $R$ 字节流量；硬件端提供可用显存容量 $M_{\text{cap}}$、矩阵峰值计算吞吐 $\Pi$ 以及存储接口峰值带宽 $\beta$。必须同时检验以下三个基本约束：
+
+\[
+M \le M_{\text{cap}}, \qquad T_{\text{compute}} \ge \frac{F}{\Pi}, \qquad T_{\text{memory}} \ge \frac{R}{\beta}
+\]
+
+这里有两点极易混淆但必须牢记：
+
+\begin{enumerate}
+\item
+常驻量 $M$ 与读写量 $R$ 必须分开核算。同一份权重只在显存里存一份（计入 $M$），但在持续生成时可能被读出成百上千次（每次都计入当步 $R$）。
+\item
+MFU 与 MBU 是衡量“软件离硬件极限还有多远”的两把尺子。当实际耗时为 $T$ 时，分别定义模型浮点算力利用率（Model FLOPs Utilization，MFU）和内存带宽利用率（Memory Bandwidth Utilization，MBU）：
+\end{enumerate}
+
+\[
+\text{MFU} = \frac{F}{\Pi \, T} \le 1, \qquad \text{MBU} = \frac{R}{\beta \, T} \le 1
+\]
+
+其中 \BookCode{FLOP} 代表单次浮点运算（矩阵乘加中一次乘法加一次加法共计 \BookCode{2 FLOPs}），\BookCode{FLOPs} 是运算总量，\BookCode{FLOP/s} 是每秒运算速率；标称矩阵峰值还必须严格对齐输入精度、累加精度和是否开启结构化稀疏三个前提。此外，实际工程还必须盯住第四个维度延迟（Latency）：大块连续读写拼的是带宽 $R/\beta$，小包频繁往返拼的则是每一次的物理启动与链路往返延迟。
+
+以这把尺子整理三张最具代表性的 NVIDIA GPU 资源速查表（均统一采用“名义十进制容量 GB、十进制带宽 TB/s、BF16 输入配 FP32 累加的稠密矩阵算力峰值”同一口径）：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.33937\linewidth-2\tabcolsep\relax} B{\dimexpr 0.22021\linewidth-2\tabcolsep\relax} B{\dimexpr 0.22021\linewidth-2\tabcolsep\relax} B{\dimexpr 0.22021\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{核心硬件资源与指标} & \textbf{RTX 4090（Ada）} & \textbf{A100 80GB SXM（Ampere）} & \textbf{H100 SXM（Hopper）} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{核心硬件资源与指标} & \textbf{RTX 4090（Ada）} & \textbf{A100 80GB SXM（Ampere）} & \textbf{H100 SXM（Hopper）} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+显存容量 $M_{\text{cap}}$（GB） & 24 & 80 & 80 \\
+\BookTableStripe 显存带宽 $\beta$（TB/s） & 1.008 & 2.039 & 3.35 \\
+BF16 稠密矩阵峰值 $\Pi$（TFLOP/s） & 165.2 & 312.0 & 989.4 \\
+\BookTableStripe 按峰值读取 \BookCode{1 GB} 耗时（ms） & 0.99 & 0.49 & 0.30 \\
+\end{longtable}
+\end{BookTable}
+
+\subsection{参数存储量与链路带宽的换算}
+
+拿真实开源大模型 DeepSeek-R1-Distill-Llama-70B 上手做第一次容量与通信换算。该模型属于稠密模型（每个 token 都激活全量参数），公开权重文件共含精确 \BookCode{70,553,706,496} 个参数（简称 \BookCode{70B}）。
+
+设参数量为 $N$、每参数占用字节数为 $b_W$。当全部权重用 BF16（$b_W = 2\text{ bytes}$）保存时，纯权重体积为：
+
+\[
+M_W = N \, b_W = 70,553,706,496 \times 2\text{ bytes} \approx 141.11\text{ GB} \approx 131.42\text{ GiB}
+\]
+
+（注意此处的十进制/二进制换算，将设备可用容量和权重大小拉到同一刻度后才能做减法。）
+
+很显然，\BookCode{141.11 GB} 塞不进单张 \BookCode{80 GB} 的 H100 SXM。要想跑起来，工程上立刻浮现出两条正交路线：
+
+\begin{enumerate}
+\item
+横向多卡切分：将权重均分到 \BookCode{2} 张 H100 上，每张卡扛约 \BookCode{70.55 GB} 权重，各自只剩 \BookCode{9.45 GB} 空间，且每层计算后两卡间必须通过高速互联交换激活结果。
+\item
+量化压缩精度：把原本 \BookCode{2} 字节的 BF16 参数压缩为 \BookCode{1} 字节的 8-bit 整数，再用每组共享一个缩放因子（Scale）还原范围。按本书采用的“每 \BookCode{128} 个权重共享一个 \BookCode{2-byte} Scale、并保留敏感张量为 BF16”的分组量化方案，全部权重及量化元数据压缩到了约 \BookCode{73.73 GB}，成功挤进单张 \BookCode{80 GB} H100 并腾出 \BookCode{6.27 GB} 余量。
+\end{enumerate}
+
+但塞下权重绝不等于能跑推理！模型运行还必须在同一块显存里供养会随并发和长度长大的上下文状态 $M_{\text{state}}$（即 KV Cache），以及算子临时工作区 $M_{\text{work}}$。完整的显存容量检验方程是：
+
+\[
+M_W + M_{\text{state}} + M_{\text{work}} \le M_{\text{cap}}
+\]
+
+继续给这个 8-bit 方案加一条 \BookCode{8,192} token 的长请求：其 BF16 KV Cache 占 \BookCode{2.5 GiB}（约 \BookCode{2.68 GB}），再预留 \BookCode{2 GiB}（约 \BookCode{2.15 GB}）安全工作区，单卡总计占 \BookCode{73.73 + 2.68 + 2.15 = 78.56 GB}，擦着 \BookCode{80 GB} 上限惊险过关！而若换成 \BookCode{24 GB} 显存的 RTX 4090，\BookCode{3} 张卡总和才 \BookCode{72 GB}，光放这套 8-bit 权重就至少需要 \BookCode{4} 张卡起步，还得逐卡核验每张卡剩余空间是否够分摊工作区与 KV。
+
+至于多卡和节点间通信，带宽换算也容易踩坑：网卡和链路厂商标称习惯用 \BookCode{bit/s}。一张 \BookCode{400 Gbit/s} 的 NVIDIA ConnectX-7 网卡，折算字节线速为 $400 / 8 = 50\text{ GB/s}$，理论上发完 \BookCode{1 GB} 数据至少要 \BookCode{20 ms}（现代 AI 集群里的前沿 800 Gbit/s ConnectX-8 SuperNIC 则可将该线速时间压到 \BookCode{10 ms}）。真实系统里还需叠加每次传输的建链启动时间、协议头与网络拥塞排队。
+
+\section{用几个数字估算一次模型执行：70B 推理预算、批处理拐点与实测剥离}
+
+有了四把尺子和显存预算，下面正式对一次模型生成做时间维度的纸笔推算，并立即拿真实 GPU 上的跑分数据来“当面拆台”，看看估算到底漏了什么。
+
+\subsection{生成一个 token，先检查什么}
+
+\begin{BookExample}{例题 1-1：70B 模型的单步生成如何逼近 10 ms 目标？}
+设定：在单张 \BookCode{H100 SXM} 上部署 \BookCode{8-bit} 量化的 \BookCode{DeepSeek-R1-Distill-Llama-70B}，目标是在 \BookCode{10 ms} 内生成一个新 token。为便于纸笔直觉估算，把有效参数量近似取为 $N = 70 \times 10^9$（每参数占 $b_W = 1\text{ byte}$），假设主权重读入后在片上转为 BF16 参加矩阵乘，暂时忽略上下文 KV 读取与非矩阵小算子。
+
+
+\end{BookExample}
+
+做估算遵循固定两步顺序：先检查放不放得下（上节已验证 $78.56\text{ GB} \le 80\text{ GB}$），再计算每步读取量与计算量。
+
+在单步 Decode 阶段，每批同时服务 $B$ 条请求（每条推进 1 个 token）：
+
+\begin{itemize}
+\item
+权重驻留与单步读取量：无论批量 $B$ 是 1 还是 8，这一步整模型的所有权重都要从显存读一遍，因此 $M_W = b_W N$，单步权重读取 $R_W = b_W N \approx 70\text{ GB}$。
+\item
+主矩阵乘法计算量：在任意线性投影矩阵乘中，每个权重都要和输入向量对应分量相乘一次并累加一次（计 \BookCode{2 FLOPs}）。因此，单个请求走完一遍全模型的主要矩阵算力约为 $2N$，扩展到批量 $B$ 时为：
+\end{itemize}
+
+\[
+F \approx 2 B N
+\]
+
+单请求（$B=1$）时，$F \approx 2 \times 70 \times 10^9 = 140\text{ GFLOPs}$。
+
+\subsection{计算与读取分别需要多久：为什么读取比计算慢 148 倍？}
+
+将上步算出的 $F = 140\text{ GFLOPs}$ 与 $R_W = 70\text{ GB}$，分别除以 \BookCode{H100 SXM} 的 BF16 矩阵算力（\BookCode{989,400 GFLOP/s}）与 HBM3 带宽（\BookCode{3,350 GB/s}）：
+
+\[
+T_{\text{memory}} \ge \frac{70\text{ GB}}{3,350\text{ GB/s}} \approx 20.90\text{ ms}
+\]
+
+\[
+T_{\text{compute}} \ge \frac{140\text{ GFLOPs}}{989,400\text{ GFLOP/s}} \approx 0.1415\text{ ms}
+\]
+
+一组惊人的数字诞生了：\textbf{显存搬运权重的物理时间下界，竟然是矩阵运算时间下界的 148 倍！}
+
+由于数据是分块送达硬件的，读取下一块时计算单元可以同时算上一块，稳态下充分重叠后单步耗时取决于两者中较慢的那一项：
+
+\[
+T_{\text{step}} \ge T_{\text{lower}} = \max\left( \frac{F}{\Pi}, \; \frac{R_W}{\beta} \right)
+\]
+
+这就直接解答了本章开头抛出的那个核心困惑：为什么单请求生成速度死活卡在 \BookCode{20.90 ms} 附近（折合极限吞吐 \BookCode{1000 / 20.90 \ensuremath{\approx} 47.9 token/s}），距离 \BookCode{10 ms} 目标差了一倍多？因为在这个阶段，每搬来 1 个字节的权重只用来做区区 \BookCode{2} 次浮点运算，计算核心瞬间算完手头这口饭就只能空转着等显存继续上菜。
+
+检验三种常见的硬件或模型改造方案在公式上的真实效力：
+
+\begin{itemize}
+\item
+把 H100 的矩阵算力翻倍：计算下界从 \BookCode{0.1415 ms} 缩到 \BookCode{0.0707 ms}，可读取下界纹丝不动仍是 \BookCode{20.90 ms}，总耗时零收益。
+\item
+把 HBM 显存带宽翻倍：读取时间直接砍半到 \BookCode{10.45 ms}，有效缩短单步耗时。
+\item
+把权重量化压缩一半（从 8-bit 降到 4-bit）：运算次数不变，待搬运的权重体积变成 \BookCode{35 GB}，读取耗时同样跌回 \BookCode{10.45 ms}，在数学上等价于凭空把显存带宽翻了一倍。
+\end{itemize}
+
+再来看软件调度最常用的批处理（Batching）：如果把 $B = 8$ 个用户的请求打包并发执行，每步依然只读一遍 \BookCode{70 GB} 权重（\BookCode{20.90 ms}），矩阵计算从 \BookCode{0.1415 ms} 涨到 \BookCode{1.13 ms}，依然远低于读取耗时。整批一步总共还是 \BookCode{20.90 ms}，却一口气交出了 \BookCode{8} 个输出 token！折算到每输出 token 分摊服务时间降为 $20.90 / 8 \approx 2.61\text{ ms}$，系统总吞吐率飙升至 \BookCode{383 token/s}。但要注意分辨：\textbf{单个用户的请求依然要等满整批耗时 20.90 ms 才能收到自己的这个字，提高的是整机吞吐而不是单请求延迟。}
+
+那么 batch 能不能一直往大了塞，让系统无限加速？令矩阵计算时间追平权重读取时间（$\frac{2BN}{\Pi} = \frac{b_W N}{\beta}$），解出算力与带宽的平衡拐点 batch size：
+
+\[
+B^* = \frac{b_W \, \Pi}{2 \, \beta}
+\]
+
+代入本例数值（$b_W = 1, \; \Pi = 989.4\text{ TFLOP/s}, \; \beta = 3.35\text{ TB/s}$），解得 $B^* \approx 147.7$（约 \BookCode{148} 条请求）。这一转折点等价于用算术强度 $I = F / R_W = 2B / b_W$ 去对比芯片自身的“算力带宽比（脊点）$\Pi / \beta$”。当 $I < \Pi / \beta$ 时由带宽限制；越过约 \BookCode{148} 条请求后，矩阵计算耗时反超读取耗时，转入算力受限区，继续加大 batch 不仅整批耗时成比例变长，吞吐曲线也逐渐走平（这便是第 4 章深度剖析的 Roofline 模型源头）。何况在现实容量约束下，单张 \BookCode{80 GB} H100 装完 \BookCode{73.73 GB} 权重只剩 \BookCode{6.27 GB}，根本连 3 条 \BookCode{8K} 请求的 KV 都塞不下，更别提 \BookCode{148} 条并发。
+
+\subsection{用实测检验估算：吞吐飙升背后的延迟代偿}
+
+纸面公式只管共享权重，真实系统里每多接一条请求，不仅各自新增一份独立 KV Cache，注意力读写和计算也会同步扩张。把这些随并发增长的独立状态账算进来，步耗时近似修正为：
+
+\[
+T_{\text{step}} \approx \max\left( \frac{B \, F_1}{\Pi}, \; \frac{R_W + B \, R_{\text{state}, 1}}{\beta} \right)
+\]
+
+其中 $F_1$ 与 $R_{\text{state}, 1}$ 分别代表单个请求的运算量与状态读写量。下面用真实测量来校验这一趋势。
+
+书中在 \BookCode{RTX PRO 6000 Blackwell Workstation Edition}（\BookCode{96 GB} 显存、\BookCode{1.792 TB/s} 带宽、BF16/FP32 矩阵峰值 \BookCode{503.8 TFLOP/s}）上，使用开源推理引擎 \BookCode{vLLM v0.23}（eager 逐项提交模式）运行 BF16 精度的 \BookCode{Qwen3-8B}（固定每请求输入 \BookCode{2,048} token、输出 \BookCode{256} token，每档测三次取中位数）：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.19333\linewidth-2\tabcolsep\relax} B{\dimexpr 0.19333\linewidth-2\tabcolsep\relax} B{\dimexpr 0.19333\linewidth-2\tabcolsep\relax} B{\dimexpr 0.19333\linewidth-2\tabcolsep\relax} B{\dimexpr 0.22670\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{同时并发请求数 $B$} & \textbf{实测整批输出吞吐（token/s）} & \textbf{相对 $B=1$ 吞吐倍数} & \textbf{实测每请求平均输出间隔 TPOT（ms）} & \textbf{TPOT 相对 $B=1$ 变化} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{同时并发请求数 $B$} & \textbf{实测整批输出吞吐（token/s）} & \textbf{相对 $B=1$ 吞吐倍数} & \textbf{实测每请求平均输出间隔 TPOT（ms）} & \textbf{TPOT 相对 $B=1$ 变化} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+1 & 37.31 & 1.0 倍 & 26.53 & 基准（1.00 倍） \\
+\BookTableStripe 4 & 141.73 & 3.8 倍 & 26.97 & 几乎持平（+1.7\%） \\
+16 & 479.33 & 12.8 倍 & 29.30 & 温和拉长（+10.4\%） \\
+\BookTableStripe 64 & 1,164.94 & 31.2 倍 & 40.48 & 拉长 52.6\% \\
+（注：此处的吞吐计入了 Prefill 输入处理在内的整批总耗时，TPOT 则以首末输出之间的总耗时除以 \BookCode{255} 个间隔来刻画用户体验到的出字节奏。） &  &  &  &  \\
+\end{longtable}
+\end{BookTable}
+
+两组实测曲线把批处理的系统级权衡展现得淋漓尽致：并发从 \BookCode{1} 扩到 \BookCode{64}，同一块显卡交出的总吞吐狂涨了 \BookCode{31} 倍，充分证明共享权重读取在低批量下被反复摊薄；与此同时，每位用户单独感受到的每字等待间隔也从 \BookCode{26.5 ms} 爬升到了 \BookCode{40.5 ms}，因为全批的计算量和 KV 访问量确实沉了下去。
+
+\subsection{实测为何达不到极限：模型漏项还是系统开销}
+
+细心的读者一定已经发现了一个巨大的数值悬案：就拿上面 \BookCode{B=1} 的实验来说，按 \BookCode{1.792 TB/s} 显存带宽，读取一遍 Qwen3-8B 的主要权重（\BookCode{15.14 GB}）和 \BookCode{2048} 上下文 KV（\BookCode{0.302 GB}），物理时间下界明明只需要 \BookCode{8.62 ms}；可 \BookCode{B=1} 实测的输出间隔却足足是 \BookCode{26.53 ms}（MBU 只有惨淡的 \BookCode{33\%}）！那消失的三倍速度究竟去了哪里？
+
+面对实测与物理极限的落差，AI 系统工程师必须学会一条铁律：\textbf{永远不要只跟旧版比“快了三成”就开香槟，而要按“先问模型有没有漏项，再问实现有没有系统开销”的顺序抓真凶}：
+
+\begin{enumerate}
+\item
+检查理论模型是否漏项：刚才那 \BookCode{8.62 ms} 只统计了权重和旧 KV 搬运，完全没计入注意力以外的归一化、激活函数等向量小算子时间，也没算词表采样耗时。补上这些本来就得干的活，真正的物理下界会上移，差距自然缩小，此时要修正的是你的手算模型。
+\item
+排查实现自身的系统开销：在这次 \BookCode{vLLM eager} 测试里，CPU 侧每跑一个小算子都要穿过 Python 解释器、GPU 驱动和 PCIe 总线去下发一次 kernel，两颗算子交接之间的缝隙全靠加速器原地空转干等，外加客户端每吐一个字就记一次日志进一步霸占主机时间。
+\end{enumerate}
+
+书中补充了一组极有说服力的消融对照实验：在同一张 RTX PRO 6000 上关闭客户端逐步日志等外围干扰后重测，单请求输出间隔直接从 \BookCode{26.53 ms} 腰斩至 \BookCode{12.1 ms}；如果只统计加速器硬件内部的纯净事件计时，单步模型执行仅仅 \BookCode{10.7 ms}，距离 \BookCode{8.62 ms} 的物理学极限只差区区两成！可见整整三倍的差距，绝大多数竟然全是主机侧拖慢的纯软件调度开销。
+
+\section{需求如何推动架构设计：比例变化如何重塑算力与互联？}
+
+前面三节都在把硬件当成已知条件来反推性能；把视角倒转过来，真实历史上的每一代 AI 芯片与新型互联协议，无一不是被模型应用和物理硬件“比例失衡”给硬逼出来的。推动系统架构重构的力量永远只有两股：业务需求剧变，或者某类硬件组件（如算力、内存、网络）的迭代速度远远甩开了其他组件。下面三个跨越十年的里程碑案例，清晰展示了这一演变机制。
+
+\subsection{TPU：当语音搜索需求把通用数据中心逼到翻倍墙角}
+
+\BookCode{2013} 年，Google 在评估语音搜索业务推广前景时做了一笔吓人的算力账：假设每位用户每天哪怕只用三分钟语音识别，现有的通用 CPU 数据中心规模就必须直接翻倍才能扛住，无论建楼、买卡还是供电都完全不可接受。
+
+设每日请求量为 $Q$、单请求需要 $F_1$ 次计算，总算力刚需即为 $Q F_1$。当这个需求远远超过通用服务器的空闲余量时，如果业务算子高度集中在一类固定工作（例如神经网络里的稠密矩阵乘加），专门设计一颗去除掉复杂控制和分支预测、把硅面积和能耗全部让给乘加阵列与片上大缓冲的专用处理器（ASIC），就能把单次请求能耗与时间大幅压低，用超大规模累计省下的运维成本覆盖掉前期昂贵的流片研发费。于是 Google 启动研发并在 \BookCode{2015} 年在机房悄悄投入了第一代张量处理器 \textbf{TPU v1}（架构论文发表于 \BookCode{2017} 年，并开启了如今从 v5p、Trillium v6e 一路演进到推理时代巨兽 Ironwood TPU7x 的十年专属演进）。
+
+\subsection{SmartNIC 与 DPU：当 40G\textasciitilde{}800G 链路吃光主机的 CPU 核心}
+
+几乎在同一时期的 \BookCode{2015} 年，微软 Azure 云团队面对着另一种比例失衡：服务器上的物理网络链路速率飙升至 \BookCode{40 Gbit/s}，可单颗 CPU 核每秒能处理的包转发上限并没有同步猛涨。而且云数据中心里几十个租户挤在一台机器上，虚拟网络转发、访问隔离、数据封装全是重复又枯燥的脏活。
+
+算一笔简单的核数消耗账：一条 \BookCode{40 Gbit/s} 链路在最小网络帧条件下，每秒大约迎来 \BookCode{6,000} 万个数据包（$\lambda_{\text{packet}} \approx 6\times 10^7\text{ pps}$）；按单核每秒能扛 \BookCode{1,000 \textasciitilde{} 2,000} 万包的简单转发基线（$\mu_{\text{core}}$）计算：
+
+\[
+n_{\text{core}} = \frac{\lambda_{\text{packet}}}{\mu_{\text{core}}} \approx 3 \sim 6 \text{ 核}
+\]
+
+网速越快，主机里白白用来拆包转发的宝贵 CPU 核心就越多，最后全给通信打工而没剩几颗核给租户跑业务。于是微软从 \BookCode{2015} 年末开始在新服务器部署基于可编程 FPGA 的 \textbf{SmartNIC（智能网卡）}，并在 \BookCode{NSDI 2018} 公开了轰动业界的 Azure AccelNet 架构（实测在将主机包处理 CPU 占用压至接近零的同时，达成 \BookCode{< 15 μs} 的 VM 间延迟与 \BookCode{32+ Gbps} 吞吐，且支持不中断虚拟机在线热更新 FPGA 硬件逻辑）。类似的“控制面留在主机，重型数据面下沉专职硬件”思路也催生了 AWS Nitro 系统，并最终在今天的 AI 集群中演化为最高支持 \BookCode{400 Gb/s} 的 NVIDIA BlueField-3 DPU 以及高达 \BookCode{800 Gb/s} 并把集合通信计算搬进交换网络内部（SHARP）的 ConnectX-8 SuperNIC。
+
+\subsection{Unified Bus：当单个大模型远远撑破一张卡与主板抽象层}
+
+SmartNIC 救了单台机器内的 CPU，却救不了单卡装不下的大模型。到了 \BookCode{2019 \textasciitilde{} 2023} 年（尤其是 \BookCode{2020} 年 GPT-3 展现出巨大规模威力后），模型训练与推理所需的算力和参数量增长，远远甩开了单颗芯片物理面积与显存容量的年度增幅。
+
+当一份模型切开放到两张甚至数百张卡上时，一旦跨过单台主机的传统边界，软件通信就不得不走繁琐的消息传递接口、来回拷贝缓冲区、再穿过操作系统网卡驱动与复杂网络协议栈。每多套一层通用抽象，就多出一截延迟与主机损耗。为此，华为面向昇腾集群推进了 \textbf{Unified Bus（UB，统一互联）} 架构：彻底打平跨卡、跨节点的内存访问语义，把操作系统协议栈与冗长驱动从热路径上削掉，让一颗计算芯片能像读本地内存一样以接近物理光速下限的延迟去直接取用另一颗芯片上的张量与上下文。只要模型规模比单卡能力大得越多，这套围绕“消除抽象层开销”的统一互联就越值钱，最终在今天的 CloudMatrix 384 超节点中把数百颗芯片拧成一台逻辑巨机。
+
+\subsection{变化的逐级传递：本书主线如何由“数据搬移”串起}
+
+回头看上面三个案例，系统演进遵循着严格的“多米诺骨牌”效应：当某项技术一旦解决旧瓶颈、站稳新比例，立刻会在下一层催生出全新的限制。例如微软把 FPGA 放上云后，立即要解决上百万张 FPGA 逻辑镜像的在线热升级和容错；UB 把几百颗芯片焊入同一内存域后，单点故障面扩大与全球同步等待又成了新难题。下表按全书章节顺序，全景勾勒出这一系列“旧假设失效 $\to$ 新系统诞生”的级联传递图：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.34056\linewidth-2\tabcolsep\relax} B{\dimexpr 0.31213\linewidth-2\tabcolsep\relax} B{\dimexpr 0.34731\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{发生变化的物理比例与负载趋势} & \textbf{被彻底打破的旧时代假设} & \textbf{接棒求解的本书章节} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{发生变化的物理比例与负载趋势} & \textbf{被彻底打破的旧时代假设} & \textbf{接棒求解的本书章节} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+神经网络绝大多数算力集中到规则矩阵乘加 & 通用 CPU 能在合理的硅面积和功耗下搞定主计算 & 第 4 章（加速器架构）、第 5 章（算子与运行时） \\
+\BookTableStripe 单个模型权重与状态超出单张加速卡显存容量 & 一个模型只要安安静静放进一张卡就能跑 & 第 6 章（超节点与六维切分并行） \\
+分布式训练与大并发推理跨越多台服务器紧密同步 & 数据中心流量来自相互独立的租户流，可靠统计复用撑满 & 第 7 章（数据中心网络与集合通信） \\
+\BookTableStripe Decode 阶段每读一遍重型权重只算很少的 FLOPs & 只要硬件峰值 TFLOP/s 够高，跑起来就一定快 & 第 8 章（单机推理调度、KV 分页与压缩卸载） \\
+上下文不断拉长，KV Cache 体积逼近甚至反超权重 & 激活和中间状态很小，大不了算完就扔随时重算 & 第 9 章（PD/AF 分离、分布式推理与全局 KV 池） \\
+\BookTableStripe 预训练集群扩至数千上万张加速卡长周期运行 & 硬件坏了属于小概率偶发异常 & 第 10 章（千卡容错、流水编排与 RL 训练闭环） \\
+Agent 与强化学习训练瞬间拉起成批代码工具沙箱 & 容器里各应用彼此独立、各自决定运行节奏 & 第 11 章（RL 协同调度、弹性环境池与计费成本） \\
+\BookTableStripe 终端手机/PC 与边端 NPU 算力和内存大跨步增长 & 把全部请求毫无保留扔进云端机房永远最快最省 & 第 12 章（端边云三级协同与广域网折衷） \\
+\end{longtable}
+\end{BookTable}
+
+相比于要应付全世界五花八门未知软件的通用操作系统，AI Infra 拥有一个得天独厚的战略优势：\textbf{负载种类极其集中，计算图和张量生命周期事先几乎完全透明}。于是，许多早在二三十年前计算机体系结构就已发明的技术（例如操作系统的虚拟内存分页演变出 KV PagedAttention、2001 年随机负载均衡算法 \BookCode{power-of-k-choices}、2002 年虚拟机 \BookCode{balloon} 内存回收机制），都在全新的算力/带宽比例下在 AI 系统里重获新生。整本书的主线其实只有四个字：\textbf{数据搬移（Data Movement）}。比例变化解释了为何旧方案会失效，数据搬移的路径和量级决定了新系统该如何拆合，而第一性原理算出的物理极限则是检验一切优化成色的试金石。
+
+\BookUnnumberedSection{本章关键数字速查}
+
+把第 1.3.3 节实测所用的 Qwen3-8B（固定 BF16 权重、激活与 KV，\BookCode{B=1} 单请求、\BookCode{2,048} 上下文长度基准）与 RTX PRO 6000 Blackwell Workstation（\BookCode{96 GB}，\BookCode{1.792 TB/s}，\BookCode{503.8 TFLOP/s}）汇总成一份随手可查的基准对照账本，方便后续第 2 \textasciitilde{} 5 章随时复用：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.34418\linewidth-2\tabcolsep\relax} B{\dimexpr 0.22333\linewidth-2\tabcolsep\relax} B{\dimexpr 0.43248\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{模型计算或状态项目（Qwen3-8B, BF16, 2048 上下文, B=1）} & \textbf{精确数值} & \textbf{在系统估算中的用途与 RTX PRO 6000 理论时间下界} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{模型计算或状态项目（Qwen3-8B, BF16, 2048 上下文, B=1）} & \textbf{精确数值} & \textbf{在系统估算中的用途与 RTX PRO 6000 理论时间下界} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+完整常驻 BF16 权重 $M_W$ & 16.38 GB & 检验单卡显存能否放下全模型（包含完整词嵌入表） \\
+\BookTableStripe 单 token 全模型 BF16 KV 增量 & 144 KiB & 乘以上下文总长度，直接计算单条并发请求 KV 占用 \\
+\BookCode{2,048} 上下文历史 KV 总额 & 288 MiB（约 0.302 GB） & 随并发请求数 $B$ 线性叠加占用显存容量 \\
+\BookTableStripe \BookCode{2,048} token 输入 Prefill 矩阵运算量 & 29.69 TFLOPs & 除以 \BookCode{503.8 TFLOP/s} $\implies$ Prefill 矩阵计算下界约 \BookCode{58.9 ms} \\
+单步 Decode 矩阵运算量 & 16.34 GFLOPs & 除以 \BookCode{503.8 TFLOP/s} $\implies$ Decode 计算下界仅 \BookCode{0.0324 ms} \\
+\BookTableStripe 单步 Decode 主要权重读取量 & 15.14 GB & 权重整读一次（词嵌入层仅读当前 token 对应一行） \\
+单步 Decode 旧 KV 读取量 & 0.302 GB & 与权重相加共 \BookCode{15.44 GB}，除以 \BookCode{1.792 TB/s} $\implies$ 访存下界约 \BookCode{8.62 ms} \\
+\end{longtable}
+\end{BookTable}
+
+\BookUnnumberedSection{常见误区与排雷}
+
+\begin{enumerate}
+\item
+\textbf{峰值算力翻倍，模型生成速度就会翻倍}：在类似 \BookCode{70B} 单请求 Decode 这种“访存搬运耗时是计算耗时 148 倍”的场景里，算力翻倍对缩短端到端步长的真实贡献趋近于零；遇到复合流程更要用 Amdahl 定律先核算目标环节占比。
+\item
+\textbf{显存容量只要大过模型权重体积就能上线接客}：权重只是静态底座，增长中的 KV Cache、临时算子工作区以及框架运行预留缓冲区同在争抢同一份显存；多卡并行时不能只算集群总容量之和，必须逐卡核算均衡上限与卡间通信损耗。
+\item
+\textbf{看到新实现比旧版快了三成就算优化圆满}：不事先靠物理第一性原理算出 $\Pi$ 与 $\beta$ 约束下的绝对下界（MFU / MBU），你根本不知道这三成到底是摸到了物理天花板，还是仍然趴在距离极值还有三倍距离的泥潭里（就像 \BookCode{8.62 ms} 与 \BookCode{26.53 ms} 的区别）。
+\item
+\textbf{把前代通用云原生平台的经验原封不动照搬给 AI 负载}：通用容器默认成千上万个租户行为各自独立，而强化学习训练会由 GPU 调度器一瞬间齐刷刷拉起海量代码沙箱并发请求，沿用旧的通用调度与隔离假定极易让昂贵显卡在等待中大片空转。
+\item
+\textbf{把“系统总吞吐率翻倍”等同于“用户端响应更快”}：靠大批量 Batching 摊薄权重读取确实能把整机吞吐拉高几十倍（如实测从 \BookCode{37} 涨到 \BookCode{1,165 token/s}），但每位具体用户经历的单步等待间隔 TPOT 反而随批处理扩张而变长（\BookCode{26.5 -> 40.5 ms}）。工程报告永远必须同时亮出吞吐与单请求分位延迟两项指标。
+\end{enumerate}
+
+\BookUnnumberedSection{本章小结}
+
+这一章为整本 AI Infra 工程教程定下了贯穿始终的三重分析法与世界观：
+
+\begin{enumerate}
+\item
+\textbf{一套清晰的六层全景坐标}：当应用从手写固定分支上移到模型上下文，整个计算系统围绕“应用 $\to$ 模型与负载 $\to$ 训练推理系统 $\to$ 算子编译 $\to$ 芯片存储 $\to$ 超节点与网络”协同运作。需求、算法或硬件器件只要有任何一环比例发生跳跃，就会沿着六层向下或向上引发重构。
+\item
+\textbf{先算“物理三件事”再动手写代码}：无论面对几卡多大集群、什么新奇模型，分析的顺序永远不变：先用容量方程 $M_W + M_{\text{state}} + M_{\text{work}} \le M_{\text{cap}}$ 检查装不装得下；再分别算出算力下界 $F/\Pi$ 和带宽下界 $R/\beta$（在 \BookCode{70B} 单请求估算中两者竟相差 \BookCode{148} 倍）；最后拿实测对照物理极限算出 MFU 与 MBU，依次排查“模型是否漏算了算子项”以及“软件栈是否塞进了不必要的调度空隙”。
+\item
+\textbf{数据搬移是理解 AI 架构演进的总钥匙}：Google TPU 把芯片让位给大阵列与片上缓冲，微软 SmartNIC 与现代 DPU/SuperNIC 把重型包转发和归约卸载到网卡侧，华为 Unified Bus 与 NVIDIA NVLink 把跨机协议栈拆穿以连接更大规模的物理内存，底层全都在为减少无用数据搬移与等待服务。
+\end{enumerate}
+
+到这里，我们已经学会把模型简化成一个参数总数 $N$ 来做粗粒度数量级估算。从下一章（第 2 章：\hyperref[chapter:02]{第 2 章：AI Infra 为什么要关心模型架构？}）开始，我们将掀开模型黑盒，把这里模糊估算出的 $2N$ 计算量、144 KiB/token 的 KV 状态以及稀疏专家权重复用，精确拆解到真实 Transformer 每一层与前沿混合架构的矩阵形状上。

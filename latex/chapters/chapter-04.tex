@@ -1,0 +1,1497 @@
+\chapter{算力翻倍了，为什么推理还是那么慢？从加速器架构聊起}\label{chapter:04}
+
+第 3 章把大模型推理与训练拆成了一套精确的工作量清单：给定请求流、上下文长度和并行切分，我们已经知道每一步要做多少次矩阵乘加，片外内存要搬运多少字节的权重和 KV Cache。
+
+把这张工作量清单直接塞进真实芯片里，往往会出现一个反直觉的现象。假设某段计算总共耗时 \BookCode{100 μs}，其中矩阵乘法占 \BookCode{60 μs}，其余向量处理与调度开销占 \BookCode{40 μs}。花重金把矩阵计算单元的速度翻倍，总耗时只会降到 \BookCode{70 μs}，加速比只有 \BookCode{1.43}。如果继续把矩阵算力再翻倍到原来的四倍，矩阵耗时从 \BookCode{30 μs} 缩到 \BookCode{15 μs}，总耗时也只降到 \BookCode{55 μs}。即便矩阵乘法快到零耗时，那剩下的 \BookCode{40 μs} 依然把整体加速比死死封顶在 \BookCode{2.5} 倍。
+
+为什么算力翻倍了，端到端推理却还是慢？因为真实加速器不是一座孤立的计算工厂，而是一套由计算引擎、多级存储、片上搬移通道和跨芯片互联紧耦合而成的物理系统。通用处理器曾把大片硅面积让给复杂的分支预测和各类通用指令；当神经网络把绝大部分算术工作集中到规则矩阵乘法后，专门面向张量的矩阵单元应运而生，但与此同时，数据从片外显存送到计算单元手中的路径、向量单元与矩阵单元的交接效率、片上缓冲能否按时供货，反而成了决定真实速度的新瓶颈。
+
+因此，第 4 章围绕核心主问题展开：\textbf{在芯片面积、功耗和封装的物理限制下，加速器内部的计算、存储、搬移与互联部件如何协同工作，才不至于让翻倍的算力在等待数据中空转？} 围绕这一主问题，本章沿三个核心标尺（数据离计算单元有多远、同一字节能复用多少次、下一步依赖何时就绪），将 \BookCode{4.1 \textasciitilde{} 4.8} 串联成一条完整的技术路线：
+
+\BookFigure{figures/diagram-04-01.pdf}
+
+\section{从模型计算认识加速器：硬件分工、功耗与封装}
+
+分析任意一个算子在芯片上的表现，首先要回答两件事：它做多少次运算，又要读写多少字节的数据。用模型里最常见的一次投影运算作为显微镜，就能看清加速器的内部骨骼为何要设计成今天的模样。
+
+\subsection{矩阵乘法的计算与数据需求：复用如何决定算术强度}
+
+以 Qwen3-8B 的查询投影（Q Projection）为例。该模型隐藏维度为 \BookCode{4,096}，共 \BookCode{32} 个查询头，每头 \BookCode{128} 维，输出总宽度依然是 \BookCode{4,096}。一次处理 $M$ 个 token 位置时，线性投影定义为：
+
+\[
+Y = X W_Q, \qquad X \in \mathbb{R}^{M \times K}, \quad W_Q \in \mathbb{R}^{K \times N}, \quad Y \in \mathbb{R}^{M \times N}
+\]
+
+在本例中 $K = N = 4096$。需要注意的是，这里的 $M, K, N$ 代表矩阵乘法的三个维度：$M$ 是本次同时处理的输入向量行数（Prefill 阶段处理 $B$ 条长 $P$ 的序列时 $M = BP$；单步 Decode 每条请求推进 1 个 token，故 $M = B$），$K$ 是输入特征维，$N$ 是输出特征维。两个阶段使用完全相同的 $W_Q$ 矩阵，差别只在于这一次来了多少行输入共同分摊它。
+
+每个输出元素对应一次长度为 $K$ 的点积。将一次乘法和一次加法计为 \BookCode{2 FLOPs}，总计算量为：
+
+\[
+F = 2MKN = 2M \times 4096^2 = 33,554,432 \, M \text{ FLOPs}
+\]
+
+接着盘点片外数据搬运量。输入、权重和输出都采用 BF16 格式（每元素 \BookCode{2 bytes}），累加部分和则在片上以 FP32 保存并在结束时转换写回。假设输入和权重各从片外显存读取一次，最终结果写回一次，总访存量为：
+
+\[
+V = 2MK + 2KN + 2MN = 33,554,432 + 16,384 \, M \text{ bytes}
+\]
+
+式中的第一项是固定不变的 \BookCode{32 MiB} 权重，第二项是随 token 数线性增长的输入和输出。（注：本章统一约定容量和张量体积使用二进制单位，即 $1\text{ MiB} = 2^{20}\text{ bytes}$，$1\text{ GiB} = 2^{30}\text{ bytes}$；厂商数据手册标注显存容量或网络带宽时通常采用十进制，即 $1\text{ GB} = 10^9\text{ bytes}$，$1\text{ GB/s} = 10^9\text{ bytes/s}$。后文会在跨单位比较时显式换算。）
+
+将计算量除以访存量，得到衡量计算密度与数据复用程度的核心指标：算术强度（Arithmetic Intensity）：
+
+\[
+I(M) = \frac{F}{V} = \frac{2MKN}{2KN + 2M(K+N)} = \frac{2KN}{2KN/M + 2(K+N)}
+\]
+
+把 $M=1$（单请求 Decode）和 $M=256$（中等规模 Prefill 或大批量 Decode）代入比较，差距立刻显现：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.30028\linewidth-2\tabcolsep\relax} B{\dimexpr 0.32643\linewidth-2\tabcolsep\relax} B{\dimexpr 0.37329\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{一次 Q 投影的参数} & \textbf{$M = 1$（单行输入）} & \textbf{$M = 256$（256 行并发）} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{一次 Q 投影的参数} & \textbf{$M = 1$（单行输入）} & \textbf{$M = 256$（256 行并发）} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+矩阵乘法计算量 $F$ & 约 33.6 MFLOPs & 约 8.59 GFLOPs（放大 256 倍） \\
+\BookTableStripe 权重读取量 $2KN$ & 32 MiB & 32 MiB（保持不变） \\
+输入读取与输出写回 $2M(K+N)$ & 16 KiB & 4 MiB \\
+\BookTableStripe 总片外访存量 $V$ & 约 32.016 MiB & 36 MiB（仅增加 12.5\%） \\
+每行分摊的权重读取 & 32 MiB & 128 KiB \\
+\BookTableStripe 算术强度 $I = F / V$ & 约 1.05 FLOP/byte & 约 228 FLOPs/byte \\
+\end{longtable}
+\end{BookTable}
+
+token 数翻了 \BookCode{256} 倍，浮点运算量跟着翻了 \BookCode{256} 倍，但片外总访存量只增加了八分之一。再看 $I(M)$ 的极限表达式：随着 $M \to \infty$，分摊到每行的权重项 $2KN/M$ 趋近于 \BookCode{0}，输入输出项则始终存在。对于 $K = N = 4096$ 的 BF16 投影，$I(M)$ 最终趋近于：
+
+\[
+I_{\max} = \frac{KN}{K+N} = \frac{4096 \times 4096}{8192} = 2048 \text{ FLOPs/byte}
+\]
+
+这说明即使 Batch Size 无限增大，算术强度也存在上限，无限增大 batch 收益会递减：因为 Batch 可以无限摊薄每个 token 的权重读取成本，但每个 token 自身的输入读取和输出写回成本仍然存在。更重要的是，上述公式隐含了一个关键前提：那 \BookCode{32 MiB} 权重真的只在计算期间从片外读一次。如果片上留不住操作数和中间累加和，被迫反复写回重读，算术强度就会瞬间崩塌。
+
+\subsection{加速器的组成与分工：算子在硬件内部走过哪几步}
+
+为了保证权重只读一次、部分和不回流到显存，现代加速器在物理上把“提交任务”和“执行搬算”拆成两级，并在芯片内部搭起了一套精密的逐级工作台。
+
+通常把运行框架、准备输入与调度指令的 CPU 一侧称为主机（Host），把执行模型张量运算的加速器芯片与板载显存一侧称为设备（Device）。模型常驻在设备显存后，CPU 只需下发算子指令、内存地址和执行参数，剩下的搬移、乘法和累加全权由设备内部消化。
+
+\BookFigure{figures/diagram-04-02.pdf}
+
+沿这条数据路径走完一次矩阵乘法，数据从片外显存出发，先经过片上共享缓存（L2）和专门的异步搬移引擎，进入紧贴计算核心的局部高速存储（SRAM），再喂给专用的矩阵单元沿 $K$ 维一轮轮乘加；中间生成的 FP32 部分和始终停留在就近的累加存储里，全部 $K$ 维算完后直接转给向量单元做归一化或激活，最终才写回片外显存。
+
+尽管各家硬件厂商的命名五花八门，核心分工却高度一致，无非围绕三个问题展开：操作数何时到达片上、部分和存放在哪里、下游计算何时获准读取。以目前主流的 NVIDIA GPU 和华为昇腾（Ascend）DaVinci 架构为例，两者的软硬件职责切分如下：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.16078\linewidth-2\tabcolsep\relax} B{\dimexpr 0.42539\linewidth-2\tabcolsep\relax} B{\dimexpr 0.41383\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{核心分工维度} & \textbf{NVIDIA GPU（CUDA 高性能路径）} & \textbf{华为昇腾 DaVinci（NPU 高性能路径）} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{核心分工维度} & \textbf{NVIDIA GPU（CUDA 高性能路径）} & \textbf{华为昇腾 DaVinci（NPU 高性能路径）} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+矩阵与向量计算 & SM 内的 Tensor Core 处理矩阵分块，CUDA Core 与线程束（Warp）协同负责标量与向量运算 & 专用的 Cube 单元（AIC）处理矩阵分块，Vector 单元（AIV）处理逐元素与归约，Scalar 单元负责控制流 \\
+\BookTableStripe 全局内存到片上搬移 & 普通访存走硬件自动管理的 L1/L2 缓存；高性能算子显式通过异步拷贝或 TMA（张量内存加速器）装入 Shared Memory & 依赖专职搬移引擎 MTE 或新一代 NDDMA，按多维描述符在 Global Memory、L1/UB 与 L0 之间显式调度 \\
+矩阵部分和保存 & 保存在寄存器文件（Register File），Blackwell 数据中心 SM100 新增专用张量内存（TMEM） & 专用 L0C 缓冲保存 Cube 累加部分和，随后写回或交接给 Vector \\
+\BookTableStripe 搬移与计算重叠 & 通过 \BookCode{memcpy\_async}、TMA 配合异步屏障与流水线（Pipeline）机制表达依赖 & MTE 与 Cube/Vector 之间通过硬软件标志位（Flag/Event）或编译器生成的同步信号交接 \\
+同步与调度粒度 & 覆盖 Warp、Block、Thread Block Cluster 到 Device 多层级同步语义 & 涵盖核内阶段同步、Cube 与 Vector 核间交接以及多核同步协议；开发模式支持编译器自动插同步 \\
+\end{longtable}
+\end{BookTable}
+
+\BookFigure{../Chapters/figures/figure-04-01.png}
+
+把视角放大到完整的注意力算子（\BookCode{QK -> Softmax -> PV}），DaVinci 架构对单元协作的刻画尤为直观：一批完整的查询行先后经过 Cube 算分数、Vector 算归一化概率、再回 Cube 算加权和。为此，Cube 读取 L0A/L0B 并在 L0C 累加，Vector 读写统一缓冲 UB（Unified Buffer），MTE 穿梭于各级缓冲，Scalar 统筹循环和事件标志。在实际演进中，为了防止不同形状的块互相牵制，华为昇腾 910B 与 910C 将控制 AIC（AI Cube 核）与 AIV（AI Vector 核）拆开独立调度，让两组数据分别在不同硬件核上并行推进；而最新一代昇腾 950 则进一步在 Cube 的 L1 与 Vector 的 UB 之间修筑了 CV 直通数据通路，兼顾了“调度自由”与“交接免绕远路”。
+
+相比之下，NVIDIA GPU 的 CUDA 算子把缓存管理顺手丢给硬件处理，但要逼近硬件极限，算子工程师和编译器依然得在 Shared Memory 分块、寄存器防溢出、TMA 描述符和异步屏障上精打细算。软件和硬件究竟由谁分担规划责任，正是第 5 章编译器专题要接棒拆解的边界。
+
+\subsection{芯片设计的三重紧箍咒：面积、功耗与封装的物理极限}
+
+既然矩阵单元这么快、局部缓存这么好用，为什么不干脆把算力和片上内存都再堆大十倍？答案在于硅片上没有免费午餐，所有部件都在争夺三项硬预算：芯片面积、工作功耗和封装接口。
+
+\textbf{首先是硅面积的零和博弈}。把开头的 \BookCode{60 μs + 40 μs} 算例推广为 Amdahl 定律：设任务中可加速部分占比为 $f$，加速倍数为 $s$，整体加速比为：
+
+\[
+S = \frac{1}{(1 - f) + f / s}
+\]
+
+当矩阵计算占 \BookCode{60\%}（$f=0.6$）时，矩阵加速 $s=2$ 带来 $1.43\times$ 提升，继续加倍到 $s=4$ 时加速比仅升至 $1.82\times$（总耗时从 \BookCode{70 μs} 降至 \BookCode{55 μs}，省时减半）。由于每平方毫米芯片面积极其宝贵，如果为了塞进更多乘加器而被迫砍掉片上 SRAM 缓冲，原本能留在片上复用的输入块会被提前挤出，被迫回到片外显存反复重读，多出来的通信等待足以把新增算力的收益彻底吞没。
+
+Google 第一代 TPU（TPU v1）的版图规划深刻印证了这一点：TPU v1 拥有由 $256 \times 256$ 个 8-bit 乘加器构成的脉动阵列、24 MiB 统一缓冲（Unified Buffer）与 4 MiB 累加存储。论文披露的芯片面积分布中，数据缓冲区竟占了 \BookCode{37\%}，计算单元仅占 \BookCode{30\%}，控制逻辑仅占 \BookCode{2\%}。计算阵列的面积甚至小于身边的数据仓库，只因为没有足够宽敞的就近仓库，数万个乘加单元就会在等待数据中集体熄火。
+
+\textbf{其次是功耗与距离的物理铁律}。芯片功耗分为静态漏电与动态翻转两部分，现代移动和计算负载中动态功耗约占九成。一条金属连线及其驱动门可等效为电容 $C$，在电压 $V$ 下每次从 \BookCode{0} 充电到 \BookCode{1} 消耗 $CV^2$ 能量。记每周期发生翻转的信号比例为 $\alpha$、时钟频率为 $f$，动态功耗公式为：
+
+\[
+P_{\text{dyn}} \approx \alpha C V^2 f
+\]
+
+进入先进制程后，电容 $C$ 的大头不再是晶体管栅极，而是芯片上密密麻麻的横向金属走线。信号在硅片上走得越远，充放电代价越惊人。何庭波团队发表的 LogicFolding（逻辑折叠）论文给出了极佳的实证：将平面电路纵向折叠为上下两层，把几百微米的横向走线压缩成几微米的垂直通孔后，典型核心的连线缩短 20\%，关键路径缩短 70\%，时钟缓冲器从 \BookCode{43,600} 个减至 \BookCode{19,000} 个。同时，论文里还有两组经典定量比较：
+
+\begin{itemize}
+\item
+\textbf{NPU 同性能（29 TOPS）降功耗账本}：折叠后工作电压从 \BookCode{0.85 V} 降至 \BookCode{0.55 V}，仅电压项 $(0.55/0.85)^2 \approx 0.42$ 就砍掉近六成功耗；叠加频率下降 63\%（乘 \BookCode{0.37}），理论上功率比应降至 $0.42 \times 0.37 \approx 0.16$（下降 84\%）。而实测功率比为 \BookCode{0.34}（下降 66\%），差额源自核数并行度从“一大两小”变为“四个大核”，更多同时翻转的晶体管抵消了一部分走线电容的节省。但电压平方项仍是降耗的最大功臣。
+\item
+\textbf{DSP 散热陷阱（功率密度反转）}：当第一代折叠让总功耗降到原来的 \BookCode{0.75}，但投影占地面积同步缩到 \BookCode{0.60} 时，单位面积的发热量（功率密度）反而变成了 $0.75 / 0.60 = 1.25$，高出 25\%。只要面积缩减比例超过了功耗降幅，总功耗下降依然会导致局部散热难度加剧。
+\end{itemize}
+
+\BookFigure{../Chapters/figures/figure-04-02.png}
+
+沿“搬运距离决定电容与能耗”这一规律，下表汇总了学术界与工业界（45 nm 至 28 nm 等典型参考工艺）测算出的各级存储与运算能耗阶梯：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.24322\linewidth-2\tabcolsep\relax} B{\dimexpr 0.21923\linewidth-2\tabcolsep\relax} B{\dimexpr 0.22751\linewidth-2\tabcolsep\relax} B{\dimexpr 0.31004\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{操作或存储层级} & \textbf{原始来源标称值} & \textbf{折算每字节或每 FLOP 能耗} & \textbf{数据来源与参考工艺} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{操作或存储层级} & \textbf{原始来源标称值} & \textbf{折算每字节或每 FLOP 能耗} & \textbf{数据来源与参考工艺} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+KB 级局部 SRAM & 5 pJ / 32-bit 字 & 1.25 pJ / byte & Horowitz ISSCC 2014（45 nm） \\
+\BookTableStripe MB 级片上 SRAM & 50 pJ / 32-bit 字 & 12.5 pJ / byte & Dally Hot Chips 2023 \\
+NVLink-C2C 芯片间链路 & 1.3 pJ / bit & 10.4 pJ / byte & NVIDIA Grace Hopper 技术博客（仅计链路） \\
+\BookTableStripe HBM2 堆叠显存 & 3.97 pJ / bit & 31.76 pJ / byte & MICRO 2017（28 nm DRAM 模型） \\
+LPDDR 低功耗内存 & 640 pJ / 32-bit 字 & 160 pJ / byte & Horowitz ISSCC 2014（45 nm） \\
+\BookTableStripe 16 位浮点乘加（2 FLOPs） & 1.5 pJ / 次 & 0.75 pJ / FLOP & Dally Hot Chips 2023（45 nm） \\
+从表中首先可以看出，搬运一个权重的能量成本，远高于使用改权重的成本（0.75 pJ / FLOP）。 &  &  &  \\
+\BookTableStripe 此外，特别值得留意 HBM2 的内部能耗分解：在那看似不起眼的 \BookCode{3.97 pJ/bit} 里，DRAM 存储阵列内部送到最底层基底裸片（Base Die）就吃掉了 \BookCode{2.24 pJ/bit}，打开存储行（行激活）占 \BookCode{1.21 pJ/bit}，真正通过硅中介层跨过物理接口送进 GPU 芯片的 I/O 能耗反而只占 \BookCode{0.30 pJ/bit}（计入 ECC 后总计 \BookCode{3.97 pJ/bit}）。片外访存之所以耗电，根源主要在存储器件自身的内部充放电链路，单纯把 HBM 摆得更近并不能把这部分能耗归零。 &  &  &  \\
+\end{longtable}
+\end{BookTable}
+
+\begin{BookExample}{例题 4-1：单请求 Decode 一步的能源账单究竟花在哪里？}
+任务设定：运行 Qwen3-8B（BF16），单请求（$B=1$），上下文长度为 \BookCode{8K}。第 4.8 节测算出这一步需从显存读取权重 \BookCode{15.137 GB}、读取历史 KV \BookCode{1.208 GB}（合计 \BookCode{16.345 GB}），并执行 \BookCode{19.97 GFLOPs} 矩阵计算。利用上表的参考能耗估算这一步的能量去向：
+
+\[
+E_{\text{weights}} = 15.137 \times 10^9 \times 31.76\text{ pJ} \approx 0.481\text{ J}
+\]
+
+\[
+E_{\text{KV}} = 1.208 \times 10^9 \times 31.76\text{ pJ} \approx 0.038\text{ J}
+\]
+
+\[
+E_{\text{compute}} = 19.97 \times 10^9 \times 0.75\text{ pJ} \approx 0.015\text{ J}
+\]
+
+诊断结果：整步 Decode 消耗 \BookCode{0.534 J} 能量（按 H100 \BookCode{3.35 TB/s} 耗时 \BookCode{4.9 ms} 折算，平均仅需约 \BookCode{110 W}），其中 \BookCode{90\%} 的能量全部烧在搬运权重上，真正用来做乘加计算的能量只有不到 \BookCode{3\%}。更值得警惕的是，把 HBM 带宽翻倍只能把这一步耗时砍半，却一点也改变不了总耗电量 \BookCode{0.534 J}。省电只有两条出路：把字节移进更近的 SRAM（如全从 KB 级 SRAM 读取仅 \BookCode{0.020 J}），或者靠大批量推理把权重分摊给更多 token 复用。当并发批量为 $B$ 时，单 token 能耗为 $0.481/B + 0.038 + 0.015\text{ J}$：若要使权重搬运能耗低于计算本身（$0.481/B < 0.015$），并发请求数必须达到 $B > 32$（即至少 \BookCode{33} 条请求）。因此，\textbf{数据复用本质上首先是能耗问题，其次才是带宽问题。}
+
+\end{BookExample}
+
+\textbf{第三是光罩极限与封装上限。} 芯片制造并非想做多大就能做多大，光刻机单次曝光只能覆盖一块掩模版（Reticle）的面积，称为光罩上限（约 $858\text{ mm}^2$）。NVIDIA A100 的单颗裸片（Die）达 $826\text{ mm}^2$，H100 达 $814\text{ mm}^2$，都已死死抵住单芯片面积天花板。为了继续扩大规模，NVIDIA Blackwell 数据中心架构与华为昇腾 910C 不约而同走向了双 Die 封装：把两颗逼近光罩上限的计算 Die 并排放在同一个大型硅中介层（Interposer）上，中间靠超高速芯片间链路（例如 Blackwell 上总带宽达 \BookCode{10 TB/s} 的 NV-HBI）缝合为逻辑上的一颗芯片，外围边缘再围上一圈 HBM 高带宽内存堆。
+
+\BookFigure{../Chapters/figures/figure-04-03.png}
+
+HBM 本质上是将多层 DRAM 裸片垂直堆叠在一颗基底 Die 上，用硅通孔（TSV）上下打通，再通过底座上标准的 \BookCode{1,024} 根数据引脚连上中介层。
+
+\BookFigure{../Chapters/figures/figure-04-04.png}
+
+只要知道单引脚传输速率 $r$、堆栈层数与单层容量，就能精确反推任意一代旗舰显卡的显存规模：
+
+\[
+R_{\text{stack}} = \frac{1024}{8} \, r, \qquad C_{\text{stack}} = \text{层数} \times \text{每层容量}
+\]
+
+比如 Micron 8 层 HBM3E 每堆 \BookCode{24 GB}（12 层 \BookCode{36 GB}），SK hynix 引脚速率标称 \BookCode{9.6 Gbit/s} 时，单堆带宽恰好是 $1024 \times 9.6 / 8 \approx 1229\text{ GB/s}$。用这个公式拆解 NVIDIA 三代数据中心旗舰的演进路径一目了然：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.13113\linewidth-2\tabcolsep\relax} B{\dimexpr 0.12363\linewidth-2\tabcolsep\relax} B{\dimexpr 0.13823\linewidth-2\tabcolsep\relax} B{\dimexpr 0.16355\linewidth-2\tabcolsep\relax} B{\dimexpr 0.17484\linewidth-2\tabcolsep\relax} B{\dimexpr 0.12363\linewidth-2\tabcolsep\relax} B{\dimexpr 0.14497\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{GPU 型号} & \textbf{启用容量} & \textbf{显存带宽} & \textbf{HBM 堆数} & \textbf{每堆物理规格} & \textbf{单堆等效带宽} & \textbf{推算单引脚速率} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{GPU 型号} & \textbf{启用容量} & \textbf{显存带宽} & \textbf{HBM 堆数} & \textbf{每堆物理规格} & \textbf{单堆等效带宽} & \textbf{推算单引脚速率} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+H100 SXM5 & 80 GB & 3,350 GB/s & 5 堆（5120 位总线） & 16 GB（HBM3） & 670 GB/s & 5.24 Gbit/s（2619 MHz DDR） \\
+\BookTableStripe H200 SXM & 141 GB & 4,800 GB/s & 6 堆（物理 144 GB） & 24 GB（8 层 HBM3E） & 800 GB/s & 6.25 Gbit/s \\
+B200（HGX 平台） & 180 GB & 8,000 GB/s & 8 堆（物理 192 GB） & 24 GB（8 层 HBM3E） & 1,000 GB/s & 7.81 Gbit/s \\
+\end{longtable}
+\end{BookTable}
+
+（说明：Blackwell 技术简报早期规格表标注单卡 B200 为 \BookCode{192 GB / 7.7 TB/s}，HGX B200 量产规格为启用 \BookCode{180 GB / 最高 8.0 TB/s}，后文除特定对比外统一采用 \BookCode{180 GB / 8 TB/s} 作为基准；到下一代 Blackwell Ultra B300 时，借由换装 12 层 \BookCode{36 GB} 堆栈在不加堆数的前提下直接将显存扩展到 \BookCode{288 GB}。）
+
+\textbf{最后一堵高墙则是热设计功耗（TDP）下的功率封顶降频}。H100 SXM 整卡允许的最高持续功耗是 \BookCode{700 W}（B200 升至 \BookCode{1,000 W}）。如果 HBM 满速运转（$3.35\text{ TB/s} \times 31.76\text{ pJ/byte} \approx 106\text{ W}$），留给计算芯片的功率空间只剩 \BookCode{594 W}。将这 \BookCode{594 W} 摊给标称 \BookCode{989.4 TFLOP/s} 的 BF16 稠密算力峰值，平均每完成一次浮点运算只能分到能量预算：
+
+\[
+b = \frac{700\text{ W} - 106\text{ W}}{989.4\text{ TFLOP/s}} \approx 0.60\text{ pJ/FLOP}
+\]
+
+\BookCode{0.60 pJ/FLOP} 是多么苛刻的红线？在 \BookCode{45 nm} 参考工艺下，一条普通的标量半精度乘加指令（HFMA，完成 2 FLOPs）光运算本身就要 \BookCode{1.5 pJ}（即 \BookCode{0.75 pJ/FLOP}），外加取指、译码与取操作数约 \BookCode{30 pJ} 的控制开销，指令开销竟高达纯计算的 \BookCode{2000\%}！只有依靠 HMMA 矩阵指令将取指、译码、调度和操作数访问的成本分摊到大量 FLOPs 上，再配合 TSMC 4N 工艺不断压低电容和工作电压，才跨过了 \BookCode{0.60 pJ/FLOP} 这条生死线。
+
+假设某类算子的实际每 FLOP 能耗为 $e$：当 $e \le b$ 时，硬件可一直顶着峰值频率跑满；一旦 $e > b$，功耗墙就会触发自动降频。降多少取决于电源管理策略：
+
+\begin{itemize}
+\item
+若保持工作电压 $V$ 不变，由 $P \propto f V^2$ 可知持续频率跌至峰值的 $b/e$（例如 $e=1.5b$ 时，持续频率=\BookCode{1/1.5 \ensuremath{\approx} 0.67} 倍峰值）；
+\item
+若降频时同步下调电压（DVFS 的典型做法，动态功耗 $∝ f·V²$，而 V 又随 f 下降），功耗近似 $P \propto f^3$，持续频率则能保持在峰值的 $(b/e)^{1/3}$（同等条件下仍可维持 \BookCode{0.87}）。
+\end{itemize}
+
+因此，峰值算力只是没撞墙时的物理上限；一旦算子触及功率封顶，真正合理的 \textbf{峰值利用率（MFU）} 分母必须是降频后的持续算力。
+
+\section{计算单元：为什么矩阵引擎占主导地位？向量与低精度如何反客为主？}
+
+在芯片预算被死死锁定的前提下，架构师为何把最高比例的晶体管预算倾注给矩阵单元？而随着矩阵算得越来越快，隐藏在矩阵夹缝中的小算子与低精度量化格式又会带来哪些反噬？本节深入芯片内部，研究计算单元的工作原理，不同计算单元如何合作。
+
+\BookFigure{../Chapters/figures/figure-04-05.png}
+
+\subsection{矩阵单元与脉动阵列：规则复用与“补零浪费”}
+
+在标准大模型的一层 Transformer 里，线性投影（Q/K/V/O 与 MLP 三大投影）、注意力分数 $QK^T$ 与加权输出 $PV$ 全是大型矩阵乘法。计算一个 $m \times n$ 的输出块时，同一行输入会反复参与 $n$ 次乘加，同一列权重也会服务 $m$ 个输出元素。
+
+专用矩阵单元（Tensor Core / Cube / Systolic Array 脉动阵列）的核心思想，正是把这种二维空间复用直接硬化成电路网格：输入沿行传递，权重沿列传递（或预留在单元内），每个乘加节点在本地寄存器保留自己的部分和持续累加。以一个 $16 \times 16 \times 16$ 的基础计算块为例，两个输入小块各含 \BookCode{256} 个元素，却支撑起 $2 \times 16^3 = 8192$ 次浮点操作。每个输入元素在片内足足复用了 \BookCode{16} 次，且整块工作只需发射一条矩阵指令，控制开销瞬间归零。
+
+\BookFigure{../Chapters/figures/figure-04-06.png}
+
+然而，硬件矩阵指令对计算块的尺寸 $m_t \times n_t \times k_t$ 往往有严格的对齐要求。如果真实矩阵维度不能整除硬件块大小，空缺部分就必须填零陪跑。记有效计算占比为形状利用率（Shape Utilization）：
+
+\[
+\eta_{\text{shape}} = \frac{M N K}{\lceil M/m_t \rceil m_t \, \lceil N/n_t \rceil n_t \, \lceil K/k_t \rceil k_t}
+\]
+
+当处理单请求 Decode（$M=1$）而矩阵单元最小支持行数为 $m_t = 16$ 时，十六行计算资源里只有第一行装着真数据，其余十五行全在乘零！更有意思的是阶梯跳变效应：假如输入行数从 $16$ 增加到 $17$，有效工作量只涨了 \BookCode{6.25\%}，但硬件被迫切出第二个 \BookCode{16} 行块，实际执行的计算量瞬间暴涨 \BookCode{100\%}。
+
+这一现象在混合专家（MoE）模型里会演变成巨大的性能灾难。设当前批处理共有 \BookCode{64} 个 token，每 token 路由至 Top-8 专家，总计产生 \BookCode{512} 次专家分派任务：
+
+\begin{itemize}
+\item
+分散路由：若 \BookCode{512} 次分派均匀落进 \BookCode{256} 个专家，平均每个专家分到 \BookCode{2} 行有效输入；按 $m_t=16$ 补零对齐，硬件必须执行 $256 \times 16 = 4096$ 行计算，高达 \BookCode{87.5\%} 的算力都在空算零元素。
+\item
+集中路由：若全部 token 恰好集中选中相同的 \BookCode{8} 个专家，每个专家分到 \BookCode{64} 行，刚好组成 $8 \times 4 = 32$ 个完整 \BookCode{16} 行块，总计只执行 \BookCode{512} 行，零浪费。
+\end{itemize}
+
+同一批完全相同的有效算力需求，只因路由分布不同，硬件实际执行的矩阵行数就能差出 \BookCode{8} 倍！这也解释了为什么成熟的推理库需要为不同尺寸准备截然不同的 kernel：大矩阵走高复用率的矩阵单元，单行极小矩阵退回适合向量的 GEMV 实现，而零散的 MoE 专家则依赖分组矩阵乘（Grouped GEMM）来减少调度间隙。
+
+\subsection{矩阵之间的向量运算与控制：不可绕过的串行依赖链}
+
+即使矩阵乘法快到极致，Transformer 依然无法绕开夹在矩阵之间的向量操作：RMSNorm、RoPE 旋转位置编码、Softmax、SiLU 激活与逐元素门控乘，以及 MoE 路由器的概率归约与重排。
+以 SwiGLU FFN 为例：$Y=\left(\operatorname{SiLU}(XW_g)\odot XW_u\right)W_d$
+
+\BookFigure{../Chapters/figures/figure-04-07.png}
+
+这里藏着决定流水线生死的本质区别。激活函数（如 SiLU）属于逐元素操作（Element-wise），每个元素只看自己，把算力堆高两倍就能把时间砍半；但 Softmax 的最大值搜索和求指数总和属于归约操作（Reduction），必须看完整行数据后才能定出全局尺度：
+
+\[
+a = \max_j z_j, \qquad e_j = \exp(z_j - a), \qquad p_j = \frac{e_j}{\sum_k e_k}
+\]
+
+当一行有 $n=128$ 个注意力分数时，即便把 \BookCode{128} 个算术单元全部铺开同时比较，二叉树归约也必须严格走完 $\log_2 128 = 7$ 轮串联台阶，下一轮永远要等上一轮结果。为了接住这类负荷，现代加速器纷纷强化向量侧与特殊函数单元：例如华为昇腾 950 的单个 AI 子系统将 1 个 Cube Core 与 2 个 Vector Core 配对，其中向量引擎采用“以 SIMD（单指令多数据）为主、SIMT（单指令多线程）为辅”的混合模式，兼顾向量吞吐与分支控制。
+
+另一类常见向量操作是位置相关的三角变换，如 RoPE 对相邻两维特征做二维旋转：
+
+\[
+x'_0 = x_0 \cos\theta - x_1 \sin\theta, \qquad x'_1 = x_0 \sin\theta + x_1 \cos\theta
+\]
+
+以 Qwen3-8B 为例，每层含 \BookCode{32} 个 Q 头与 \BookCode{8} 个 K 头（每头 \BookCode{128} 维即 \BookCode{64} 对分量），每个 token 共需旋转 $(32+8) \times 64 = 2560$ 对；每对涉及 4 次乘法与 2 次加减，总计 \BookCode{15,360 FLOPs/token}。幸运的是，$\cos\theta$ 与 $\sin\theta$ 只依赖位置序号、与输入语义无关且所有注意力头共用。只需预留一张表保存前 \BookCode{1,024} 个位置的系数（$1024 \times 128 \times 2 = 256\text{ KiB}$），运行时就能直接查表省掉昂贵的硬件三角函数求值，把计算焦点收缩为局部内存带宽与乘加。
+
+\subsection{\texorpdfstring{$QK$、Softmax、$PV$ 如何组成流水线}{QK、Softmax、PV 如何组成流水线}}
+
+注意力机制把两块矩阵乘法和一段非线性归约死死焊在了一起：$Z = QK^T \to P = \text{Softmax}(Z) \to O = PV$。对于同一批查询行，三步之间存在严格数据依赖，无法同时启动；但如果将整个查询矩阵切成多组（例如 $G_0, G_1, G_2 \dots$），当向量单元算 Softmax 时，矩阵单元就能并行消化下一组的$QK$ 。
+要维持这一流水线，链路上必须及时传递数据，因此矩阵与向量的交替越频繁，中间结果越值得留在片上，并为矩阵单元与向量单元间配置专门的数据通路（例如昇腾950）。
+
+\BookFigure{../Chapters/figures/figure-04-08.png}
+
+三种主流加速平台在注意力三部曲上的分工路线各有侧重：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.25061\linewidth-2\tabcolsep\relax} B{\dimexpr 0.27706\linewidth-2\tabcolsep\relax} B{\dimexpr 0.22878\linewidth-2\tabcolsep\relax} B{\dimexpr 0.24355\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{注意力核心阶段} & \textbf{NVIDIA GPU} & \textbf{华为昇腾 DaVinci} & \textbf{Apple GPU} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{注意力核心阶段} & \textbf{NVIDIA GPU} & \textbf{华为昇腾 DaVinci} & \textbf{Apple GPU} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+$QK^T$ 与 $PV$ 矩阵算子 & Tensor Core（极小块回退通用单元） & 矩阵核 Cube（AIC） & Metal GPU 矩阵计算单元 / Neural Accelerator \\
+\BookTableStripe $\exp$、归约、缩放（Softmax） & SM 通用计算单元与特殊函数单元（SFU） & 向量核 Vector（AIV） & GPU 着色器核心线程与内置库 \\
+阶段间的中间状态存放 & 寄存器文件、Shared Memory、TMEM & 零级缓冲 L0、统一缓冲 UB 与 CV 直通总线 & GPU 线程组共享存储与统一内存池 \\
+\end{longtable}
+\end{BookTable}
+
+这种多单元接力可以用稳态流水线的下界公式来精确衡量。一旦矩阵单元（耗时 $T_{\text{matrix}}$）、共享内存读取接口（耗时 $T_{\text{smem}}$）和指数运算单元（耗时 $T_{\text{exp}}$）开始同时为不同数据组打工，连续产出相邻两块之间的最小时间间隔（稳态周期 $\tau$）必然卡死在最慢的那个环节上：
+
+\[
+\tau \ge \max\left(T_{\text{matrix}}, \, T_{\text{smem}}, \, T_{\text{exp}}\right)
+\]
+
+只提升 Tensor Core 算力一倍，理想流水吞吐率没有任何变化，直到指数单元和共享内存带宽也得到提升，整体吞吐才会继续提高。这就是现代 AI 芯片架构演进中典型的 \textbf{Bottleneck Migration（瓶颈转移）}。
+
+\begin{BookExample}{例题 4-2：FlashAttention-4 揭示的 Blackwell 注意力瓶颈迁移}
+取 FlashAttention-4 论文对 NVIDIA Blackwell B200 单个 SM 的实测建模：处理一个 $128 \times 128$（头维 $d=128$）的注意力块，$QK$ 与 $PV$ 合并矩阵运算量为 $2 \times 2 \times 128^3 \approx 8.39\text{ MFLOPs}$，Softmax 需生成 $128 \times 128 = 16,384$ 个指数结果，共享内存需读取 \BookCode{96 KiB} 操作数。对应 B200 单 SM 的物理速率，三项服务耗时分别为：
+
+\begin{itemize}
+\item
+矩阵计算：$8.39\text{ MFLOPs} / (8,192\text{ FLOPs/cycle}) = 1,024\text{ cycle}$
+\item
+共享内存读取：$96\text{ KiB} / (128\text{ bytes/cycle}) = 768\text{ cycle}$
+\item
+指数函数计算：$16,384 / (16\text{ ops/cycle}) = 1,024\text{ cycle}$
+\end{itemize}
+
+此时稳态间隔为 $\tau = \max(1024, 768, 1024) = 1024\text{ cycle}$。
+
+\begin{itemize}
+\item
+推演 1（仅将矩阵单元速率翻倍）：$T_{\text{matrix}}$ 降至 \BookCode{512}，但 $\tau = \max(512, 768, 1024) = 1024\text{ cycle}$，\textbf{间隔纹丝不动}。因为矩阵早就做完了，整条流水线被迫在等昂贵的指数函数吐出概率。
+\item
+推演 2（再将指数单元速率翻倍）：$T_{\text{exp}}$ 也降至 \BookCode{512}，稳态间隔变成 $\tau = \max(512, 768, 512) = 768\text{ cycle}$（整体吞吐提升 \BookCode{1.33} 倍），此时瓶颈瞬间转移到了共享内存读带宽上。
+\item
+推演 3（将共享内存带宽再翻倍）：只有三者同步升级到 $(512, 384, 512)$ 时，整段注意力的周期才真正跌破下限进入 \BookCode{512 cycle} 新平衡。
+\end{itemize}
+
+这个实验解释了为什么 NVIDIA 在继任的 Rubin 架构中特意将 FP32 指数吞吐提高到 Blackwell 的 2 倍、BF16/FP16 指数吞吐狂提 4 倍，只为替超级矩阵核心解开 Softmax 的枷锁。
+
+\end{BookExample}
+
+\subsection{低精度如何改变计算量、数据量与转换开销}
+
+\BookFigure{../Chapters/figures/figure-04-09.png}
+
+把每元素从 \BookCode{16 bit} 压缩到 \BookCode{8 bit} 甚至 \BookCode{4 bit}，看似把计算和访存一并减半，真实硬件上的得失却取决于三个要素：打包后的实际体积、执行时的转换路径，以及分组量化引入的额外累加账单。
+
+首先看分组量化（Group Quantization）下的存储体积：若 $n$ 个权重每值占 $b\text{ bit}$，且每 $g$ 个连续权重共享一个占 $s\text{ bytes}$ 的缩放因子（Scale），总字节数为：
+
+\[
+V_W = \frac{n b}{8} + \frac{n}{g} s
+\]
+
+代入前文的 \BookCode{4096 × 4096} 权重矩阵：采用 4-bit 存储时本体占 \BookCode{8 MiB}；若按每 \BookCode{32} 个元素配一个 1 字节 Scale（即 OCP MXFP4 典型的 \BookCode{g=32} 规约），Scale 占 \BookCode{0.5 MiB}，总体积为 \BookCode{8.5 MiB}，相当于 BF16（\BookCode{32 MiB}）的约 \BookCode{1 / 3.76}（约省 73\%）。若为了保精度将分组细化到 \BookCode{g=16}，总体积则回升至 \BookCode{9 MiB}。
+
+其次看算子内部的两条执行路径。给定压缩数值 $q$ 与缩放因子 $a$，还原近似值为 $\hat{w} = a q$。在硬件演进史与真实框架中，存在两种截然不同的算子实现：
+
+\begin{enumerate}
+\item
+先展开（反量化）再计算路径：先启动转换算子把 \BookCode{8.5 MiB} 权重还原回 \BookCode{32 MiB} BF16 副本，再调用通用 BF16 GEMM。如果这份展开权重会在多步或大批次里复用，转换时间尚可分摊；若是单步 Decode 每步现拆现算，不仅转换耗时成了固定税，显存峰值还会因为多出一份高精度副本而骤增。
+\item
+原生低精度算子路径：例如 DeepSeek V4-Flash 的路由专家先把 FP4 权重在片内轻量化转为 FP8 再进张量核心，或者让底层硬件直接吞进 INT8/FP4 执行分组内积，最后乘上组缩放因子再合并累加。
+\end{enumerate}
+
+\BookFigure{../Chapters/figures/figure-04-10.png}
+
+细粒度分组还会改变点积的数学写法。以沿 $K$ 维每 \BookCode{128} 元素分一组（共 16 组）、激活每组自带缩放因子 $a_g$、权重列缩放为 $b_j$ 的点积为例：
+
+\[
+y_j \approx \sum_{g=1}^{16} a_g b_j \left( \sum_{k \in g} q_{x,k} \, q_{w,kj} \right)
+\]
+
+由于每一段的激活缩放系数 $a_g$ 不同，算子不能一口气从头乘到尾，必须先算出每一组的整数部分和，分别乘上对应缩放因子后再归总。
+
+\BookFigure{../Chapters/figures/figure-04-11.png}
+
+用真实路由激活在 RTX PRO 6000 上测试 Qwen3-VL-30B-A3B 的 \BookCode{2048 × 1536} 专家矩阵：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.27424\linewidth-2\tabcolsep\relax} B{\dimexpr 0.18083\linewidth-2\tabcolsep\relax} B{\dimexpr 0.16174\linewidth-2\tabcolsep\relax} B{\dimexpr 0.16174\linewidth-2\tabcolsep\relax} B{\dimexpr 0.22147\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{实现方式（单 token Decode 实测）} & \textbf{本地 L2 相对误差} & \textbf{单次调用总耗时} & \textbf{显存峰值占用} & \textbf{核心制约原因} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{实现方式（单 token Decode 实测）} & \textbf{本地 L2 相对误差} & \textbf{单次调用总耗时} & \textbf{显存峰值占用} & \textbf{核心制约原因} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+先展开为 BF16 再单次 GEMM & 基线高精度参照 & 2.52 ms & 35.2 MiB & 必须开辟并读写高精度大权重副本 \\
+\BookTableStripe 按每组 128 元素原生 INT8 分块缩放算 & 1.5\% \textasciitilde{} 1.9\%（低于 2\% 门槛，逐行仅能达到 2.3\% \textasciitilde{} 3.5\%） & 2.81 ms & 11.4 MiB（省下近 2/3） & 拆分 16 次核调用与逐段缩放累加，引入了启动与补齐税 \\
+\end{longtable}
+\end{BookTable}
+
+这组极具反差感的实测揭示了一条极重要的优化线索：\textbf{分组微缩放虽然狂省显存且守住了精度底线，但如果软件层把它拆成多次小 kernel 调用，多出来的调度延迟反而比省下的访存还贵！} 真正能同时吃下“11.4 MiB 显存红利”与“极致速度”的终极形态，要么把组内乘加、Scale 缩放和跨组累加写进同一个融合算子（Kernel Fusion），要么直接由下一代硬件（如 Blackwell SM100、CDNA 4、昇腾 950）在 Tensor Core 电路内部原生完成带 Scale 的微缩放矩阵指令。
+
+\section{存储层次：容量、带宽与并发延迟分别卡住推理的哪一步？}
+
+弄清了数据在计算单元里的形态与吞吐，接下来沿着数据从远到近进入芯片的三层仓库，逐一解开推理服务中最让人抓狂的三类现象：为什么加一点并发就显存溢出，为什么换了显存带宽更高的卡实测却没快多少，以及为什么 L2 缓存命中了也照样慢。
+
+\subsection{显存与统一内存：谁决定能接多少并发？}
+
+对于任何正在在线上跑推理的节点，显存池里同时住着三位常客：相对静态的模型权重 $W_{\text{resident}}$、随上下文长度 $S$ 与并发数 $B$ 膨胀的 KV Cache，以及为临时激活与计算图预留的工作区 $M_{\text{workspace}}$。设单 token 在全层占用的 KV 字节数为 $m_{\text{KV}}$，容量硬约束可写成：
+
+\[
+W_{\text{resident}} + B \, S \, m_{\text{KV}} + M_{\text{workspace}} \le C_{\text{available}}
+\]
+
+移项向下取整，立刻得出固定上下文长度下系统能够接纳的并发请求数：
+
+\[
+B_{\max} = \left\lfloor \frac{C_{\text{available}} - W_{\text{resident}} - M_{\text{workspace}}}{S \, m_{\text{KV}}} \right\rfloor
+\]
+
+以 Qwen3-8B 为例：模型有 \BookCode{36} 层、每层 \BookCode{8} 个 KV 头、每头 \BookCode{128} 维，BF16 精度下 K 与 V 各存一份，每个历史 token 消耗的显存固定为：
+
+\[
+m_{\text{KV}} = 36 \times 2 \times 8 \times 128 \times 2 = 147,456\text{ bytes} = 144\text{ KiB}
+\]
+
+若把整模型（约 \BookCode{16.4 GB} BF16 权重）放进一张 \BookCode{24 GB} 显存的 RTX 4090，预留 \BookCode{2 GiB} 工作区后，只剩大约 \BookCode{5.47 GB} 空间用来装 KV Cache。当请求上下文为 \BookCode{8K}（\BookCode{8,192} token）时，单条请求占 \BookCode{1.125 GiB}（约 \BookCode{1.21 GB}）：
+
+\begin{itemize}
+\item
+\BookCode{4} 条 \BookCode{8K} 请求共占约 \BookCode{4.83 GB} KV，稳稳塞下；
+\item
+想多接第 \BookCode{5} 条请求时总 KV 需求跃升到 \BookCode{6.04 GB}，直接触碰 \BookCode{24 GB} 红线发生 OOM；
+\item
+若把上下文翻倍到 \BookCode{16K}，最大并发数随之腰斩，掉回只能接 \BookCode{2} 条。
+\end{itemize}
+
+上面的 $\lfloor \cdot \rfloor$ 向下取整号还揭示了一个工程中极易忽略的容量阶梯效应：如果只把显存多加了 \BookCode{0.5 GB}，或者只对权重做了一点轻微压缩，只要腾出的余量凑不够完整塞下一条新请求的 KV，实际最大并发数 $B_{\max}$ 就一格都不会动。只有压缩 KV 本身或者降低 KV 位宽（如第 2 章 DeepSeek V4.1-Flash 的双区存储策略：全局历史主 KV 用 FP4 配 Scale 压缩到每条记录 \BookCode{288 bytes}，滑动窗口 SWA 用 FP8 配 Scale 占 \BookCode{528 bytes}，仅在进入注意力算子前反量化），才能成倍撬动 $B_{\max}$。
+
+至于不同平台怎样把物理内存拼到计算芯片边上，行业分成了两大路线：
+
+\begin{itemize}
+\item
+器件层面（HBM vs GDDR）：数据中心级芯片使用垂直堆叠 + 超宽硅通孔接口的 HBM（高带宽内存），用极多引脚换取每秒数 TB 的惊人带宽；消费级与工作站显卡则依靠沿主板布线的高速 GDDR6X/GDDR7 颗粒，在成本与带宽间取得平衡。
+\item
+组织层面（独立显存 vs 统一内存）：传统 GPU 拥有物理隔离的显存，数据必须由 CPU 拷贝过去；而 Apple Silicon 采用 CPU、GPU 与独立 Neural Engine 共享同一块物理内存的统一内存（Unified Memory）设计，三者无需互相拷贝即可轮流读写同一个地址区。省去搬家固然方便，代价却是 CPU、操作系统与其他后台应用也在同时抢食这份物理容量与内存带宽。
+\end{itemize}
+
+\BookFigure{../Chapters/figures/figure-04-12.png}
+
+\subsection{缓存、片上缓冲与寄存器：工作台为什么装不下两个双缓冲？}
+
+即便模型权重安全住进了片外 HBM，如果每一次乘加都跨封装取一次数，能耗与时间都会瞬间崩溃。因此计算核心周围铺设了三层速度极快但寸土寸金的片内空间：线程私有的寄存器（Register）、硬件自动调度的缓存（L1/L2 Cache），以及完全交给算子作者手动掌控生命周期的软件管理片上缓冲（Shared Memory / UB / L1 Buffer）。
+
+\BookFigure{../Chapters/figures/figure-04-13.png}
+
+决定一片片上缓冲够不够用的，不只是输入块本身有多大，还取决于谁来装那些迟迟不能写回的 FP32 部分和。假设当前矩阵分块大小为 $m=n=128, k=64$（BF16）：
+
+\begin{itemize}
+\item
+一对输入块 $A[128,64]$ 与权重块 $B[64,128]$ 各占 \BookCode{16 KiB}，合计 \BookCode{32 KiB}；
+\item
+对应的 FP32 输出累加块 $C[128,128]$ 却要占足足 \BookCode{128 × 128 × 4 = 64 KiB}！
+\end{itemize}
+
+在早期的 NVIDIA V100 上，每个 SM 最多能配置 \BookCode{96 KiB} Shared Memory。如果输入块和累加部分和都堆在里面，$32 + 64 = 96\text{ KiB}$ 直接爆满，根本没空位提前加载下一对输入做双缓冲（\BookCode{2 × 32 + 64 = 128 KiB} 超限）。而如果把 \BookCode{64 KiB} 的累加器单独拆出去（比如放进寄存器或直接由硬件内置 Blackwell SM100 专用 Tensor Memory（TMEM） 承担），同样的 \BookCode{96 KiB} 局部缓冲瞬间能稳稳塞下三对 \BookCode{32 KiB} 输入块，为流水线预加载腾出充足的空间。
+
+当多个计算块并发运行在同一个芯片上时，分析存储流量还必须小心区分三个极容易混淆的统计口径：
+
+\begin{enumerate}
+\item
+张量逻辑体积（Weight Size）：例如权重本身只有 \BookCode{32 KiB}；
+\item
+片上请求总流量（L2 Requests）：若 \BookCode{4} 个计算块先后都需要这 \BookCode{32 KiB} 且各自分头请求，L2 交叉互连收到的总请求量是 $4 \times 32 = 128\text{ KiB}$；
+\item
+片外真实流量（DRAM Traffic）：若第 \BookCode{1} 次读取成功把这 \BookCode{32 KiB} 留在了共享的 L2 缓存里，后面 \BookCode{3} 次全数命中，片外 HBM/GDDR 真正只吐出一次 \BookCode{32 KiB}。如果这 \BookCode{4} 个块干脆交给同一个 SM 顺序吃掉并滞留在本地 Shared Memory 或 L1缓存，甚至连 L2 重复请求都能一并省掉。
+\end{enumerate}
+
+因此，在现代 GPU 的真实拓扑中，SM 之间并没有一个公共可读写的片上大桌面：
+
+\BookFigure{../Chapters/figures/figure-04-14.png}
+
+从 Hopper 架构开始，同一 GPC 内的少数相邻 SM 可以抱团组成线程块簇（Thread Block Cluster），直接跨 SM 读写彼此的 Shared Memory；但一旦跨越这个小团体，全卡（如 RTX PRO 6000 的 \BookCode{188} 个 SM）彼此之间就再无私下通路，只能先通过片上交叉互连把中间结果写进某个 L2 缓存分片，再由接收方读取。
+
+同时还要谨防一个分块陷阱：盲目增大单块计算尺寸虽能提升复用，却会急剧减少一个 SM 里能同时驻留的计算组数（Occupancy）。在消费级与工作站 Blackwell（\BookCode{SM120} 架构）上，每个 SM 的 L1 数据缓存与共享内存合用 \BookCode{128 KB}，最多划拨 \BookCode{100 KB} 作为共享内存。若每组工作只占 \BookCode{32 KiB}，一个 SM 可同时常驻 \BookCode{3} 组互相掩盖延迟；一旦贪大把单组扩成 \BookCode{64 KiB}，一个 SM 里只能塞进 \BookCode{1} 组，只要这组数据卡壳，整个 SM 就彻底停摆。
+
+\BookFigure{../Chapters/figures/figure-04-15.png}
+
+\subsection{容量、带宽与延迟分别限制什么：Little 定律揭示并发壁垒}
+
+有了大容量显存和多级缓存，实际吞吐就能顶满硬件标称峰值吗？先看真实模型在容量和带宽下的跨代跃迁，再看微架构队列如何用并发数死死锁住带宽。
+
+把 Qwen3-235B-A22B（ 4-bit 方案）放到企业级卡上对比：模型权重加 Scale 占 \BookCode{123.1 GB}，\BookCode{8} 条 \BookCode{8K} 请求的 KV 占 \BookCode{12.6 GB}，预留 \BookCode{2 GiB} 工作区，合计需要 \BookCode{137.9 GB}。在 \BookCode{80 GB} 的 H100 上，单卡面临接近 \BookCode{58 GB} 的容量硬缺口，连跑都跑不起来；换到 \BookCode{141 GB} 容量的 H200 后刚好留下 \BookCode{3.1 GB} 余量成功单卡驻留。
+而在执行端，MoE 每步读多大流量还剧烈依赖路由集中度：\BookCode{8} 条请求的路由分散时，每步读取 \BookCode{75.967 GB}（H200 \BookCode{4.8 TB/s} 需 \BookCode{15.8 ms}，HGX B200 \BookCode{8 TB/s} 需 \BookCode{9.5 ms}）；路由集中共用少数专家时，读取骤降至 \BookCode{24.737 GB}（H200 缩至 \BookCode{5.2 ms}，B200 缩至 \BookCode{3.1 ms}）。
+
+不过，上面按 $T = V / R$ 算出的传输下界有一个隐藏假设：显存控制器每一纳秒都在满载干活。物理上，一次读取请求（比如 \BookCode{s = 128 bytes} 的访存事务）从 SM 发出到数据翻山越岭返回，必然存在物理耗时 $L$（即延迟）。如果前一个请求还没回来就不敢发下一个，接口带宽就会惨不忍睹。要想让带宽维持在目标速率 $R_{\text{target}}$，队列里必须始终飘着足够多互相不等待结果的在途事务（In-flight Transactions，$N_o$）。
+根据排队论中的 Little 定律 $N_o=\lambda L$，其中 $\lambda$ 是单位时间到达的请求数，带入 $R_{target}=\lambda s$ 得 $N_o=\frac{R_{target}}{s}L$，则有效带宽上限与最小在途并发数满足：
+
+\[
+R_{\text{effective}} \le \min\left( R_{\text{interface}}, \; \frac{N_o \, s}{L} \right) \implies N_o \ge \left\lceil \frac{R_{\text{target}} \, L}{s} \right\rceil
+\]
+
+\begin{BookExample}{例题 4-3：换上带宽大涨 78\% 的 RTX 5090，KV 读取为什么只快了 4\%？}
+设定：读取一条 \BookCode{8K} 请求共 \BookCode{1.125 GiB} 的 KV Cache，每个访存事务取 \BookCode{s = 128 bytes}，参考显存访问延迟取 $L = 500\text{ ns}$（注：MICRO 2024 论文工具 Mess 在 H100 上实测空载延迟约 \BookCode{363 ns}，带宽临近打满时排队延迟会恶化至 \BookCode{699 \textasciitilde{} 1,433 ns}，取 \BookCode{500 ns} 为典型工作区中值）。比较带宽从 RTX 4090（\BookCode{1,008 GB/s}）升级到 RTX 5090（\BookCode{1,792 GB/s}）后的真实收益：
+
+\begin{enumerate}
+\item
+在 RTX 4090 上：跑满 \BookCode{1,008 GB/s} 至少需要 $\lceil 1.008 \times 10^{12} \times 500 \times 10^{-9} / 128 \rceil = 3,938$ 个并发在途事务。若算子写法太差只能发出 \BookCode{128} 个独立事务，有效带宽直接跌停在 $128 \times 128 / 500\text{ ns} \approx 32.8\text{ GB/s}$，读取耗时狂飙至 \BookCode{36.9 ms}；而当算子开启 \BookCode{4,096} 个独立事务时，成功跨过 \BookCode{3,938} 门槛，耗时顺利落回硬件下界 \BookCode{1.20 ms}。
+\item
+直接换卡到 RTX 5090，但算子保持 \BookCode{4,096} 个在途事务：卡的物理带宽暴涨了 \BookCode{78\%}，可 \BookCode{4,096} 个在途事务每 \BookCode{500 ns} 最多只能搬回 $4096 \times 128 / 500\text{ ns} \approx 1.05\text{ TB/s}$，实际读取耗时 \BookCode{1.15 ms}，\textbf{换新卡后只快了区区 4\%}。
+\item
+吃满新硬件的真正条件：想跑满 RTX 5090 的 \BookCode{1,792 GB/s}，必须将并发在途事务量推高到至少 \BookCode{7,000} 个；如果高负载下显存排队延迟升至 \BookCode{800 ns}，所需并发在途事务更要暴涨到 \BookCode{11,200} 个。
+\end{enumerate}
+
+\end{BookExample}
+
+同理，如果程序存在指针追逐依赖链（下一地址必须等上一跳读回来才知道），再深的硬件请求队列也根本填不满。实测也正是如此：在 RTX PRO 6000（实测频率 \BookCode{2.88 GHz}）上用依赖链探针测试 L2 缓存命中延迟，单次往返依然要耗费 \BookCode{340 \textasciitilde{} 390} 个时钟周期（约 \BookCode{120 \textasciitilde{} 135 ns}，跨地址分片甚至可达 \BookCode{870} 周期）。\textbf{硬件带宽决定的是车速上限，但算子提供的独立并行事务数，才决定马路上有多少车能同时上道。}
+
+\BookFigure{../Chapters/figures/figure-04-16.png}
+
+\section{数据搬移：从跨步寻址、多槽双缓冲到跨 SM 同步代价}
+
+算清了容量和在途事务，下面从静态资源分析转向动态执行过程。把时间放大到时钟周期（tick）级别，追踪搬移引擎、片上双缓冲与多核心之间的真实接力过程。
+本节最重要的思想是：\textbf{在计算当前数据块的时候，提前准备下一块数据，同时确保当前数据在使用结束之前不会被覆盖。}
+
+\subsection{数据布局、跨步寻址与张量描述符}
+
+从大模型显存里切出一个计算分块，在数学框图里是紧挨着的矩形，落到一维线性内存里却往往隔山跨海。假设一个行优先存放的大矩阵中元素占 $b\text{ bytes}$，行步长（相邻行首地址跨度）为 $s_r$，列步长为 $s_c$（行连续时 $s_c=b$），坐标 $(i,j)$ 的物理内存地址为：
+
+\[
+\text{addr}(i, j) = \text{base} + i \, s_r + j \, s_c
+\]
+
+从宽度 \BookCode{4,096} 的 BF16 矩阵中截取一个 $128 \times 128$ 的子块：真正需要的有效数据只有 \BookCode{32 KiB}（每行仅连续取前 \BookCode{256 bytes}），但因为原矩阵一行全宽占了 $4096 \times 2 = 8192\text{ bytes}$，相邻两行起点在内存里相隔 \BookCode{8,192 bytes}，整块跨越的地址区间宽达 \BookCode{1,040,640 bytes}。硬件搬移时绝对不能一把拉走整片 \BookCode{1 MB}（会把大量无用灰区装进宝贵的缓存），必须根据行步长跳过空隙，且配合同一线程束内相邻线程访问相邻地址，才能把碎片读取合并（Coalescing）成整齐的 \BookCode{128-byte} 访存事务。
+
+分块方案还会把逻辑上的小数据放大成片上多路流量。例如 DeepSeek V4-Flash 共享专家计算一次 \BookCode{[32, 4096] × [4096, 2048]} 投影时，FP8 输入本身仅仅只有 \BookCode{128 KiB}，但因为输出列切成了 \BookCode{16} 个各 \BookCode{128} 列的任务块，每个任务块都要把完整输入讨要一遍，片上块级输入请求总量便膨胀成了 \BookCode{16 × 128 KiB = 2 MiB}。输入到底只从 HBM 读一次还是被反复请求多次，取决于这些输出块能否共享缓存或合并在同一个核心内依次消化。
+
+\BookFigure{../Chapters/figures/figure-04-17.png}
+
+过去，计算线程必须一边算数一边自己套用上面的地址公式算指针、发读取指令。为此，NVIDIA 自 Hopper 架构引入张量内存加速器（TMA），华为昇腾 950 引入多维直接内存访问单元（NDDMA）：线程不再逐个地址手写循环，只需在启动前填好一张包含基地址、张量维度、步长与块形状的张量描述符（Descriptor），硬件搬移引擎就会在后台独立完成多维寻址、跨步跳过和硬件越界补零，彻底解放计算线程去专心算乘法。
+
+\BookFigure{../Chapters/figures/figure-04-18.png}
+
+\subsection{异步搬移与多槽双缓冲：两槽为什么还是会饿死核心？}
+
+拿到地址并交给独立引擎去搬移之后，下一个难题是让“下一块到达”与“当前块计算”在时间轴上完美咬合。如果算完一块再等下一块，总耗时会是串行累加的 $n(t_l + t_c)$；准备两个独立的输入槽位交替使用（双缓冲，Double Buffering），搬移引擎往 \BookCode{槽 B} 装下一块的同时，计算单元专心消耗 \BookCode{槽 A} 里的当前块，时间线立即压缩为：
+
+\[
+T_{\text{pipe}} = t_l + t_c + (n - 1)\max(t_l, t_c)
+\]
+
+但是，上述经典双缓冲公式把“加载时间 $t_l$”粗糙看作了一个整体阶段。在真实 GPU 上，需要进一步区分三个时间：传输数据所需要的服务时间（Transfer Time），从发起请求到数据可使用的总时间（Completion Latency），相邻搬移请求可以发出的最短间隔（Initiation Interval）。例如，一个数据块发起请求后需要 192 cycles 的加载时间才能使用，但硬件每隔 64 cycles 就能接受一个新的搬移任务，此时会同时存在多个尚未完成的请求。这与 4.3 的 Little 定律完全一致：为了隐藏访问延迟，需要维持足够多的在途数据。
+
+以 Blackwell B200 单 SM 计算一组 $128 \times 128$ 的 $QK^T$ 为例（沿 $K=128$ 拆成 \BookCode{4} 块、每块 $k=32$ 迭代累加）。每块 $Q$ 与 $K$ 输入合计 \BookCode{16 KiB}、计算量 \BookCode{1.048 MFLOPs}；以 \BookCode{tick}（单 SM 时钟周期）为单位：
+
+\begin{itemize}
+\item
+总线传输耗时：\BookCode{16 KiB / (256 bytes/tick) = 64 tick}；
+\item
+额外等待返回延迟：\BookCode{128 tick}（因此从发出请求到数据就绪需 \BookCode{192 tick}）；
+\item
+矩阵核心计算耗时：\BookCode{1,048,576 FLOPs / (8,192 FLOPs/tick) = 128 tick}（结果直接打进独立的 \BookCode{64 KiB} TMEM 累加存储，不占输入槽）。
+\end{itemize}
+
+把一个输入槽从发起读取、等待落地到算完释放的完整生命周期标在尺子上，总共跨越 \BookCode{64 + 128 + 128 = 320 tick}。对比 \BookCode{1 \textasciitilde{} 4} 个输入槽各自跑完这 \BookCode{4} 块的时间表：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.16997\linewidth-2\tabcolsep\relax} B{\dimexpr 0.16025\linewidth-2\tabcolsep\relax} B{\dimexpr 0.16025\linewidth-2\tabcolsep\relax} B{\dimexpr 0.16025\linewidth-2\tabcolsep\relax} B{\dimexpr 0.34926\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{分配输入槽数} & \textbf{占用片上输入缓冲} & \textbf{四块全算完时刻} & \textbf{相比上一档节省} & \textbf{流水线卡顿根源剖析} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{分配输入槽数} & \textbf{占用片上输入缓冲} & \textbf{四块全算完时刻} & \textbf{相比上一档节省} & \textbf{流水线卡顿根源剖析} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+1 槽（纯串行） & 16 KiB & 1,280 tick & 基准基线 & 必须等 \BookCode{320 tick} 彻底算完释放后才能发下一块，毫无重叠 \\
+\BookTableStripe 2 槽（传统双缓冲） & 32 KiB & 768 tick & 省 512 tick & 时刻 \BookCode{0} 和 \BookCode{64} 发出块 0/1；但块 0 要到 \BookCode{320} 才释放给块 2，导致块 2 到 \BookCode{512} 才就绪，可块 1 在 \BookCode{448} 已算完，核心被迫干等 \BookCode{64 tick}！ \\
+3 槽（打满无间隙） & 48 KiB & 704 tick & 省 64 tick & 时刻 \BookCode{0, 64, 128} 提前一口气发出前 3 块；块 0 在 \BookCode{320} 腾出槽位接块 3，块 3 在 \BookCode{512} 就绪，稳稳赶在 \BookCode{576} 开算前到达！实现首块到达 \BookCode{192 + 4 × 128 = 704 tick} 理论极值 \\
+\BookTableStripe 4 槽（空间过剩） & 64 KiB & 704 tick & 0 & 块 3 虽可更早在 \BookCode{384} 到货，却只能闲坐在槽里等到 \BookCode{576} 排班 \\
+\end{longtable}
+\end{BookTable}
+
+\BookFigure{../Chapters/figures/figure-04-19.png}
+
+\textbf{如何推导最少缓冲槽数？} 定义$L$是发起搬移到就绪的时间，$t_c$是计算时间，$τ$是相邻数据开始被处理的时间间隔，$D$是槽数。一个槽两次被使用间隔称为一个复用周期，周期时长为 $L+Dτ$。因此为了不浪费计算时间，第 $L+Dτ$ 这个时间点，下一周期中第一个槽的数据要准备就绪，也就是最迟 $L+Dτ-L = Dτ$ 这个时间点要开始发起搬移，即 $Dτ$ 时刻 1号槽要被释放，即 $Dτ \geq  L+tc$，$D \geq  (L+tc)/τ$。理想情况下 $τ = tc$，因为两项计算间不应有时间差。
+
+\textbf{一旦把矩阵算力翻倍（每块计算从 \BookCode{128} 缩至 \BookCode{64 tick}），原本完美的 3 槽配置立刻重新失效！} 新理论极值变成 \BookCode{192 + 4 × 64 = 448 tick}，而只有\BookCode{3}个槽时块 3 最早要到 \BookCode{256} 才发得出请求、\BookCode{448} 才能就绪，早已被甩在原定 \BookCode{384 tick} 开算时刻的后面，总时间反而卡在 \BookCode{512 tick}；此时必须升格到 \BookCode{4} 个输入槽才能重新喂饱计算核心。
+
+\subsection{单元间的数据传递：写出再读入还是片上直连？}
+
+输入喂饱了矩阵核心，接下来看矩阵输出 $QK^T$ 如何安全体面地送给向量核心算 Softmax，再吐回给矩阵核心算 $PV$。如果一整个 \BookCode{128 × 128} 的 FP32 分数块（\BookCode{64 KiB}）算完才全体往外写，不仅整整拖慢了下游启动，先写出再读入还会在共享总线上制造翻倍的 \BookCode{128 KiB} 交通拥堵。
+
+把 \BookCode{128} 行查询拆成 \BookCode{4} 组、每组 \BookCode{32} 行（一组 FP32 分数 \BookCode{16 KiB} + BF16 概率 \BookCode{8 KiB} 共占 \BookCode{24 KiB} 槽位），并在 B200 SM 速率参数下逐 tick 仿真（矩阵 \BookCode{8192 FLOPs/tick}，交接接口 \BookCode{128 B/tick}，向量普通运算 \BookCode{128 ops/tick}，指数与除法 \BookCode{16 ops/tick}；\BookCode{32} 行一组时 $QK$ 与 $PV$ 各占 \BookCode{128 tick}，Softmax 串行合计 \BookCode{640 tick}）：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.17140\linewidth-2\tabcolsep\relax} B{\dimexpr 0.13995\linewidth-2\tabcolsep\relax} B{\dimexpr 0.13995\linewidth-2\tabcolsep\relax} B{\dimexpr 0.13995\linewidth-2\tabcolsep\relax} B{\dimexpr 0.15647\linewidth-2\tabcolsep\relax} B{\dimexpr 0.25229\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{交接设计方案} & \textbf{行组大小} & \textbf{交接槽数} & \textbf{向量首次开工时刻} & \textbf{全部算完总时间} & \textbf{优化机制解耦} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{交接设计方案} & \textbf{行组大小} & \textbf{交接槽数} & \textbf{向量首次开工时刻} & \textbf{全部算完总时间} & \textbf{优化机制解耦} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+传统整块写出再读入 & 128 行 & 1 & 1,536 tick & 5,118 tick & 等整块算完写出才开工，全程彻底串行 \\
+\BookTableStripe 行分组写出再读入（单槽） & 32 行 & 1 & 384 tick & 5,120 tick & 虽把首组开工提前 1,152 tick，但因仅 1 槽要等到前组 $PV$ 算完才能释放，后续全堵塞 \\
+行分组写出再读入（双槽） & 32 行 & 2 & 384 tick & 3,200 tick & \BookCode{G0} 与 \BookCode{G1} 分占两槽交替推进，时间暴降 38\% \\
+\BookTableStripe 行分组片上直接传递（双槽） & 32 行 & 2 & 256 tick & 3,008 tick & 消除交接接口双倍读写折返，再提速 6\% \\
+行分组片上直接传递（四槽） & 32 行 & 4 & 256 tick & 3,008 tick & 瓶颈已落在耗时最长的向量 Softmax，增槽无增益 \\
+\end{longtable}
+\end{BookTable}
+
+从这张步步拆解的实验表可以看到三项硬件设计的独立贡献：
+
+\begin{itemize}
+\item
+切分完整查询行组让向量引擎提早介入；
+\item
+多槽轮转把不同行组推进重叠（这在 CUDA 编程里常配合专门划分计算线程束与数据搬移线程束的 Warp Specialization 协同实现）；
+\item
+片上直接传递通路则实打实砍掉一半外围存储流量。
+\end{itemize}
+
+\subsection{跨 SM 交接的真相：Fence 与同步层级}
+
+前面的完美双缓冲和直连传递全都发生在“单个 SM 内部”。可在单请求低批量的 Decode 阶段，一个几十 MB 的 GEMV 任务必须平摊给全卡几十上百个 SM 一起干才能吃满显存带宽。每个 SM 只算出了激活向量的一小截，偏偏紧随其后的 RMSNorm 归一化要求拿到完整整条向量。这时候交接跨越了 SM 边界，唯一的物理汇合点只剩 L2 缓存。
+
+\BookFigure{../Chapters/figures/figure-04-20.png}
+
+跨 SM 交接是一场带有严格内存顺序约束的接力赛（释放与获取语义，Release-Acquire）：
+
+\BookFigure{figures/diagram-04-03.pdf}
+
+为什么偏偏要在第 2 步死等一个 \BookCode{fence}？因为结果数据与状态标志 Flag 极大概率散落在不同的 L2 地址分片上。片上交叉互连并不保证先发出的数据包一定先到达目的地！如果去掉 \BookCode{fence}，消费者提前瞥见了 \BookCode{Flag=1} 并兴冲冲去读数据，极有可能读到还没同步完的陈旧脏数值。
+
+使用实测工具在 RTX PRO 6000（\BookCode{188} 个 SM，\BookCode{128 MiB} L2，\BookCode{2.88 GHz}）上给出了各级同步的微基准实测代价：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.23077\linewidth-2\tabcolsep\relax} B{\dimexpr 0.23077\linewidth-2\tabcolsep\relax} B{\dimexpr 0.53846\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{同步跨越的硬件层级} & \textbf{实测最低耗时} & \textbf{物理机制与核心代价拆解} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{同步跨越的硬件层级} & \textbf{实测最低耗时} & \textbf{物理机制与核心代价拆解} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+SM 内部栅栏（Barrier） & 7 ns & 纯 SM 硬件计数器原地放行 \\
+\BookTableStripe 线程块簇（Cluster）内跨 SM & 131 ns & 经 GPC 内 SM 间专用互连交换信号（注：簇内分布式共享内存每 SM 仅约 \BookCode{1.3 B/cycle}，传 \BookCode{16 KiB} 数据比 L2 的 \BookCode{6.9 B/cycle} 慢十倍以上，无法取代 L2 做大规模广播） \\
+跨 SM 一对一交接（含 Fence） & 366 ns（约 1,050 周期） & Release 侧 \BookCode{fence} 等 L2 确认就占了 600 周期（删掉 fence 虽只需 \BookCode{140 ns} 但结果错误）；CUDA 硬件特性 PDL 实测交接边界也高达约 \BookCode{366 ns} \\
+\BookTableStripe 全部 188 个 SM 汇合 & 663 ns（约 1,900 周期） & \BookCode{188} 次原子加一排队不到 \BookCode{80 ns}，大头全花在两侧 \BookCode{fence}（各约 \BookCode{460} 周期）、往返探测与各 SM 尾差上 \\
+全 SM 汇合 + 广播 \BookCode{8 KiB} 激活向量 & 1,004 ns（约 1.0 μs） & 若 188 个 SM 齐刷刷读同一批 \BookCode{128-byte} 缓存行会导致 L2 分片排队暴堵到 \BookCode{3,400} 周期（慢 9 倍）；软件预先复制 \BookCode{8} 份分散到不同 L2 分片后耗时约 \BookCode{1.0 μs} \\
+\end{longtable}
+\end{BookTable}
+
+这里藏着一条打破直觉的重要结论：\textbf{只要后续算子在数学上必须等待所有SM的结果，无论第 5 章教的 CUDA Graph 图重放还是 Persistent Kernel 常驻调度如何把主机 Launch 开销抹成零，每跨过一次全卡同步边界，这大约 \BookCode{1 μs} 的 L2 物理往返税就一纳秒也躲不掉。} 真正能绕开这微秒级停顿的唯一方式，是通过重划任务粒度消除跨 SM 全局依赖，或者在通信窗口里插进互不依赖的并行计算掩盖它。
+
+\section{多芯片封装与互联：跨 Die、CPU-GPU 与多卡的数据放置法则}
+
+前面 4.1 - 4.4 的分析范围主要是单个加速器内部，从计算单元、存储层次一直讲到异步数据搬移，4.5 则将分析范围扩大到多个芯片之间。
+单颗裸片的存储空间有限，真实场景中存储会被分到封装内的多颗 Die、挂载在主机总线旁的多张扩展卡，甚至整座机柜的超节点里。只要距离拉长，决定生死的就变成了：\textbf{究竟把计算搬到权重旁边，还是把权重硬拖过互联总线？}
+本节需要建立一个新的性能分析维度：\textbf{Topology Awareness（拓扑感知）。} 之前我们主要关心数据量有多大，现在还必须关心数据位于哪个物理节点、经过哪条链路、每条链路的带宽和延迟分别是多少。
+
+\BookFigure{../Chapters/figures/figure-04-21.png}
+
+\subsection{封装内的双 Die 局部性：为什么 B200 随便放而昇腾 910C 不能？}
+
+拿当今代表性的两款双 Die 旗舰封装做个对比计算：
+
+\begin{itemize}
+\item
+HGX B200：单卡总计 \BookCode{180 GB} 显存与 \BookCode{8 TB/s} 带宽，平分给两颗 Die，每颗 Die 本地直连 \BookCode{90 GB / 4 TB/s} HBM；两颗 Die 之间拉起总计 \BookCode{10 TB/s} 的 NV-HBI 高速封装内互联。
+\item
+华为昇腾 910C：同样两颗 Die 封装共 \BookCode{128 GB} 显存，每颗 Die 本地挂载 \BookCode{64 GB / 1.6 TB/s} HBM；两颗 Die 之间的互连链路单向带宽为 \BookCode{270 GB/s}（约本地 HBM 带宽的 \BookCode{17\%}）。
+\end{itemize}
+
+假设 \BookCode{64 GiB} 权重对半分在两颗 Die 本地，现在要读一遍全量权重，看“所有计算全塞进 Die 0”与“各算各的本地权重、只传中间激活”的耗时对比：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.16726\linewidth-2\tabcolsep\relax} B{\dimexpr 0.24141\linewidth-2\tabcolsep\relax} B{\dimexpr 0.29764\linewidth-2\tabcolsep\relax} B{\dimexpr 0.29369\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{放置方案} & \textbf{跨 Die 搬运内容} & \textbf{HGX B200（每方向 NV-HBI \ensuremath{\geq} 5 TB/s > 4 TB/s）} & \textbf{华为昇腾 910C（跨 Die 270 GB/s ≪ 1.6 TB/s）} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{放置方案} & \textbf{跨 Die 搬运内容} & \textbf{HGX B200（每方向 NV-HBI \ensuremath{\geq} 5 TB/s > 4 TB/s）} & \textbf{华为昇腾 910C（跨 Die 270 GB/s ≪ 1.6 TB/s）} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+集中计算全放在 Die 0 & 跨 Die 强拖 Die 1 的 \BookCode{32 GiB} 权重 & \BookCode{8.6 ms}（仍受限于 Die 1 本地 4 TB/s HBM，与本地同速） & \BookCode{127.3 ms}（死死卡在 270 GB/s 跨 Die 链路瓶颈上） \\
+\BookTableStripe 就地计算（各算各的权重） & 只在 Die 间交互 \BookCode{64 MiB} 激活与结果 & \BookCode{8.6 ms}（链路仅耗 \BookCode{6.7 μs}，可忽略） & \BookCode{21.5 ms}（各自吃满 1.6 TB/s 本地 HBM，链路仅耗 \BookCode{0.25 ms}） \\
+\end{longtable}
+\end{BookTable}
+
+对比结论极其干净，直接由\textbf{跨 Die 单向互联带宽与本地 HBM 带宽之比}唯一决定：B200 的 NV-HBI 无论按单向还是双向折算（比值 \BookCode{2.5} 或 \BookCode{1.25}）都快过单颗 Die 自己的 HBM，所以程序员把任务摆在左边还是右边，带宽上完全感觉不到隔阂；而昇腾 910C 的这个比值只有 \BookCode{0.17}，跨 Die 搬权重会比读本地整整慢 \BookCode{5.9} 倍。这正是华为 CloudMatrix 384 超节点部署 DeepSeek-R1 Decode 时，**坚决把拓扑切分粒度落到“每颗 Die 独占一个专家”**的根本物理动因，绝不让庞大的专家权重跨越那条 270 GB/s 的细桥。
+
+\BookFigure{../Chapters/figures/figure-04-22.png}
+
+\subsection{CPU 与加速器之间的数据访问}
+
+视线再往外移到主板与插槽层级。传统独立加速卡挂在 CPU 主机内存之外，必须经由 PCIe 总线完成主机到设备（H2D）或反向（D2H）拷贝。
+
+\BookFigure{figures/figure-04-23.pdf}
+
+以挂在 PCIe 4.0 x16 上的 RTX 4090 为例：主板双向标称 \BookCode{64 GB/s}（单向理论仅 \BookCode{32 GB/s}），而显卡内部显存带宽高达 \BookCode{1,008 GB/s}。传输一份 \BookCode{64 MiB} 的数据：
+
+\[
+T_{\text{H2D}} = \frac{64\text{ MiB}}{32\text{ GB/s}} \approx 2.1\text{ ms}, \qquad T_{\text{read}} = \frac{64\text{ MiB}}{1008\text{ GB/s}} \approx 67\text{ }\mu\text{s}
+\]
+
+跨主机总线上传一次的时间，足足是显卡自己读一次的 \BookCode{31.5} 倍！这个差距解释了为什么 GPU 程序应当尽量避免频繁地在 CPU 和 GPU 之间搬运大块 Tensor。对于 GPU 来说，显存中的数据和主机内存中的数据虽然数值完全相同，但访问成本可能相差一个数量级以上。只有这份数据留在显存里被后续推理复用了至少 $R \ge 32$ 次，平摊下来每次的上传摊销才不超过显卡内读一次的代价。只有当复用次数足够多时，初次模型加载成本在整个服务生命周期中才会变得相对不重要。这正是 \textbf{Weight Residency（权重常驻）} 与\textbf{模型服务预热}的基本原理。
+对于要频繁复用的权重而言，只要复用次数足够多初次加载成本就能被分摊掉；而真正最怕过主机总线的，其实是那些每步随用随弃的一次性庞大中间状态。如果不得不从 CPU 持续供血，就必须在主机链路层同样开启“DMA 异步复制 + 显存双缓冲”，边算当前 batch 边往另一个槽偷传下一组输入。
+
+Apple 芯片用统一内存彻底免去了 H2D 物理拷贝过程，把“复制后再读取”变成了“同步后就地读”。至于 NVIDIA CUDA 的统一内存机制（Unified Memory），主要是在逻辑上为 CPU 和 GPU 维护同一张虚拟地址门牌表；真正访问时系统仍可能受控按页迁移，物理距离和总线带宽红线并没有凭空消失，只是交给了运行时去调度。
+
+\textbf{PCIe、NVLink-C2C 和 NVLink 的区别}：这些互联技术容易混淆，因为它们都能够用于芯片间数据传输，但主要解决的问题不同。
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.29555\linewidth-2\tabcolsep\relax} B{\dimexpr 0.39097\linewidth-2\tabcolsep\relax} B{\dimexpr 0.31348\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{互联} & \textbf{典型连接对象} & \textbf{设计重点} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{互联} & \textbf{典型连接对象} & \textbf{设计重点} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+PCIe & CPU \ensuremath{\leftrightarrow} GPU、其他外设 & 通用高速 I/O \\
+\BookTableStripe NVLink-C2C & Grace CPU \ensuremath{\leftrightarrow} GPU 等 & 高带宽、支持一致性访问 \\
+NVLink & GPU \ensuremath{\leftrightarrow} GPU & 高速加速器间通信 \\
+\BookTableStripe NV-HBI & Blackwell 封装内 Die \ensuremath{\leftrightarrow} Die & 封装内超高带宽互联 \\
+NVSwitch & 多个 GPU & NVLink 交换结构 \\
+\BookTableStripe 它们并不是简单的替代关系，而是服务于不同互联层次。例如，NVLink-C2C 可以让 CPU 和 GPU 更高效地访问对方的物理内存，但是远端 LPDDR 和 GPU 本地 HBM 仍然具有不同的性能特征。 &  &  \\
+\end{longtable}
+\end{BookTable}
+
+\subsection{加速器之间的数据交换}
+
+跨卡交换激活值、梯度或 MoE 分发路由包，耗时除了跟字节量 $V$ 与有效单向带宽 $R$ 有关，还避不开每次发送发起请求、建链、通知完成所固有的启动固定延迟 $\alpha$（即经典的 $\alpha$-$R$ 通信模型）：
+
+\[
+T_{\text{edge}} = \alpha + \frac{V}{R}
+\]
+
+取机内 NVLink 典型单向启动开销 $\alpha = 2\text{ }\mu\text{s}$，对比从 A100（单向 \BookCode{300 GB/s}）升级到 H100（单向 \BookCode{450 GB/s}，提升 \BookCode{50\%}）处理不同尺度激活时的真实耗时：
+
+\begin{itemize}
+\item
+单步 Decode 仅传 \BookCode{[1, 4096]} BF16（\BookCode{8 KiB}）：A100 总耗时 \BookCode{2.027 μs}，换到 H100 后仅降至 \BookCode{2.018 μs}。虽然带宽提升了五成，端到端却只快了千分之四，因为传输部分仅仅 \BookCode{0.02 μs}，时间全被 \BookCode{2 μs} 启动延迟吞没了。
+\item
+中等规模批量 \BookCode{[256, 4096]}（\BookCode{2 MiB}）：A100 耗时 \BookCode{8.991 μs}，H100 降至 \BookCode{6.660 μs}，带宽提速终于兑现成约 \BookCode{26\%} 的收益。
+\end{itemize}
+
+令启动项等于传输项（$\alpha = V^* / R$），立刻解出通信主导权切换拐点：
+
+\[
+V^* = \alpha R = 2 \times 10^{-6}\text{ s} \times 4.5 \times 10^{11}\text{ B/s} = 900,000\text{ bytes} \approx 879\text{ KiB}
+\]
+
+在本例中对应输入行数 $M \approx 110$。凡是低于 \BookCode{879 KiB} 的跨卡交换，盲目堆高链路速率几乎徒劳，真正有效的是“打包合并发送”或直接压缩同步轮数；反过来，等到凑齐多包一起发，又会拉长最先就绪那份数据的等待延迟。如果跨越单机边界进入双机 \BookCode{16} 张 H100 做 \BookCode{16-byte} 全归约（AllReduce），公开实测单次延迟已跳到约 \BookCode{25 μs}：跑上 \BookCode{100} 次串联同步就要凭空吃掉 \BookCode{2.5 ms}，这是减少通信频次远比压缩那几千个字节管用的铁证。
+
+\BookFigure{figures/figure-04-24.pdf}
+
+\section{模型需求如何推动主流架构演进：GPU、昇腾 NPU 与 Apple 横评}
+
+把前面四节的算力、存储、搬移和互联指标装回历史与当下的时间轴，就能看透过去近十年各大半导体巨头每一次刀法精准的架构迭代，本质上全是被大模型负载的真实痛点一步步倒逼出来的。
+整个 AI 加速器的发展过程，可以理解为不断解决当前瓶颈、同时暴露下一个瓶颈的过程：\textbf{矩阵计算太慢 \ensuremath{\to} 增加专用矩阵单元 \ensuremath{\to} 数据供给不足 \ensuremath{\to} 增加搬移硬件 \ensuremath{\to} 向量计算成为瓶颈 \ensuremath{\to} 优化异构单元交接 \ensuremath{\to} 模型容量和通信成为瓶颈。}
+
+\subsection{NVIDIA GPU 与 AMD Instinct 的双线演进：从矩阵算力到全链路微缩放}
+
+先看 NVIDIA 如何从 Volta 一路演进到未来的 Rubin。
+用最简单的同一颗 V100 SXM2 测试 \BookCode{4096 × 4096} Q 投影就能看清一切的起点：V100 的通用 FP32 算力是 \BookCode{15.7 TFLOP/s}，Tensor Core（FP16 输入 / FP32 累加）高达 \BookCode{125 TFLOP/s}，HBM2 带宽 \BookCode{900 GB/s}。在 \BookCode{4,096} 行大矩阵下，Tensor Core 把计算耗时从普通路径的 \BookCode{8.75 ms} 硬生生压到 \BookCode{1.10 ms}（快近 \BookCode{8 倍}），远高于 \BookCode{0.112 ms} 的访存开销；可一旦退化成单行 Decode（$M=1$），Tensor Core 虽然把计算压到 \BookCode{0.268 μs}，但前面那堵 \BookCode{37.3 μs} 的权重读取铁墙一寸未动！
+
+于是，后续十年的 GPU 演进同时围绕三条战线发力：
+
+\begin{enumerate}
+\item
+数值精度向微缩放与动态范围扩张：
+\begin{enumerate}
+\item
+Turing 率先引入 INT8/INT4 扩展推理，降低整数推理的计算和存储成本；
+\item
+Ampere 带来 BF16 与 TF32 并增加 \BookCode{2:4} 结构化稀疏。BF16 与 FP16 同占两字节，却舍弃 3 位尾数换来完整 8 位指数，把最小正规数从 FP16 的 $6.10 \times  10^{-5}$ 猛拓宽到 $1.18 \times  10^{-38}$，一个 $10^{-8}$ 的微弱梯度直接进 BF16 毫不发虚，极大解绑了训练中的缩放烦恼。
+\item
+随后 Hopper 引入 FP8 Transformer Engine，进一步降低训练与推理的数值表示成本；
+\item
+Blackwell 与 Blackwell Ultra 将战线推进至原生每 \BookCode{32} 元素带 Scale 的微缩放格式（MXFP8 / NVFP4 / MXFP4），直接把前述 \BookCode{32 MiB} 权重压到 \BookCode{8.5 MiB}（体积缩小为 \BookCode{1 / 3.76}）。RTX 5090 \BookCode{1,792 GB/s} 相比 RTX 4090 \BookCode{1,008 GB/s} 的带宽提升，单行读取下界一口气从 \BookCode{33.29 μs} 骤降到 \BookCode{4.97 μs}（暴跌为 \BookCode{1 / 6.69}），且原生执行无需展开副本。
+\end{enumerate}
+
+\item
+片内搬移与累加路径的持续卸包：
+\begin{enumerate}
+\item
+Ampere 用异步拷贝让全局内存绕开通用寄存器中转直入 Shared Memory；
+\item
+Hopper 用 TMA 接手繁琐的多维描述符地址计算，由专门的硬件负责寻址；
+\item
+Blackwell 数据中心 SM100 掏出独立的 TMEM 接走矩阵累加结果的存储包袱，把宝贵的通用寄存器留给线程并发调度；
+\item
+最新官方发布的下一代 Rubin 架构更直击前面例 4-2 暴露出的指数运算软肋，将 FP32 指数吞吐拉到 Blackwell 的 \BookCode{2} 倍（BF16/FP16 指数提高到 \BookCode{4} 倍），同时支持 TMA 硬件就地热更新 MoE 专家权重基址与步长，免除专家切换时的描述符重装税。
+\end{enumerate}
+
+\item
+存储与超宽域互联齐头并进：
+\begin{enumerate}
+\item
+A100 $\to$ H100 是算力与执行微架构全面跃升（BF16 暴涨 \BookCode{3.17} 倍），H100 $\to$ H200 则按住矩阵核心不变、重点把容量（\BookCode{80 -> 141 GB}）与带宽（\BookCode{3.35 -> 4.8 TB/s}）拔高一截。
+\item
+这种“计算不动、先扩显存墙”的策略并非 NVIDIA 独门绝技，竞争对手 AMD Instinct 家族同样走出了惊人一致的双步节奏：CDNA 3 时代的 \BookCode{MI300X}（\BookCode{192 GB HBM3, 5.3 TB/s, 1,307 TFLOPS BF16}）升级至 \BookCode{MI325X} 时计算内核与算力完全维持原封不动，单纯把显存升级为更宏大的 \BookCode{256 GB HBM3E} 与 \BookCode{6.0 TB/s}，精准回应超大模型和长上下文 KV 的装机渴求；紧接着的 CDNA 4 旗舰 \BookCode{MI355X} 再在 \BookCode{1,400 W} 液冷下把显存推至 \BookCode{288 GB / 8.0 TB/s}，并同步点亮原生 \BookCode{MXFP4 / MXFP6}（达 \BookCode{10.1 PFLOPS}）。
+\end{enumerate}
+
+\end{enumerate}
+
+下面把从消费级到数据中心的主流 NVIDIA GPU 以及 AMD 最新序列放进同一张横向对比表：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.15536\linewidth-2\tabcolsep\relax} B{\dimexpr 0.17267\linewidth-2\tabcolsep\relax} B{\dimexpr 0.13053\linewidth-2\tabcolsep\relax} B{\dimexpr 0.11915\linewidth-2\tabcolsep\relax} B{\dimexpr 0.19938\linewidth-2\tabcolsep\relax} B{\dimexpr 0.22291\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{型号与平台定位} & \textbf{架构与核心形态} & \textbf{显存容量与介质} & \textbf{显存带宽} & \textbf{稠密矩阵算力（BF16/FP32 累加或官方对应低精度）} & \textbf{核心互联与关键架构演进} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{型号与平台定位} & \textbf{架构与核心形态} & \textbf{显存容量与介质} & \textbf{显存带宽} & \textbf{稠密矩阵算力（BF16/FP32 累加或官方对应低精度）} & \textbf{核心互联与关键架构演进} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+RTX 3090（消费级） & Ampere（GA102） & 24 GB GDDR6X & 936 GB/s & BF16 稠密 71.0 TFLOP/s & 支持双卡 NVLink，TGP 350 W \\
+\BookTableStripe RTX 4090（消费级） & Ada Lovelace & 24 GB GDDR6X & 1,008 GB/s & BF16 稠密 165.2 TFLOP/s & PCIe 4.0，无 NVLink，TGP 450 W \\
+RTX 5090（消费级） & Blackwell（SM120） & 32 GB GDDR7 & 1,792 GB/s & BF16 稠密 209.5 TFLOP/s（新增原生 FP4） & PCIe 5.0，TGP 575 W，L1+SMEM 共 128 KB \\
+\BookTableStripe RTX PRO 6000（工作站） & Blackwell（GB202, 188 SM） & 96 GB ECC GDDR7 & 1,792 GB/s & BF16 稠密 503.8 TFLOP/s & 128 MiB L2，支持 MIG 多实例切分，TGP 600 W \\
+A100 80GB SXM（数据中心） & Ampere（单 Die 826 mm²） & 80 GB HBM2e & 2,039 GB/s & BF16 稠密 312.0 TFLOP/s & NVLink 双向 600 GB/s（单向 300 GB/s） \\
+\BookTableStripe H100 SXM（数据中心） & Hopper（单 Die 814 mm²） & 80 GB HBM3 & 3,350 GB/s & BF16 稠密 989.4 TFLOP/s & NVLink 4 双向 900 GB/s；引入 TMA、FP8 与 Cluster，700 W \\
+H200 SXM（数据中心） & Hopper & 141 GB HBM3E & 4,800 GB/s & BF16 稠密 989.5 TFLOP/s & 容量带宽单点突破，计算引擎与 H100 一致 \\
+\BookTableStripe B200 / GB200（数据中心） & Blackwell（SM100 双 Die） & 180\textasciitilde{}192 GB HBM3E & 8,000 GB/s & 官方标称 BF16 \textasciitilde{}2,250 / FP8 \textasciitilde{}4,500 / FP4 \textasciitilde{}9,000 TFLOP/s & NV-HBI 10 TB/s，NVLink 5 双向 1.8 TB/s，新增 TMEM，1,000 W+ \\
+Blackwell Ultra B300 & Blackwell Ultra（双 Die） & 288 GB HBM3E & 8,000 GB/s & 官方 FP4 稠密约 13.5 \textasciitilde{} 15 PFLOPS & 升级 12 层 HBM3E 与 800G ConnectX-8 网络 \\
+\BookTableStripe NVIDIA Rubin GPU & Rubin（Vera Rubin 平台） & 288 GB HBM4（12-Hi） & 最高 22 TB/s & 官方 NVFP4 推理 50 PFLOPS / 训练 35 PFLOPS & NVLink 6 每卡 3 \textasciitilde{} 3.6 TB/s；指数单元提速 2\textasciitilde{}4 倍 + TMA 专家热更新 \\
+AMD Instinct MI325X / MI355X & CDNA 3 / CDNA 4（Chiplet） & 256 GB / 288 GB HBM3E & 6.0 / 8.0 TB/s & MI355X：BF16 2.5 / FP8 5.0 / MXFP4 10.1 PFLOPS & 8192 位总线；MI325X 纯扩显存，MI355X 1400 W 液冷全面对齐低精度 \\
+\end{longtable}
+\end{BookTable}
+
+特别留意表中消费级 Blackwell（\BookCode{SM120}）与数据中心 Blackwell（\BookCode{SM100}）的区别：两者虽共享同一架构命名和部分 FP4 特性，但底层 SM 指令集与片上 TMEM 组织完全不同，写算子时编译器与内核库必须严格按硬件版本分道选择执行路径。
+
+\subsection{华为昇腾 NPU（DaVinci）：从卷积片上展开到超节点突围}
+
+NVIDIA 的架构演进可以从通用 GPU 逐渐引入专用部件来理解，而昇腾 DaVinci 从设计之初就具有较明确的计算、存储和搬移分工。
+
+\textbf{第一阶段（昇腾 910A，CNN 时代）：在片上化解 \BookCode{img2col} 爆炸。}
+早年面向 ResNet 等视觉卷积网络时，要把 $3 \times 3$ 滑动卷积窗口喂进 Cube 矩阵单元，必须先做一次 \BookCode{img2col} 图像展开。
+取常见的 \BookCode{56 × 56 × 64} FP16 输入特征图（仅 \BookCode{0.383 MiB}）做步长 \BookCode{1} 的 $3 \times 3$ 卷积：如果老老实实在 HBM 里写出一张展开后的 \BookCode{3136 × 576} 矩阵，数据体积立刻膨胀 \BookCode{9} 倍达到 \BookCode{3.445 MiB}！这一写一读平白在 HBM 总线上消耗 \BookCode{6.891 MiB} 流量，在 \BookCode{1.2 TB/s} 带宽下多耗费 \BookCode{6.02 μs}。
+为此，昇腾在同核协同架构里把强大的多维地址转换直接放进 MTE 搬移单元：原始特征图直接进入片上，由 MTE 在途中顺手完成窗口拼接并喂入 Cube，一举省掉 HBM 中间写读往返。
+
+\BookFigure{../Chapters/figures/figure-04-25.png}
+
+\textbf{第二阶段（昇腾 910B 与 910C，LLM 与 MoE 时代）：AIC/AIV 解耦与 CloudMatrix 384 超节点。}
+CNN 中的典型执行过程是：$\mathrm{Conv}\rightarrow\mathrm{ReLU}$，矩阵计算通常占主要工作，向量单元只执行相对简单的激活函数。
+进入 Transformer 时代后，注意力子图反复循环 \BookCode{Cube(QK) -> Vector(Softmax) -> Cube(PV)}，Vector 不再只是矩阵计算完成后的简单后处理，而成为矩阵流水线的组成部分。此外，SwiGLU FFN、RMSNorm、RoPE、MoE Routing等机制，也增加了向量计算、布局转换和数据交接的需求。
+如果继续让 Cube 和 Vector 绑死在同一个控制流水线里，两者很容易互相拖死。于是华为在 910B（单颗封装配 \BookCode{64 GB} HBM2e）中将硬件拆成独立调度的 AIC（矩阵核）与 AIV（向量核）。
+
+到了双 Die Chiplet 封装的昇腾 910C（单卡合封两颗计算 Die，\BookCode{128 GB} HBM2e，聚合带宽 \BookCode{3.2 TB/s}），因为单芯片受到先进光刻制程限制，华为选择用系统级互联来绕过：通过 CloudMatrix 384 超节点（Atlas SuperPoD），用自研高带宽低延迟协议 UnifiedBus（UB）把 384 颗昇腾 910C NPU 与 192 颗鲲鹏 CPU 织成一张全对等非阻塞交换大网，在单一逻辑计算域内聚合出近 48 TB 极速 HBM 内存池，配合前文 \BookCode{4.5.1} 节揭示的“每颗 Die 本地驻留单个专家”精细映射，在大规模 MoE 集群推理中实现如 DeepSeek 等万亿模型的高吞吐并发。
+
+\textbf{第三阶段（昇腾 950 系列，Agent 与长文本原生低精度时代）：CV 直通剪断外存绕远路与双型号分道。}
+AIC 与 AIV 彻底解耦后，新痛点随之暴露：Cube 算完的 $QK^T$ 分数如果不经过特设通路，被迫绕道外部缓存或 L2 才交到 AIV 手中算 Softmax。还是前面那个 \BookCode{128 × 128} 分块，FP32 分数与概率在写回+读出两次交接中要在外层接口产生 \BookCode{256 KiB} 交通量。按 DaVinci 论文披露的每核 \BookCode{94 GB/s} 末级缓存（LLC）带宽，光这场绕路交接就要耗时 \BookCode{2.79 μs}，比 \BookCode{1 GHz} 时钟下 Cube 整个计算时间（\BookCode{1.024 μs}）还要长出一倍半！
+
+因此，最新一代昇腾 950 系列作出两项关键重构：
+
+\begin{enumerate}
+\item
+修通 Cube L1 到 Vector UB 的 CV 直接通路：两次 \BookCode{64 KiB} 中间张量直接点对点在片内交接，外层接口流量直接清零，直连侧总传递降到 \BookCode{128 KiB}，正好卡进 \BookCode{1.024 μs} 计算时间预算（仅需 \BookCode{128 GB/s} 局部直连即可不拖后腿）。同时把单 Vector Core 的 FP16/FP32 算力翻倍并新增专用寄存器文件，硬件加速 Softmax 与 GELU，再用 NDDMA 配合 \BookCode{BufferID} 标记完成精准异步依赖。
+\item
+首次围绕负载特征裂变双型号与原生 4-bit/8-bit 引擎：全面原生支持 FP8、MXFP8 与华为高精度自研格式 HiF8（单卡达 \BookCode{1 PFLOPS}）及 MXFP4（\BookCode{2 PFLOPS}）；并推出侧重高容量平衡带宽的 Ascend 950PR（面向 Prefill 与推荐系统，配 \BookCode{128 GB} 自研 HiBL 1.0 封装内存）以及侧重极致带宽的 Ascend 950DT（面向 Decode 与大模型训练，配高达 \BookCode{144 GB} 自研 HiZQ 内存，带宽推升至 \BookCode{4.0 TB/s}）。
+\end{enumerate}
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.14308\linewidth-2\tabcolsep\relax} B{\dimexpr 0.15554\linewidth-2\tabcolsep\relax} B{\dimexpr 0.24019\linewidth-2\tabcolsep\relax} B{\dimexpr 0.25884\linewidth-2\tabcolsep\relax} B{\dimexpr 0.20234\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{华为昇腾 NPU 代际} & \textbf{芯片封装与制程特征} & \textbf{内存配置与带宽} & \textbf{矩阵 / 向量协同演进} & \textbf{原生支持核心低精度与系统级互联} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{华为昇腾 NPU 代际} & \textbf{芯片封装与制程特征} & \textbf{内存配置与带宽} & \textbf{矩阵 / 向量协同演进} & \textbf{原生支持核心低精度与系统级互联} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Ascend 910A & 单芯片早期 DaVinci & HBM \BookCode{1.2 TB/s} & Cube 与 Vector 同核强绑定；MTE 内置片上 \BookCode{img2col} 省 \BookCode{6.891 MiB} HBM 往返 & FP16 / INT8；早期 HCCS 互联 \\
+\BookTableStripe Ascend 910B & 国产先进工艺单 Die & \BookCode{64 GB} HBM2e（约 \BookCode{1.2\textasciitilde{}1.6 TB/s}） & AIC 与 AIV 控制流独立分离，支持跨块异步推进 & FP16 / BF16 / INT8 \\
+Ascend 910C & 双 Die Chiplet 封装 & \BookCode{128 GB} HBM2e，\BookCode{3.2 TB/s}（每 Die \BookCode{1.6 TB/s}，Die 间 \BookCode{270 GB/s}） & 独立双 Die AIC/AIV 调度；软件需显式保证权重留在本地 Die & 支撑 CloudMatrix 384（384 颗 NPU + 48 TB 总 HBM 池 + UnifiedBus 全互联） \\
+\BookTableStripe Ascend 950 系列（950PR / 950DT） & 950 架构与自研内存封装（HiBL 1.0 / HiZQ） & 950PR \BookCode{128 GB} HiBL；950DT 最高 \BookCode{144 GB} HiZQ @ \BookCode{4.0 TB/s} & 新增 CV 直通连接 Cube L1 与 Vector UB；单 Vector 算力翻倍 + 寄存器文件 + NDDMA & 首度原生支持 FP8 / MXFP8 / HiF8（1 PFLOPS）与 MXFP4（2 PFLOPS）；UnifiedBus 大规模扩展 \\
+\end{longtable}
+\end{BookTable}
+
+\BookFigure{../Chapters/figures/figure-04-26.png}
+
+\subsection{Apple Silicon 的统一内存范式：单机装下 235B 大模型}
+
+与前两家专攻机柜和多卡的高功耗芯片不同，Apple Silicon 凭“超大统一内存池 + 低功耗高带宽集成封装”，在本地桌面端划出了一条极其独特的生态位：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.19297\linewidth-2\tabcolsep\relax} B{\dimexpr 0.17616\linewidth-2\tabcolsep\relax} B{\dimexpr 0.12865\linewidth-2\tabcolsep\relax} B{\dimexpr 0.25729\linewidth-2\tabcolsep\relax} B{\dimexpr 0.24494\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{Apple 旗舰平台} & \textbf{统一内存上限} & \textbf{内存总带宽} & \textbf{Qwen3-8B（BF16 8K 单步 \BookCode{16.345 GB}）读取下界} & \textbf{核心 GPU 内架构演变} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{Apple 旗舰平台} & \textbf{统一内存上限} & \textbf{内存总带宽} & \textbf{Qwen3-8B（BF16 8K 单步 \BookCode{16.345 GB}）读取下界} & \textbf{核心 GPU 内架构演变} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+M1 Ultra / M2 Ultra & 128 GB / 192 GB & 800 GB/s & 20.43 ms（约 48.9 token/s 上限） & CPU/GPU/Neural Engine 共享物理存储池 \\
+\BookTableStripe M4 Max & 128 GB & 546 GB/s & 29.94 ms（同样 128 GB 容量却慢了 9.5 ms） & 延续 Dynamic Caching 按需动态切分局部内存 \\
+M3 Ultra（80 核 GPU） & 256 GB / 512 GB & 819 GB/s & 19.96 ms（相比 M1 Ultra 仅提速约 2.4\%） & 支持超高本地常驻容量；\BookCode{512 GB} 版可装入超大型开源模型 \\
+\BookTableStripe 基础 M4 $\to$ M5 / M5 Ultra & M5 Ultra 最高 512 GB & 基础 M4 120 $\to$ M5 153 GB/s（M5 Ultra 1,200 GB/s） & 32 MiB 权重单读从 \BookCode{279.6 μs} 缩至 \BookCode{219.3 μs}（-21.6\%） & M5 每个 GPU 核心内置 Neural Accelerator 与第二代 Dynamic Caching，提供 Metal 4 Tensor API \\
+\end{longtable}
+\end{BookTable}
+
+\BookFigure{figures/figure-04-27.pdf}
+
+在本地跑大 MoE 模型时，Apple 路线展示出了极强的性价比边界。第 4.3 节算过：4-bit 量化的 Qwen3-235B-A22B 常驻权重约 \BookCode{123.142 GB}，带上单条 \BookCode{8K} 请求的 KV 和工作区共需 \BookCode{126.867 GB}。若算上预留给 macOS 系统和其他应用的 \BookCode{8 GB}，总共需要 \BookCode{134.87 GB}，能在 \BookCode{256 GB} M3 Ultra 上运行。
+由于 MoE 每步只激活部分专家，单请求实际每步只需读取 \BookCode{13.697 GB}（并非把 \BookCode{123 GB} 全读一遍！），因此在 M3 Ultra 上耗时约 \BookCode{16.72 ms}（对应理论读取吞吐约 \BookCode{59.8 token/s}）；而在 8 请求并发下，若路由集中（读 \BookCode{24.737 GB}）吞吐可达 \BookCode{265 token/s}，路由分散（读 \BookCode{75.967 GB}）则降至 \BookCode{86 token/s}。
+
+至于 M5 在 GPU 核心里新增的 Neural Accelerator，尽管官方公布其矩阵峰值 AI 算力翻了四倍有余，但受制于物理内存带宽定律，在单行 Decode 投影中省时间的依然主要是基础 M5 \BookCode{27.5\%} 的带宽提升；唯有进入多行 Prefill 或大批量计算分摊掉权重读取后，内置的矩阵单元才会成为决定性的加速功臣。
+
+\section{专用架构路线：TPU、数据流芯片与固定权重存储}
+
+通用 GPU 为了兼顾图形渲染、通用并行程序以及各类不规则算子，芯片上保留了复杂的线程束调度器、硬件缓存一致性协议以及丰富的通用指令集。如果系统明确以 Transformer 推理或训练为核心负载，架构设计便可以进一步向专用化演进。比较不同专用架构时，通常可以从四个维度展开：算子是否专用、计算单元之间的数据路径是否固定、张量是否必须放到指定的局部存储，以及模型权重在出厂后是否还允许修改。
+
+\subsection{Google TPU：围绕大矩阵阵列与 HBM 带宽演进}
+
+Google TPU 是较早大规模部署的神经网络专用处理器。理解它的工作方式，可以从第一代纯推理芯片 \textbf{TPU v1} 的数据路径切入。
+
+\BookFigure{figures/figure-04-28.pdf}
+
+TPU v1 的核心是一块由 $256 \times 256$ 个 8-bit 乘加单元（MAC）构成的二维脉动阵列（Systolic Array），外围配有 4 个槽位深度的权重先入先出队列（Weight FIFO）、\BookCode{24 MiB} 统一缓冲（Unified Buffer）以及 \BookCode{4 MiB} 累加存储（Accumulator Memory）。一次矩阵计算时，硬件按以下确定顺序协同搬运与计算：
+
+\begin{enumerate}
+\item
+权重数据先从片外内存按块读入 4 槽深度的权重 FIFO，再预先装载或逐拍送入 $256 \times 256$ 乘加阵列的各个单元中（4 槽缓冲用于掩盖下一批权重的加载延迟）；
+\item
+输入激活数据从 \BookCode{24 MiB} 统一缓冲按行逐拍送入矩阵阵列；
+\item
+在阵列内部，输入沿一个方向依次传过各列乘加单元，每步乘加产生的部分和则沿着另一方向依次向下传递并累加，最终整列累加完的部分和统一写入 \BookCode{4 MiB} 专用累加存储中，随后交由后级的激活和归一化单元输出。
+\end{enumerate}
+
+\BookFigure{figures/figure-04-29.pdf}
+
+这种大阵列带来的算术复用非常可观。一块 $256 \times 256$ 的 8-bit 权重共占用：
+
+\[
+256 \times 256 \times 1\text{ byte} = 65,536\text{ bytes} = 64\text{ KiB}
+\]
+
+若只输入 $M = 1$ 行激活数据，阵列完成 $2 \times 256 \times 256 \times 1 = 131,072$ 次浮点或整数操作，平均每字节权重只对应 $131,072 / 65,536 = 2$ 次操作；如果连续输入 $M = 256$ 行激活数据，同一份权重在阵列内被连续复用，总运算量达到 $2 \times 256^3 = 33,554,432$ 次（约 \BookCode{33.6 M} 次），平均每字节权重对应 $33,554,432 / 65,536 = 512$ 次操作，正好是第 4.1.1 节算术强度随 $M$ 增长的直接硬件体现。不过，阵列在启动时需要逐拍将操作数填满整个二维网格，结束时需要等待末尾数据排空，因此小尺寸或零散矩阵在这类大阵列上的利用率会明显下降。
+
+随着大模型训练、自回归生成以及长上下文 KV Cache 逐渐成为主流，Google 的云端 TPU 也持续调整矩阵阵列尺寸、HBM 容量与片间互联配置：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.12441\linewidth-2\tabcolsep\relax} B{\dimexpr 0.18512\linewidth-2\tabcolsep\relax} B{\dimexpr 0.13300\linewidth-2\tabcolsep\relax} B{\dimexpr 0.15946\linewidth-2\tabcolsep\relax} B{\dimexpr 0.18512\linewidth-2\tabcolsep\relax} B{\dimexpr 0.21290\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{Google TPU 代际} & \textbf{张量核心与矩阵单元（MXU）} & \textbf{单芯片峰值算力} & \textbf{HBM 容量与带宽} & \textbf{芯片间互联（ICI）与最大 Pod 规模} & \textbf{架构演进逻辑} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{Google TPU 代际} & \textbf{张量核心与矩阵单元（MXU）} & \textbf{单芯片峰值算力} & \textbf{HBM 容量与带宽} & \textbf{芯片间互联（ICI）与最大 Pod 规模} & \textbf{架构演进逻辑} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+TPU v1（初代推理） & 1 个 $256 \times 256$ 8-bit 阵列 & 92 TOPS（INT8） & 8 GB DDR3（片外） & 无芯片间直连高速网 & 纯推理设计，片上缓冲面积（37\%）高于计算单元（30\%） \\
+\BookTableStripe TPU v5p（大规模训练） & 2 个 TensorCore（含 $128 \times 128$ MXU）+ 4 SparseCore & 459 TFLOPs（BF16） & 95 GiB HBM2e，\BookCode{2,765 GB/s} & \BookCode{1,200 GB/s} 双向；3D Torus + 光路开关（OCS）；\BookCode{8,960} 芯片 & 采用较小 \BookCode{128×128} 阵列适配多样训练形状，借助 OCS 动态绕开故障节点 \\
+TPU v6e / Trillium（高能效） & 1 个 TensorCore（含两个 $256 \times 256$ MXU）+ 2 SparseCore & 918 TFLOPs（BF16） & 32 GiB HBM，\BookCode{1,638 GB/s} & \BookCode{800 GB/s} 双向；2D Torus；\BookCode{256} 芯片 & MXU 重新扩大至 $256\times 256$ 以换取更高乘加密度，压缩 HBM 降低单位算力成本 \\
+\BookTableStripe TPU v7 / Ironwood（推理与训练） & 2 个 TensorCore + 4 个 SparseCore & 2,307 TFLOPs（BF16）/ 4,614 TFLOPs（FP8） & 192 GiB HBM3e，\BookCode{7,380 GB/s}（约 \BookCode{7.4 TB/s}） & \BookCode{1,200 GB/s} 双向；3D Torus + 光路开关（OCS）；\BookCode{9,216} 芯片（合计 \BookCode{1.77 PB} HBM） & 面向大规模推理与长上下文 KV 需求，原生支持 FP8 并将 HBM3e 带宽大幅提升至 \BookCode{7.38 TB/s} \\
+\end{longtable}
+\end{BookTable}
+
+从上表可以看出两项清晰的设计规律：第一，Google 在通用矩阵引擎之外配置了专用的 \textbf{SparseCore}，专门处理推荐系统和大词表中的离散稀疏查表与聚合，避免不规则访存打乱脉动阵列的节奏；第二，当大模型进入长上下文生成阶段后，单芯片需要更大的 KV 驻留空间和更高的带宽，因此第 7 代 Ironwood 将单芯 HBM 容量翻升至 \BookCode{192 GiB}、带宽拉高到 \BookCode{7.38 TB/s}，这与我们在第 4.1 节与第 4.3 节算出的 Decode 带宽瓶颈完全一致。
+
+\subsection{Groq、Graphcore 与 Cerebras：分布式片上 SRAM 的收益与状态扩展难题}
+
+前文第 4.1.3 节测算过，每次从片外 HBM2 读取 1 字节需要消耗约 \BookCode{31.76 pJ}，而从片上局部 SRAM 读取只需 \BookCode{1.25 pJ} 到 \BookCode{12.5 pJ}。为了减少跨封装访存的能耗与延迟，另一条技术路线选择将计算单元与大容量片上 SRAM 直接结合，尽量把模型参数留在片内。
+
+这一路线演化出三种典型硬件组织形式：
+
+\begin{itemize}
+\item
+\textbf{Groq TSP（张量流处理器）}：取消动态硬件缓存、分支预测与运行时乱序仲裁，芯片内置 \BookCode{220 MiB} 片上 SRAM。所有张量的生成、片内路由和消费时刻，全部由编译器在编译阶段按精确的时钟周期静态调度好。
+\item
+\textbf{Graphcore IPU（智能处理单元）}：由大量自带独立局部 SRAM 块的小型计算单元（称为 Tile）构成，通过“本地计算、全局同步、Tile 间数据交换”的 BSP 周期协同工作。
+\item
+\textbf{Cerebras WSE-3（晶圆级引擎）}：不把晶圆切割成独立小裸片，而是把整张硅晶圆做成一个超大型芯片，在片上集成高达 \BookCode{44 GB} 的 SRAM，让大量原本需要跨卡、跨服务器的数据交换留在芯片内部的金属网格中完成。（此外，SambaNova SN40L 等可重构数据流芯片则通过可配置的片上连线匹配计算流，同时外挂大容量存储应对超大参数模型。）
+\end{itemize}
+
+然而，完全依赖分布式片上 SRAM 的架构在面向长上下文大模型和 MoE 负载时，会暴露出两项结构性制约：
+
+\BookFigure{figures/figure-04-30.pdf}
+
+第一，\textbf{局部存储容量无法跨单元借用}。每个计算核或 Tile 的局部 SRAM 在物理上彼此隔离。某一部分计算结束后腾出的空余空间，其他单元无法直接当作自己的本地内存使用；一旦遭遇负载不均（例如 MoE 模型把大量 token 集中路由到少数专家），少数对应节点就会受限于本地计算和存储容量，而其余节点只能空闲等待。
+
+第二，\textbf{可写 KV Cache 随并发和上下文急剧膨胀}。以第 4.3.1 节的 Qwen3-8B 为例进行逐颗芯片的容量估算：
+
+\begin{itemize}
+\item
+静态权重所需芯片数：Qwen3-8B 的 BF16 完整权重约 \BookCode{16.381 GB}，换算成二进制单位为 $16.381 \times 10^9 / 2^{20} \approx 15,622\text{ MiB}$。在单芯片只有 \BookCode{220 MiB} SRAM 的 Groq TSP 上，仅存放这组权重就需要 $\lceil 15,622 / 220 \rceil = 71$ 颗以上（考虑分布对齐与工作空间，原书核定约需 \BookCode{72} 颗芯片）。
+\item
+KV 状态所需芯片数：已知 Qwen3-8B 每个 token 的 BF16 KV 为 \BookCode{144 KiB}。一条 \BookCode{8,192} token 请求的 KV 占用为 $8,192 \times 144\text{ KiB} = 1,179,648\text{ KiB} = 1,152\text{ MiB}$（即 \BookCode{1.125 GiB}）。单颗芯片分配 \BookCode{220 MiB} 存 KV 时，不同并发与上下文下单独用于保存 KV 的芯片数量分别为：
+\begin{itemize}
+\item
+\BookCode{1} 条 \BookCode{8K} 请求：$\lceil 1,152 / 220 \rceil = 6$ 颗芯片；
+\item
+\BookCode{8} 条 \BookCode{8K} 请求：总 KV 为 $8 \times 1,152 = 9,216\text{ MiB}$（\BookCode{9 GiB}），需 $\lceil 9,216 / 220 \rceil = 42$ 颗芯片；
+\item
+\BookCode{8} 条 \BookCode{32K} 请求：单条 KV 随上下文增至 \BookCode{4} 倍（\BookCode{4,608 MiB}），总 KV 达 $8 \times 4,608 = 36,864\text{ MiB}$（\BookCode{36 GiB}），需 $\lceil 36,864 / 220 \rceil = 168$ 颗芯片。
+\end{itemize}
+
+\end{itemize}
+
+模型参数量一点都没有增加，但为了容纳不断增长的可写上下文状态，所需芯片数量就从 \BookCode{6} 颗增至 \BookCode{42} 颗再到 \BookCode{168} 颗。芯片总数扩大之后，分散在不同芯片上的 KV 还必须经过多跳片间网络汇总注意力结果，同时推高了系统成本与通信延迟。
+
+\subsection{专用数据流的编程代价与固定权重存储}
+
+硬件专用化节省了运行时的指令控制、动态仲裁和外存访问开销，但这些决策并没有凭空消失，而是提前转移到了编译期和部署流程中：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.25170\linewidth-2\tabcolsep\relax} B{\dimexpr 0.34593\linewidth-2\tabcolsep\relax} B{\dimexpr 0.40237\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{专用化机制} & \textbf{硬件减少的运行时开销} & \textbf{软件与部署阶段增加的工作} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{专用化机制} & \textbf{硬件减少的运行时开销} & \textbf{软件与部署阶段增加的工作} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+专用定型矩阵指令 & 逐次乘加的取指、译码与控制开销 & 分块对齐、数据类型转换与非对齐尾块的补零处理 \\
+\BookTableStripe 矩阵与向量直连通路 & 中间结果经外围接口写回再读出的流量 & 严格匹配两端单元的数据排布格式、步长与同步事件 \\
+显式指定的局部存储 & 硬件缓存抖动与重复访问远端存储 & 手动规划张量存放地址、槽位数量以及覆盖生命周期 \\
+\BookTableStripe 编译期静态数据流调度 & 运行时动态调度、总线仲裁与冲突等待 & 序列长度、batch 或路由变化后需要分桶或重新编译 \\
+物理固化的只读权重存储 & 可写权重存储的面积、静态功耗与读取能耗 & 模型权重在制造时固定，必须匹配较长的模型生命周期 \\
+\end{longtable}
+\end{BookTable}
+
+最后一行提到的“固定权重存储”，是针对推理负载特征提出的进一步专用化思路。在推理阶段，模型权重 $W$ 是只读的常量，真正随请求变化的可写状态主要是用户的 KV Cache。OpenTallas 项目定量分析了一种“用高密度掩模 ROM（Mask ROM，出厂时即固定内容）独立存放权重，同时将昂贵的可写 HBM 全部专用于 KV Cache”的设计，通过清晰的计算可以验证这种存储分离的收益边界。
+
+\BookFigure{figures/figure-04-31.pdf}
+
+沿用 Qwen3-8B（BF16）的精确载荷参数：每步推理需读取参与计算的激活权重约 $W = 15.1\text{ GB}$（含 \BookCode{15.137 GB} 取约数），单条 \BookCode{8K} 上下文请求每步读取 KV 约 $K = 1.21\text{ GB}$（即 \BookCode{1.125 GiB}）。
+
+首先比较两种方案下 HBM 接口承担的读取流量。传统方案将权重与 KV 共置于 HBM，单步需读取 $W + BK$；采用独立 ROM 存放权重后，HBM 只需读写 $BK$。两者的 HBM 流量之比为：
+
+\[
+S_{\text{HBM}} = \frac{W + BK}{BK} = 1 + \frac{W}{BK}
+\]
+
+代入不同批量 $B$ 计算：
+
+\begin{itemize}
+\item
+当 $B = 1$（单请求）时，传统方案 HBM 需读 $15.1 + 1.21 = 16.31\text{ GB}$，独立 ROM 方案只需读 \BookCode{1.21 GB}，读取量降为原来的 $1.21 / 16.31 \approx 1 / 13.5$；
+\item
+当 $B = 16$ 时，KV 总读取为 $16 \times 1.21 = 19.36\text{ GB}$，传统方案总流量为 $15.1 + 19.36 = 34.46\text{ GB}$，独立 ROM 方案读取量为 \BookCode{19.36 GB}，降为原来的 $19.36 / 34.46 \approx 1 / 1.78$（约 \BookCode{1 / 1.8}）；
+\item
+求解权重读取与 KV 读取相等的临界批大小：令 $BK = W$，得 $B = 15.1 / 1.21 \approx 12.5$。这意味着在 \BookCode{8K} 上下文下，从 $B = 13$ 起 KV 读取量就已经超过权重读取量；若上下文扩大至 \BookCode{32K}（单条 KV 增为 \BookCode{4.84 GB}），该交点会降至 $15.1 / 4.84 \approx 3.12$。
+\end{itemize}
+
+当独立 ROM 接管权重之后，ROM 接口（带宽 $\beta_{\text{ROM}}$）与 HBM 接口（带宽 $\beta_{\text{HBM}}$）可以同时读取，存储时间下界变为：
+
+\[
+t_{\text{memory}} \ge \max\left( \frac{W}{\beta_{\text{ROM}}}, \; \frac{BK}{\beta_{\text{HBM}}} \right)
+\]
+
+在容量方面，如果只配置 1 堆 \BookCode{24 GB}（约 \BookCode{22.35 GiB}）的 8 层 HBM3E 专供 KV 使用并扣除 \BookCode{2 GiB} 工作区，剩余 \BookCode{20.35 GiB} 可容纳 $\lfloor 20.35 / 1.125 \rfloor = 18$ 条 \BookCode{8K} 请求；而在传统方案中，扣除约 \BookCode{15.26 GiB} 常驻完整权重和 \BookCode{2 GiB} 工作区后，只余 \BookCode{5.09 GiB}，仅能容纳 $\lfloor 5.09 / 1.125 \rfloor = 4$ 条请求。
+
+如果进一步设定极高的单请求生成目标，例如达到 \BookCode{10,000 token/s}（即单步时间预算仅有 $t_{\text{budget}} = 1 / 10,000 = 100\text{ }\mu\text{s}$），我们还可以反推出对 HBM 带宽与算力的极限需求：
+
+\begin{itemize}
+\item
+所需 HBM 带宽：仅按时读完一条 \BookCode{8K} 请求的 \BookCode{1.21 GB} KV，要求：
+\end{itemize}
+
+\[
+\beta_{\text{HBM}} \ge \frac{1.21\text{ GB}}{100\text{ }\mu\text{s}} = 12.1\text{ TB/s}
+\]
+
+\begin{itemize}
+\item
+所需并行计算通道数：若单步需完成实测记录中的 \BookCode{15,134,641,792} 次张量运算，且每条 FMA 运算通道在 \BookCode{1 GHz} 下每周期执行 1 次乘加（即 \BookCode{2 FLOPs}，每秒提供 $2 \times 10^9$ FLOPs），在 \BookCode{100 μs} 内按 \BookCode{100\%} 满载计算所需的最小通道数为：
+\end{itemize}
+
+\[
+n_{\text{lane}} \ge \left\lceil \frac{15,134,641,792}{2 \times 10^9 \times 100 \times 10^{-6}} \right\rceil = \lceil 75,673.2 \rceil = 75,674
+\]
+
+若整步中仅分配给矩阵阶段 \BookCode{40 μs}、且考虑实际硬件利用率约为 \BookCode{60\%}，所需通道数就会增加至 $\lceil 15,134,641,792 / (2 \times 10^9 \times 40 \times 10^{-6} \times 0.60) \rceil = 315,306$ 条。由此可见，把目标推向极端低延迟后，片上计算密度与可写内存带宽的硬件代价会同步急剧上升。
+
+\section{根据架构分析性能、选择加速器}
+
+掌握了计算、存储、搬移与互联的约束关系后，本节回到工程决策的核心问题：拿到一组候选加速器的规格参数表后，如何建立可执行的性能估算模型、如何识别估算与实测之间的偏差来源，以及如何在容量、性能、功耗与采购成本之间做出经济合理的选型。
+
+\subsection{从资源预算建立执行时间模型与 Roofline 拐点}
+
+建立一段算子或模型阶段的执行时间下界模型，需要遵循三条基础组合规则：
+
+\begin{enumerate}
+\item
+\textbf{共享资源工作量相加}：只要多类操作消耗同一硬件资源（如 $QK^T$ 与 $PV$ 共用矩阵单元，权重与 KV 读取共用 HBM 接口），该资源 $r$ 的总服务时间等于各项工作量 $w_{r,i}$ 与对应处理速率 $p_{r,i}$ 之比的总和：
+\end{enumerate}
+
+\[
+T_r = \sum_i \frac{w_{r,i}}{p_{r,i}}
+\]
+
+\begin{enumerate}[start=2]
+\item
+\textbf{独立资源并行取最大值}：如果矩阵计算与数据搬移使用互不冲突的独立硬件部件且流水重叠良好，整段执行时间下界由耗时最长的单元决定：$T \ge \max_r T_r$。
+\item
+\textbf{阶段依赖不可跨越重叠}：设某计算流程分两个串行阶段，第二阶段必须等待第一阶段全部完成后才能开始。若第一阶段矩阵需 \BookCode{10 μs}、内存需 \BookCode{1 μs}，第二阶段矩阵需 \BookCode{1 μs}、内存需 \BookCode{10 μs}，每阶段内部耗时均为 $\max(10, 1) = 10\text{ }\mu\text{s}$，两阶段合计共需 $10 + 10 = 20\text{ }\mu\text{s}$。如果忽略依赖把两个阶段混在一起求总和，会误算为 $\max(11, 11) = 11\text{ }\mu\text{s}$，少算的 \BookCode{9 μs} 正是跨阶段串行依赖带来的时间代价。
+\end{enumerate}
+
+套用硬件参数时，还必须核对准确的速率口径。同一颗 Tensor Core 在不同输入精度与累加精度下的峰值相差一倍：例如 RTX 4090 执行稠密矩阵乘时，FP16 输入配 FP16 累加的峰值为 \BookCode{330 TFLOP/s}，而换成防止长内积溢出的 FP32 累加时峰值为 \BookCode{165.2 TFLOP/s}（本书统一以 FP32 累加口径进行严谨估算）。对于第 4.1.1 节中 $M=256$ 的 Q 投影（\BookCode{8.59 GFLOPs}）：
+
+\begin{itemize}
+\item
+按 \BookCode{330 TFLOP/s} 算得矩阵时间为 $8.59 \times 10^9 / (330 \times 10^{12}) \approx 26.0\text{ }\mu\text{s}$；
+\item
+按 \BookCode{165.2 TFLOP/s} 算得矩阵时间为 $8.59 \times 10^9 / (165.2 \times 10^{12}) \approx 52.0\text{ }\mu\text{s}$。
+\end{itemize}
+
+由于同一算子的显存读取时间为 $36\text{ MiB} / 1.008\text{ TB/s} = (36 \times 2^{20}) / (1.008 \times 10^{12}) \approx 37.4\text{ }\mu\text{s}$，选用哪一档累加精度直接决定这个算子是落在访存受限区间（$26.0 < 37.4$）还是计算受限区间（$52.0 > 37.4$）。
+
+上述计算耗时与访存耗时的比较，构成了经典的 \textbf{Roofline 性能模型}。记硬件算力峰值为 $P$、片外带宽为 $R$、算子的算术强度为 $I = F/V$，理论可达吞吐上界为：
+
+\[
+P_{\text{attainable}} \le \min(P, \, R \cdot I)
+\]
+
+当 $I < I^* = P / R$ 时，性能受带宽斜线 $R \cdot I$ 限制，优化目标对应提升带宽利用率（MBU）；当 $I > I^*$ 时，性能受计算平台上限 $P$ 限制，优化目标对应提升算力利用率（MFU）。
+
+将第 4.1.1 节中 Qwen3-8B Q 投影的算术强度（记 $d = K = N = 4096$）化简为 $I(M) = \frac{M d}{d + 2M}$，令它等于设备的拐点算术强度 $I^* = P / R$：
+
+\[
+\frac{M^* d}{d + 2M^*} = I^* \implies M^* = \frac{I^* d}{d - 2 I^*}
+\]
+
+代入 RTX 4090 的精确参数（$P = 165.2\text{ TFLOP/s}, \; R = 1.008\text{ TB/s}$）：
+
+\[
+I^* = \frac{165.2 \times 10^{12}}{1.008 \times 10^{12}} \approx 163.89\text{ FLOPs/byte}
+\]
+
+\[
+M^* = \frac{163.89 \times 4096}{4096 - 2 \times 163.89} = \frac{671,293}{3,768.22} \approx 178.1
+\]
+
+这一阈值精准划分出了瓶颈切换点：
+
+\begin{itemize}
+\item
+$M = 1$ 时：矩阵计算耗时 $33.55\text{ MFLOPs} / 165.2\text{ TFLOP/s} \approx 0.20\text{ }\mu\text{s}$，片外访存耗时 $32.016\text{ MiB} / 1.008\text{ TB/s} \approx 33.3\text{ }\mu\text{s}$，属于内存带宽主导；
+\item
+从第 \BookCode{179} 个输入 token 起，计算耗时开始超过片外读取耗时；
+\item
+$M = 256$ 时：计算耗时升至 \BookCode{52.0 μs}，访存耗时仅为 \BookCode{37.4 μs}，转入矩阵计算主导。
+\end{itemize}
+
+\subsection{用同一模型横向比较候选加速器}
+
+将分析范围从单个投影扩大到整个模型，就能直接把不同档位的候选加速器放在同一个任务标尺下进行比较。下面固定两个标准阶段测试集（以 Qwen3-8B BF16 为例，其共 \BookCode{36} 层，隐藏宽 \BookCode{4,096}，前馈宽 \BookCode{12,288}，\BookCode{32} 个 Q 头、\BookCode{8} 个 KV 头，头维 \BookCode{128}）：
+
+\begin{enumerate}
+\item
+\textbf{8K 单请求 Decode}：已有 \BookCode{8,191} 个历史位置，追加后共 \BookCode{8,192} 位置。常驻总权重约 \BookCode{16.381 GB}、KV 约 \BookCode{1.208 GB}（\BookCode{1.125 GiB}）、工作区 \BookCode{2 GiB}（约 \BookCode{2.147 GB}），总显存需求为 $16.381 + 1.208 + 2.147 \approx 19.737\text{ GB}$。单步执行时词嵌入表只读当前 token 一行，输出头需读全量，主要权重加 KV 接口总读取载荷为 \BookCode{16.345 GB}。计算量方面，每层参数量为：
+\end{enumerate}
+
+\[
+W_{\text{layer}} = 2 \times 4096^2 + 2 \times 4096 \times 1024 + 3 \times 4096 \times 12288 = 192,937,984
+\]
+
+全模型 \BookCode{36} 层线性矩阵计算为 $2 \times 36 \times W_{\text{layer}} \approx 13.89\text{ GFLOPs}$，加上 \BookCode{8K} 上下文注意力 $QK^T$ 与 $PV$（$4 \times 36 \times 8192 \times 4096 \approx 4.832\text{ GFLOPs}$）以及输出头（约 \BookCode{1.245 GFLOPs}），单步总计约为 \BookCode{19.97 GFLOPs}。
+
+\begin{enumerate}[start=2]
+\item
+\textbf{4K 输入 Prefill}：处理 \BookCode{4,096} 个输入 token 时，线性投影计算量按长度等比扩展为 $4096 \times 13.89\text{ GFLOPs} \approx 56.89\text{ TFLOPs}$；因果注意力只计算下三角可见位置对（共 $4096 \times 4097 / 2$ 对，每对在 32 个头上各执行一次点积和一次加权累加），总有效注意力计算量为 $2 \times 36 \times 4096 \times 4096 \times 4097 \approx 4.95\text{ TFLOPs}$，叠加输出头共计约 \BookCode{61.85 TFLOPs}。
+\end{enumerate}
+
+\BookFigure{figures/figure-04-32.pdf}
+
+用“Decode 读取下界 $= 16.345\text{ GB} / R$（对应速率上限 $1000 / t_{\text{decode}}$）”和“Prefill 矩阵计算下界 $= 61.85\text{ TFLOPs} / P$”对比各代硬件：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.13240\linewidth-2\tabcolsep\relax} B{\dimexpr 0.20794\linewidth-2\tabcolsep\relax} B{\dimexpr 0.25582\linewidth-2\tabcolsep\relax} B{\dimexpr 0.21349\linewidth-2\tabcolsep\relax} B{\dimexpr 0.19034\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{候选加速器（参数见 4.6 节表）} & \textbf{显存容量驻留检查（Qwen3-8B \BookCode{8K} 场景与 4-bit 235B MoE 场景）} & \textbf{Qwen3-8B \BookCode{8K} 单步读取下界（与对应 tok/s 上限）} & \textbf{Qwen3-8B \BookCode{4K} Prefill 矩阵下界} & \textbf{升级硬件的收益特征} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{候选加速器（参数见 4.6 节表）} & \textbf{显存容量驻留检查（Qwen3-8B \BookCode{8K} 场景与 4-bit 235B MoE 场景）} & \textbf{Qwen3-8B \BookCode{8K} 单步读取下界（与对应 tok/s 上限）} & \textbf{Qwen3-8B \BookCode{4K} Prefill 矩阵下界} & \textbf{升级硬件的收益特征} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+RTX 3090（24 GB） & 8B 单条（19.74 GB）可驻留；8 条（\BookCode{16.38 + 8×1.21 + 2.15 \ensuremath{\approx} 28.19 GB}）超出容量 & $16.345 / 0.936 \approx 17.5\text{ ms}$（约 \BookCode{57.2 tok/s}） & $61.85 / 0.071 \approx 871.1\text{ ms}$ & Prefill 矩阵计算时间较长 \\
+\BookTableStripe RTX 4090（24 GB） & 8B 单条可驻留；8 条溢出 & $16.345 / 1.008 \approx 16.2\text{ ms}$（约 \BookCode{61.7 tok/s}，缩短 \BookCode{7.1\%}） & $61.85 / 0.1652 \approx 374.4\text{ ms}$（缩短 \BookCode{57.0\%}） & 相比 3090 主要大幅加快 Prefill，对单请求 Decode 改善有限 \\
+RTX 5090（32 GB） & 8B 单条与 8 条并发（\BookCode{28.19 GB}）均可容纳 & $16.345 / 1.792 \approx 9.1\text{ ms}$（约 \BookCode{109.6 tok/s}） & $61.85 / 0.2095 \approx 295.2\text{ ms}$ & 容量跨过 8 条并发线，GDDR7 明显拉高 Decode 生成上限 \\
+\BookTableStripe A100 SXM（80 GB） & 8B 均轻松容纳；235B 4-bit（\BookCode{137.9 GB}）无法单卡装入 & $16.345 / 2.039 \approx 8.0\text{ ms}$ & $61.85 / 0.312 \approx 198.2\text{ ms}$ & 适合大并发推理入门 \\
+H100 SXM（80 GB） & 8B 轻松容纳；235B 4-bit 无法单卡装入 & $16.345 / 3.35 \approx 4.9\text{ ms}$（比 A100 缩短 \BookCode{39.1\%}） & $61.85 / 0.9894 \approx 62.5\text{ ms}$（缩短 \BookCode{68.5\%}） & 计算和带宽均衡提升，但 \BookCode{80 GB} 限制了超大模型单卡驻留 \\
+\BookTableStripe H200 SXM（141 GB） & 可单卡容纳 4-bit Qwen3-235B-A22B（单请求 \BookCode{126.87 GB}、8 请求 \BookCode{137.9 GB}） & 235B 单步读取 \BookCode{13.697 GB}：$13.697 / 4.8 \approx 2.85\text{ ms}$（\BookCode{350.4 tok/s}） & 与 H100 基本相同（计算峰值为 \BookCode{989.5 TFLOP/s}） & 重点解决大容量模型驻留与 Decode 读取速度 \\
+M3 Ultra（256 GB） & 可单机容纳 4-bit Qwen3-235B-A22B & 8B 读取下界 \BookCode{19.96 ms}（\BookCode{50.1 tok/s}）；235B 约 $13.697 / 0.819 \approx 16.72\text{ ms}$（\BookCode{59.8 tok/s}） & —（以本地单机驻留容量为核心优势） & 凭借大统一内存运行超大 MoE 模型，单步读取时间约为 H200 的 6 倍 \\
+\end{longtable}
+\end{BookTable}
+
+\subsection{预测与实测为什么有差距：基于计数器的性能归因}
+
+前两节给出的都是理论资源时间或物理下界，但实际运行 vLLM、SGLang 或 MLX 等推理引擎时，实测生成速度往往明显低于理论极限。分析这种落差时，不能笼统地归结为“GPU 利用率低”，而必须沿着“全局对比 $\to$ 负载扫参 $\to$ 硬件计数器验证 $\to$ Kernel 执行路径拆解”的顺序，逐层分离模型漏算项与真实系统开销。
+
+\textbf{第一步：从实测对比与 MBU 口径辨析出发}。本书第 8 章实验 8-1 在工作站卡 RTX PRO 6000 Blackwell（显存带宽 \BookCode{1,792 GB/s}，BF16/FP32 稠密峰值 \BookCode{503.8 TFLOP/s}）上，以 vLLM 0.23.0 的 eager 模式（按程序顺序逐个提交算子）运行 \BookCode{Qwen3-8B}（BF16 精度、\BookCode{8K} 上下文、\BookCode{batch = 1}）。先计算理论读取时间下界与吞吐上限：
+
+\[
+T_{\text{ideal}} = \frac{16.345\text{ GB}}{1.792\text{ TB/s}} \approx 9.12\text{ ms}, \qquad Q_{\text{ideal}} = \frac{1000}{9.12} \approx 109.6\text{ token/s}
+\]
+
+而在实测中，三轮纯 Decode 迭代耗时分别为 \BookCode{26.43 ms}、\BookCode{16.18 ms} 与 \BookCode{25.83 ms}，取中位数为 \BookCode{25.83 ms}（折合生成速度约 \BookCode{38.7 token/s}）。实测比理论下界多出了 \BookCode{25.83 - 9.12 = 16.71 ms}，模型带宽利用率为：
+
+\[
+\eta_{\text{MBU}} = \frac{9.12}{25.83} \approx 35.3\%
+\]
+
+这里必须先厘清一个常见误解：\textbf{\BookCode{35.3\%} 的 MBU 并不等于 GPU 物理显存接口只有 \BookCode{35.3\%} 的时间在传输数据。} 因为 MBU 的分子是理论推导出的逻辑读取字节数，而分母里包含了大量未拆分的非读取耗时；真实硬件到底搬了多少字节、空转了多久，还需要后续计数器实证。
+
+\textbf{第二步：通过改变负载规模，区分“带宽不足”与“固定开销”}。如果在同一个平台下改变上下文长度与并发 \BookCode{batch}，就能观察实测时间究竟随哪一项增长：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.24573\linewidth-2\tabcolsep\relax} B{\dimexpr 0.19702\linewidth-2\tabcolsep\relax} B{\dimexpr 0.18575\linewidth-2\tabcolsep\relax} B{\dimexpr 0.18575\linewidth-2\tabcolsep\relax} B{\dimexpr 0.18575\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{测试负载条件} & \textbf{主要读取量 $V$} & \textbf{理论读取下界 $V / \beta$} & \textbf{实测步耗时} & \textbf{尚待解释的时间差} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{测试负载条件} & \textbf{主要读取量 $V$} & \textbf{理论读取下界 $V / \beta$} & \textbf{实测步耗时} & \textbf{尚待解释的时间差} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Batch 1，2K 上下文 & 15.439 GB & 8.62 ms & 26.26 ms & 17.64 ms \\
+\BookTableStripe Batch 1，8K 上下文 & 16.345 GB & 9.12 ms & 25.83 ms & 16.71 ms \\
+Batch 64，2K 上下文 & 34.46 GB & 19.23 ms & 29.63 ms & 10.40 ms（等效带宽 \BookCode{1.16 TB/s}，MBU 约 \BookCode{65\%}） \\
+\end{longtable}
+\end{BookTable}
+
+对比可见两处鲜明的反常特征：在 \BookCode{Batch = 1} 时，上下文从 \BookCode{2K} 扩到 \BookCode{8K} 多读了约 \BookCode{906 MB} KV，实测耗时反而未增加；当 \BookCode{Batch} 跳升至 \BookCode{64}、读取量翻倍到 \BookCode{34.46 GB} 时，实测总耗时也仅温和升至 \BookCode{29.63 ms}。这说明小 \BookCode{batch} 下耗时的大头并非显存带宽，而是大量不随读取量等比增长的固定开销，例如 CPU 提交与 Kernel Launch 延迟、算子间同步与执行间隙、小矩阵对齐效率损失、向量与采样计算，以及在途访存并发不足。
+
+为了定量权衡优化优先级，可以构建一个包含近似固定开销 $T_0$（未被计算或搬移隐藏的部分）的经验时间模型：
+
+\[
+T_{\text{step}} \approx T_0 + \max\left( \frac{F}{P_{\text{eff}}}, \; \frac{V}{BW_{\text{eff}}} \right)
+\]
+
+沿用 \BookCode{8K / Batch 1} 数据做一组敏感性估算（暂设未隐藏固定开销 $T_0 = 16.71\text{ ms}$，读取下界 \BookCode{9.12 ms}，忽略计算项；实际归因仍需独立剖析确认）：
+
+\begin{itemize}
+\item
+若不改软件而仅购买显存带宽翻倍的新硬件：耗时降为 $T_{\text{new}} = 16.71 + 9.12 / 2 = 21.27\text{ ms}$，整体加速比仅为 $25.83 / 21.27 \approx 1.21$ 倍；
+\item
+若维持硬件不变，通过算子融合、CUDA Graph 或 Persistent Kernel 等第 5 章软件技术将固定开销 $T_0$ 削减 \BookCode{80\%}：耗时降为 $T_{\text{new}} = 16.71 \times 0.2 + 9.12 = 12.46\text{ ms}$，整体加速比高达 $25.83 / 12.46 \approx 2.07$ 倍。
+\end{itemize}
+
+可见在低批量延迟优化中，削减关键路径上的固定发射与同步间隙，往往远比堆砌显存带宽更直接。
+
+\textbf{第三步：利用硬件计数器，验证单算子访存假设}。将分析粒度缩小到单个 Q 投影矩阵乘（$X_{M\times 4096} W_{4096\times 4096}$，输入、权重与输出均为 BF16）。在 RTX PRO 6000 与 Apple M2 Max 上同时准备 \BookCode{16} 份数值完全相同、但内存起始地址错开的 \BookCode{32 MiB} 权重矩阵：“复用组”连续 \BookCode{16} 次都读取同一地址，“轮换组”每次切换不同地址以改变缓存工作集（每轮执行 \BookCode{16} 次调用，测 \BookCode{11} 轮取平均值中位数）：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.14088\linewidth-2\tabcolsep\relax} B{\dimexpr 0.12014\linewidth-2\tabcolsep\relax} B{\dimexpr 0.16451\linewidth-2\tabcolsep\relax} B{\dimexpr 0.19466\linewidth-2\tabcolsep\relax} B{\dimexpr 0.23266\linewidth-2\tabcolsep\relax} B{\dimexpr 0.14715\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{投影规模（$M$ 行）} & \textbf{理论片外读取下界（RTX）} & \textbf{M2 Max（复用 / 轮换）} & \textbf{RTX PRO 6000（复用 / 轮换）} & \textbf{Nsight Compute 实测 DRAM 读取量（RTX）} & \textbf{RTX 实测 L2 请求量} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{投影规模（$M$ 行）} & \textbf{理论片外读取下界（RTX）} & \textbf{M2 Max（复用 / 轮换）} & \textbf{RTX PRO 6000（复用 / 轮换）} & \textbf{Nsight Compute 实测 DRAM 读取量（RTX）} & \textbf{RTX 实测 L2 请求量} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+$M=1$（单行） & 18.7 μs & 166 μs / 183 μs & 42.9 μs / 51.9 μs（慢约 21\%） & 复用 \BookCode{32.0 MiB} / 轮换 \BookCode{32.0 MiB} & — \\
+\BookTableStripe $M=256$（批量） & 21.1 μs & 1,835 μs / 1,835 μs & 32.6 μs / 33.5 μs & 复用 \BookCode{256 bytes} / 轮换 \BookCode{32.1 MiB} & 均约 \BookCode{147 MiB} \\
+\end{longtable}
+\end{BookTable}
+
+这组对照数据揭示了两个极易判断失误的事实：
+
+\begin{enumerate}
+\item
+\textbf{对同一硬件上 \BookCode{M=256} 反而快于 \BookCode{M=1} 的直观反常}（RTX 上 \BookCode{32.6 μs < 42.9 μs}，尽管 \BookCode{M=256} 计算量是 \BookCode{256} 倍），不能仅靠 FLOPs 或字节数解释，必须检查两者底层的 Kernel 实现路径。
+\item
+\textbf{Nsight Compute 硬件计数器同时推翻了两种片面猜测}：首先，在 \BookCode{M=1} 时复用组与轮换组的实测 DRAM 读取量同样是 \BookCode{32.0 MiB}，证明这 \BookCode{9 μs} 耗时差并非源于 L2 缓存减少了权重读取，而必须向提交、调度或执行同步过程追因；其次，在 \BookCode{M=256} 时复用组确实将 DRAM 读取压到了接近零的 \BookCode{256 bytes}，但两组向 L2 缓存发起的请求量依然高达约 \BookCode{147 MiB}，且总耗时都停在 \BookCode{33 μs} 附近。这证明 \textbf{$V_{\text{DRAM}} \neq V_{\text{L2}}$}，缓存命中的本质是把数据供给位置从片外移到片上，计算单元发往缓存的搬运请求依然客观存在（这正是第 4.3 节区分三类流量的直接实证）。
+\end{enumerate}
+
+\textbf{第四步：检查 Kernel 路径与 Split-K 的并行权衡}。继续查看 Kernel 追踪记录可以发现：\BookCode{M=1} 只调用了一个 \BookCode{GEMV} kernel，而 \BookCode{M=256} 被底层数学库拆分成了 \BookCode{GEMM + Split-K Reduction} 两个连续的 kernel。普通矩阵乘为 $C = AB$；当 $M$ 较小而计算单元较多时，Split-K 沿着内积 $K$ 维把矩阵切为多段，例如拆成 4 段：
+
+\[
+A = [A_0, A_1, A_2, A_3], \qquad B = \begin{bmatrix} B_0 \\ B_1 \\ B_2 \\ B_3 \end{bmatrix} \implies C = A_0 B_0 + A_1 B_1 + A_2 B_2 + A_3 B_3
+\]
+
+切分后不同计算块可以并行分摊给更多 SM 同时计算，从而显著缩短主计算耗时；代价是必须先保存各段部分和，最后再启动归约 kernel 汇总。以一个说明机制的教学估算为例：若输出形状为 \BookCode{256 × 4096}，每份 FP32 部分和占 $256 \times 4096 \times 4 = 4\text{ MiB}$；分成 4 份写出独立缓冲即需要 $4 \times 4 = 16\text{ MiB}$ 空间，并触发额外写与读合计 $32\text{ MiB}$ 的片外或缓存流量（注：此算例仅用于量化说明 Split-K 开销机制，不代表实测库的实际切分数）。只要增加并行度省下的时间大于归约写读及第二次启动开销，总执行时间就能获得净收益。
+
+\textbf{第五步：拆分“执行效率”与“时间利用率”，闭环推进 Profiling}。分析任何实测瓶颈时，可将硬件单元 $r$ 的总体有效利用率分解为两个正交因子。记按理想峰值完成有效工作需时 $S_r$，该单元实际处于活动工作状态的时间为 $A_r$，任务总耗时为 $T$：
+
+\[
+\frac{S_r}{T} = \underbrace{\frac{S_r}{A_r}}_{\text{工作时的执行效率}} \times \underbrace{\frac{A_r}{T}}_{\text{时间利用率（是否闲等）}}
+\]
+
+同样假设理想计算时间 $S_r = 40\text{ }\mu\text{s}$、端到端耗时 $T = 100\text{ }\mu\text{s}$（总体利用率均为 \BookCode{40\%}），在硬件剖分下会呈现两种截然不同的问题画像：
+
+\begin{BookTable}
+\begin{longtable}{B{\dimexpr 0.18578\linewidth-2\tabcolsep\relax} B{\dimexpr 0.14574\linewidth-2\tabcolsep\relax} B{\dimexpr 0.14574\linewidth-2\tabcolsep\relax} B{\dimexpr 0.19280\linewidth-2\tabcolsep\relax} B{\dimexpr 0.32994\linewidth-2\tabcolsep\relax}}
+\toprule
+\BookTableHead \textbf{问题画像} & \textbf{活动时间 $A_r$} & \textbf{工作时效率 $S_r / A_r$} & \textbf{时间利用率 $A_r / T$} & \textbf{瓶颈归属与对应章节解法} \\
+\midrule
+\endfirsthead
+\toprule
+\BookTableHead \textbf{问题画像} & \textbf{活动时间 $A_r$} & \textbf{工作时效率 $S_r / A_r$} & \textbf{时间利用率 $A_r / T$} & \textbf{瓶颈归属与对应章节解法} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Kernel A（等数据） & 40 μs & 100\% & 40\%（60\% 时间在闲等） & 算力本身满速，瓶颈在异步等待与依赖（优先采用 4.4 节预取、多槽缓冲与提高并发） \\
+\BookTableStripe Kernel B（执行效率低） & 80 μs & 50\% & 80\% & 单元持续忙碌但单位产出偏低（优先采用 4.2 节调整分块对齐、减少补零或升级低精度指令） \\
+\end{longtable}
+\end{BookTable}
+
+结合全章工具，工程实战中完整的性能诊断流程应形成如下闭环：先跑端到端基准（如 vLLM Benchmark）记录 TTFT、TPOT 与分位延迟，再借助 Nsight Systems 检查时间线上的主机提交空隙、同步与通信停顿；随后对准关键热点算子使用 Nsight Compute 读取计算吞吐、DRAM 实际字节数、L2 请求量与 Warp 停顿归因，并用受控微基准（改变形状、批量与地址复用）隔离单变量验证假设。不要凭单一指标较低就妄下“硬件过剩”的结论，始终遵循“提出假设 $\to$ 预测可观测现象 $\to$ 采集计数器验证 $\to$ 修正模型或修改实现”的工程闭环。
+
+\subsection{在容量、速度、功耗与成本之间做选择：硬件经济评估}
+
+在真实部署决策中，最终还要把执行时间转化为能耗与经济成本。设方案 A 与方案 B 的单机每小时租用或折旧成本分别为 $c_A$ 与 $c_B$，完成同一项任务的时间分别为 $t_A$ 与 $t_B$。按运行时间计费时，方案 A 的单任务成本低于方案 B 的条件为：
+
+\[
+K_A < K_B \iff c_A \, t_A < c_B \, t_B \iff \frac{c_A}{c_B} < \frac{t_B}{t_A}
+\]
+
+将公式中的小时成本替换为平均功率，同样的不等式即可用于比较每次任务的能量消耗。将第 4.8.3 节复用组的实测时间比（$t_{\text{Mac}} / t_{\text{RTX}}$）代入上式：
+
+\begin{itemize}
+\item
+$M=1$ 时：时间比为 $166 / 42.9 \approx 3.87$（约 \BookCode{3.9} 倍）。按 RTX PRO 6000 的 \BookCode{600 W} TDP 上限估算单次最多耗能 $600\text{ W} \times 42.9\text{ }\mu\text{s} \approx 25.8\text{ mJ}$；Mac 要想保持单次能耗更低，其平均功率需低于 $600 / 3.87 \approx 155\text{ W}$；
+\item
+$M=256$ 时：时间比骤增至 $1835 / 32.6 \approx 56.3$（约 \BookCode{56} 倍）。RTX PRO 6000 单次耗能仍约 $600\text{ W} \times 32.6\text{ }\mu\text{s} \approx 19.6\text{ mJ}$；此时 Mac 的允许平均功率上限就必须降到 $600 / 56.3 \approx 10.7\text{ W}$ 以下，才不会在单任务能效上输给桌面工作站卡。
+\end{itemize}
+
+在更大规模的芯片代际升级中，“高功耗但更短运行时间”往往带来更低的单任务总能耗。以第 4.8.2 节的 \BookCode{8K} 单请求 Decode 读取下界为例，假设两张卡均按满载 TDP 运行：
+
+\begin{itemize}
+\item
+RTX 4090：功耗 \BookCode{450 W}、耗时 \BookCode{16.22 ms}，单步能耗为 $450 \times 0.01622 \approx 7.30\text{ J}$；
+\item
+RTX 5090：功耗 \BookCode{575 W}（升高 $(575-450)/450 \approx 27.8\%$），耗时缩至 \BookCode{9.12 ms}，单步能耗为 $575 \times 0.00912 \approx 5.24\text{ J}$，单步耗电量反而下降了 $(7.30 - 5.24)/7.30 \approx 28.2\%$。
+\end{itemize}
+
+\BookFigure{figures/figure-04-33.pdf}
+
+对于长期在线的推理服务，计算全周期的功耗积分 $E = \int_0^T P(t)\,dt$ 还需要把空闲与低负载期间的电力一并平摊进去。设机器在处理请求时的有效输出速率为每秒 $q$ 个 token，整小时中处于实际有效服务的时间比例（利用率）为 $u$，则每小时总产出为 $3,600 \, u \, q$，平摊到每个 token 的算力成本为 $c / (3,600 \, u \, q)$。即便加速器的绝对算力翻倍，如果服务请求量不足导致利用率 $u$ 减半，分母保持不变，单位 token 成本依然无法下降。
+
+此外，如果要采用专用芯片或重度定制软件栈，还必须将新增的一次性固定研发成本纳入考量。设相对通用方案多投入的固定研发与适配成本为 $F_0$，每个合格输出节省的可变运营成本为 $\Delta c$，则收回固定投入所需的最低产出规模（回本量）为 $V^* = F_0 / \Delta c$。给定由 $D$ 台机器组成、在利用率 $u$ 与模型可用经济寿命 $L$ 内工作的集群，其总产出为 $D u q L$，只有当 $D u q L \ge V^*$ 时专用方案才能实现净节省。
+
+\begin{BookExample}{例题 4-4：专用化投入能否在模型经济寿命内回本？}
+投资设定：某专用硬件与软件栈方案比通用方案增加固定投入 $F_0 = 2,000\text{ 万美元}$，每生成 100 万个合格输出 token 可节省运营成本 \BookCode{0.50 美元}（即 $\Delta c = 0.50 / 10^6\text{ 美元/token}$）。机房部署 $D = 100$ 台设备，每台运行速率 $q = 10,000\text{ token/s}$，平均利用率 $u = 50\%$，目标模型经济寿命 $L = 1\text{ 年}$（$365 \times 86,400 = 31,536,000\text{ s}$）。
+
+逐步核算：
+
+\begin{enumerate}
+\item
+计算回本所需产出量：
+\end{enumerate}
+
+\[
+V^* = \frac{F_0}{\Delta c} = \frac{20,000,000}{0.50 / 10^6} = 4 \times 10^{13}\text{ token（即 40 万亿 token）}
+\]
+
+\begin{enumerate}[start=2]
+\item
+核算当前集群一年产出与节省总额：
+\end{enumerate}
+
+\[
+\begin{aligned}
+V_{\text{year}} &= D u q L = 100 \times 0.5 \times 10,000 \times 31,536,000\\
+                &= 1.5768 \times 10^{13}\text{ token（约 15.8 万亿 token）}
+\end{aligned}
+\]
+
+一年总产仅达到回本线 $V^*$ 的 $1.5768 / 4 \approx 39.4\%$，对应年节省运营成本 $1.5768 \times 10^{13} \times (0.50 / 10^6) \approx 788\text{ 万美元}$，按此速度需要 $4 / 1.5768 \approx 2.54\text{ 年}$ 才能回本，已超出题设的一年模型寿命。
+3. 计算一年内回本的最小集群规模：在单机速率与 \BookCode{50\%} 利用率不变的条件下，使 $D_{\min} u q L \ge V^*$，需部署：
+
+\[
+D_{\min} = \left\lceil 100 \times \frac{4}{1.5768} \right\rceil = \lceil 253.68 \rceil = 254\text{ 台}
+\]
+
+若模型半年就迎来更新换代（经济寿命减半），或集群平均利用率由 \BookCode{50\%} 降至 \BookCode{25\%}，最低保本部署规模均须翻倍至 \BookCode{508} 台。
+
+\end{BookExample}
+
+\BookUnnumberedSection{常见误区与排雷}
+
+\begin{enumerate}
+\item
+\textbf{只盯硬件峰值 TFLOPS 与带宽，忽视访存并发数与算术强度拐点}：在计算能力与显存带宽双双翻倍的硬件升级面前，若算子的有效算术强度远低于 $I^* = P/R$（如单请求 Decode 低于 $179$ 行的投影），或算子本身发射不出符合 Little 定律的数千个独立在途事务（如 4,096 个并发事务喂不饱 RTX 5090 的 7,000 事务门槛），新硬件买回来实测往往只能收获个位数的加速。
+\item
+\textbf{混淆“权重体积”、“L2 请求流量”与“DRAM 实际流量”}：从 \BookCode{32.0 MiB} 缩减到 \BookCode{256 bytes} 的实测案例证明，分块执行与复用会在 L2 缓存层引爆成倍的数据请求（\BookCode{147 MiB}），即便成功拦在了芯片内部没惊动外部 DRAM，片上交叉互连和 L2 队列压力依然会成为延迟上限。同样，\BookCode{1.125 GiB} 与 \BookCode{1.208 GB} 的十进制/二进制混淆也常导致显存容量预算失真。
+\item
+\textbf{迷信 CUDA Graph 或 Persistent Kernel 能消灭全部跨算子延迟}：图重放与常驻 Kernel 的确能抹去 CPU 主机发射的空泡，但只要下一个算子在数学上必须汇集全卡全部 SM 算出的部分向量，硬件层面经由 L2 分片完成 \BookCode{fence} 释放与获取的物理往返税（RTX PRO 6000 实测约 \BookCode{1.0 μs}）就一根毫毛也去不掉。
+\item
+\textbf{误以为“高 TGP/TDP 显卡必然比低功耗笔记本芯片更费电”}：由 $E = \int P(t)\,dt$ 可知，大矩阵算子下高算力高带宽卡把运行时间狠狠缩短数十倍后，单任务耗电量反而更少（如 \BookCode{575 W} RTX 5090 单步 Decode 功耗反比 \BookCode{450 W} RTX 4090 低 28\%，且 \BookCode{256} 行批处理下 \BookCode{M2 Max} 功耗须低于 \BookCode{10.7 W} 才能在能效上打平 \BookCode{600 W} 工作站卡）。
+\item
+\textbf{忽视分组低精度的融合税与双 Die 局部性比例}：直接把 INT8/FP4 按分组拆成多次矩阵核调用，调度和补零开销反超省下的显存搬运耗时（\BookCode{2.81 ms} 反慢于直接展开计算 BF16 的 \BookCode{2.52 ms}）；同样地，若封装内跨 Die 互联带宽小于单 Die HBM 带宽（如昇腾 910C 的 \BookCode{0.17} 比例），切忌把计算和权重分居两颗裸片，否则跨 Die 拉权重会让阶段耗时飙升近 6 倍。
+\end{enumerate}
+
+\BookUnnumberedSection{本章小结}
+
+这一章我们把第 3 章算出的“计算量、张量维度与状态大小”，真正塞进了现代加速器的硅片、缓冲、总线和封装物理网里，用统一的分析尺解开了全章最初抛出的疑惑：
+
+\begin{enumerate}
+\item
+\textbf{算力为何不能直接变现}：受限于光罩面积、动态功耗电容与 TDP 功率封顶，芯片不得不在片外显存、片上缓存与计算单元之间反复博弈；Amdahl 定律与 FlashAttention-4 的三阶段稳态模型证明，一旦矩阵单元加速过头，指数函数、共享内存带宽、跨 SM 的 L2 同步以及微小的内核启动开销就会立刻接管瓶颈。
+\item
+\textbf{三大主流路线的底层统一性}：无论是 NVIDIA 沿 TMA、TMEM 到 Rubin 指数单元与 HBM4 的全能精修，华为昇腾面对制造约束沿片上 \BookCode{img2col}、AIC/AIV 解耦、Ascend 950 CV 直通到 CloudMatrix 384 超节点全互联的体系突围，AMD Instinct 先扩容后强化微缩放低精度的节拍，还是 Google TPU 从初代大阵列演进至 Ironwood 超大 HBM3e 带宽的回归，本质都在回答同一件事：\textbf{如何以最小功耗把热数据留得离算力最近，让每次读取覆盖尽量多独立并发且不至于憋死流水线。}
+\item
+\textbf{选型必须走通“理论下界 $\to$ 计数器定位 $\to$ 经济账”三步闭环}：算子究竟是卡在计算效率（$S_r / A_r$）还是卡在干等数据（$A_r / T$），必须靠 Profiler 区分真实流量、等待事件与依赖链，最后还要用模型经济寿命评估专用投入的回本门槛。
+\end{enumerate}
+
+到此为止，我们已经看透了加速器这台“精密机器”内部的每一条通道和每一处物理铁律。接下来的第 5 章，我们将把视角正式切回软件侧，看看算子工程师和编译器如何通过分块调度、算子融合、循环重排与双缓冲编排，真正把这台机器的性能压榨到它的物理极值。
