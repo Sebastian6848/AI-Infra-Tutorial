@@ -23,6 +23,85 @@ themeButton.addEventListener('click', () => {
   syncThemeButton();
 });
 
+const layout = document.querySelector('.layout');
+const splitters = [...layout.querySelectorAll('.splitter')];
+const storageKey = 'ai-infra-rail-widths';
+const preferred = {};
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey));
+  for (const side of ['left', 'right']) {
+    if (Number.isFinite(saved?.[side])) preferred[side] = saved[side];
+  }
+} catch { /* Use the responsive defaults. */ }
+
+function sizeRails(active, requested) {
+  const [left, right] = splitters;
+  if (!left.offsetWidth) return;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const width = layout.clientWidth - 2 * parseFloat(getComputedStyle(layout).paddingLeft);
+  const both = right.offsetWidth > 0;
+  // Keep enough space for prose even when restoring widths from a wider screen.
+  const budget = Math.floor(width - left.offsetWidth - right.offsetWidth - (both ? 33 : 26) * rem);
+  const min = { left: Math.round(10 * rem), right: both ? Math.round(14 * rem) : 0 };
+  const defaults = { left: Math.min(width * (both ? .16 : .26), 16 * rem), right: width * .25 };
+  const sizes = { left: 0, right: 0 };
+  for (const side of active === 'left' ? ['right', 'left'] : ['left', 'right']) {
+    if (!both && side === 'right') continue;
+    const other = side === 'left' ? 'right' : 'left';
+    const value = active === side ? requested : preferred[side];
+    const limit = budget - (sizes[other] || min[other]);
+    sizes[side] = Math.max(min[side], Math.min(Math.round(value ?? defaults[side]), limit));
+    layout.style.setProperty('--' + side, sizes[side] + 'px');
+  }
+  for (const bar of splitters) {
+    const side = bar.dataset.side;
+    if (!sizes[side]) continue;
+    bar.setAttribute('aria-valuemin', min[side]);
+    bar.setAttribute('aria-valuemax', budget - sizes[side === 'left' ? 'right' : 'left']);
+    bar.setAttribute('aria-valuenow', sizes[side]);
+    bar.setAttribute('aria-valuetext', sizes[side] + ' 像素');
+  }
+}
+
+new ResizeObserver(() => {
+  if (!layout.classList.contains('resizing')) sizeRails();
+}).observe(layout);
+for (const bar of splitters) {
+  const side = bar.dataset.side;
+  const sign = side === 'left' ? 1 : -1;
+  const value = () => Number(bar.getAttribute('aria-valuenow'));
+  let drag;
+  function save(reset = false) {
+    if (reset) delete preferred[side];
+    else preferred[side] = value();
+    try { localStorage.setItem(storageKey, JSON.stringify(preferred)); } catch { /* Session only. */ }
+    sizeRails();
+  }
+  bar.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    bar.setPointerCapture(event.pointerId);
+    drag = { id: event.pointerId, x: event.clientX, width: value() };
+    layout.classList.add('resizing');
+  });
+  bar.addEventListener('pointermove', event => {
+    if (drag?.id === event.pointerId) sizeRails(side, drag.width + sign * (event.clientX - drag.x));
+  });
+  bar.addEventListener('lostpointercapture', event => {
+    if (drag?.id !== event.pointerId) return;
+    layout.classList.remove('resizing');
+    drag = null;
+    save();
+  });
+  bar.addEventListener('dblclick', () => save(true));
+  bar.addEventListener('keydown', event => {
+    if (event.key === 'Enter') return save(true);
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    sizeRails(side, value() + sign * (event.key === 'ArrowRight' ? 16 : -16));
+    save();
+  });
+}
+
 const outline = Array.from(document.querySelectorAll('.outline a')).map(link => ({
   link, heading: document.getElementById(decodeURIComponent(link.hash.slice(1))),
 }));

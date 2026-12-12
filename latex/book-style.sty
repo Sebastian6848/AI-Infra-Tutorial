@@ -1,173 +1,127 @@
 \NeedsTeXFormat{LaTeX2e}
 \ProvidesPackage{book-style}
 
-\RequirePackage[a4paper,hmargin=19mm,top=21mm,bottom=21mm,headheight=23pt,headsep=5mm,footskip=10mm]{geometry}
-\RequirePackage{amsmath}
-\RequirePackage{unicode-math}
-\RequirePackage[table]{xcolor}
-\RequirePackage{graphicx,flafter}
-\RequirePackage{tikz}
-\usetikzlibrary{arrows.meta,backgrounds,fit}
+\RequirePackage[a4paper,hmargin=20mm,vmargin=25.4mm,headheight=22pt,headsep=4mm,footskip=12mm]{geometry}
+\RequirePackage{amsmath,unicode-math}
+\RequirePackage{xcolor,graphicx,flafter,tikz}
 \RequirePackage{booktabs,longtable,array,ragged2e}
-\RequirePackage{enumitem,fancyhdr,tocloft}
-\RequirePackage[skins,breakable]{tcolorbox}
-\RequirePackage{needspace}
+\RequirePackage{enumitem,fancyhdr,tocloft,needspace,fvextra}
+\RequirePackage{caption}
 \RequirePackage{hyperref,bookmark}
 
-\setmainfont{texgyrepagella-regular.otf}[
-  BoldFont=texgyrepagella-bold.otf,
-  ItalicFont=texgyrepagella-italic.otf,
-  BoldItalicFont=texgyrepagella-bolditalic.otf
-]
-\setsansfont{texgyreheros-regular.otf}[
-  BoldFont=texgyreheros-bold.otf,
-  ItalicFont=texgyreheros-italic.otf,
-  BoldItalicFont=texgyreheros-bolditalic.otf
-]
-\setmonofont{texgyrecursor-regular.otf}[
-  BoldFont=texgyrecursor-bold.otf,
-  ItalicFont=texgyrecursor-italic.otf,
-  BoldItalicFont=texgyrecursor-bolditalic.otf,
-  Scale=0.92
-]
-\setmathfont{texgyrepagella-math.otf}
-
-% Fandol omits 昇 (as in 昇腾). Use the TeX Live fallback for this glyph.
-\setCJKmonofont{FandolHei-Regular.otf}[BoldFont=FandolHei-Bold.otf]
-\xeCJKsetup{AutoFallBack=true}
-\setCJKfallbackfamilyfont{\CJKrmdefault}
-  [BoldFont=HaranoAjiMincho-Bold.otf]{HaranoAjiMincho-Regular.otf}
-\setCJKfallbackfamilyfont{\CJKsfdefault}
-  [BoldFont=HaranoAjiGothic-Bold.otf]{HaranoAjiGothic-Regular.otf}
-\setCJKfallbackfamilyfont{\CJKttdefault}
-  [BoldFont=HaranoAjiGothic-Bold.otf]{HaranoAjiGothic-Regular.otf}
+% Keep the Latin text, numerals and mathematics in the same family.
+\setmainfont{Latin Modern Roman}[BoldFont=lmromandemi10-regular.otf]
+\setsansfont{Latin Modern Sans}
+\setmonofont{Latin Modern Mono}[BoldFont=lmmonolt10-bold.otf]
+\setmathfont{latinmodern-math.otf}
+\setCJKmainfont{SourceHanSerifSC-Regular.otf}[
+  Path=build/fonts/,BoldFont=SourceHanSansSC-Bold.otf]
+\setCJKsansfont{SourceHanSansSC-Regular.otf}[
+  Path=build/fonts/,BoldFont=SourceHanSansSC-Bold.otf]
+\setCJKmonofont{SourceHanSansSC-Regular.otf}[
+  Path=build/fonts/,BoldFont=SourceHanSansSC-Bold.otf]
 \tracinglostchars=3
 
-\definecolor{BookInk}{HTML}{152A39}
-\definecolor{BookBlue}{HTML}{214F73}
-\definecolor{BookTeal}{HTML}{096E70}
-\definecolor{BookMuted}{HTML}{4C6373}
-\definecolor{BookRule}{HTML}{C9D9E2}
-\definecolor{BookTint}{HTML}{F0F6FA}
-\definecolor{BookTealTint}{HTML}{EDF7F6}
-\definecolor{BookAmber}{HTML}{865321}
-\definecolor{BookAmberTint}{HTML}{FBF4E9}
-\definecolor{BookStripe}{HTML}{F5F8FA}
-\AtBeginDocument{\color{BookInk}}
-\hypersetup{colorlinks=true,linkcolor=BookBlue,urlcolor=BookTeal,bookmarksdepth=2}
+\definecolor{BookBlue}{HTML}{1E3A6B}
+\hypersetup{colorlinks=true,linkcolor=BookBlue,urlcolor=BookBlue,bookmarksdepth=2}
 \urlstyle{same}
-
 \ctexset{
   chapter = {
-    name={第\space,\space 章}, number=\arabic{chapter}, aftername=\par,
-    format={\raggedright\sffamily\bfseries\color{BookBlue}},
-    nameformat={\Large\color{BookTeal}},
-    titleformat={\huge},
-    beforeskip=7pt, afterskip=16pt
+    name={第\space,\space 章}, number=\arabic{chapter}, aftername=\enspace,
+    format={\centering\LARGE\bfseries\color{BookBlue}},
+    fixskip=true, beforeskip=8pt, afterskip=22pt, pagestyle=plain
   },
   section = {
-    format={\raggedright\Large\sffamily\bfseries\color{BookBlue}},
-    aftername=\quad, beforeskip=1.95ex plus .45ex, afterskip=.65ex
+    format={\raggedright\Large\bfseries\color{BookBlue}},
+    aftername=\enspace, beforeskip=2.1ex plus .4ex, afterskip=.85ex
   },
   subsection = {
-    format={\raggedright\large\sffamily\bfseries\color{BookInk}},
-    aftername=\quad, beforeskip=1.5ex plus .4ex, afterskip=.5ex
+    format={\raggedright\large\bfseries\color{BookBlue}},
+    aftername=\enspace, beforeskip=1.7ex plus .4ex, afterskip=.6ex
   }
 }
 \setcounter{secnumdepth}{2}
 \setcounter{tocdepth}{1}
-\setlength{\cftchapnumwidth}{2em}
-\setlength{\cftsecindent}{2em}
-\setlength{\cftsecnumwidth}{3.1em}
-\setlength{\cftbeforetoctitleskip}{13pt}
-\setlength{\cftaftertoctitleskip}{17pt}
-\setlength{\cftbeforechapskip}{7pt}
-\setlength{\cftbeforesecskip}{1pt}
-\renewcommand{\cfttoctitlefont}{\huge\sffamily\bfseries\color{BookBlue}}
-\renewcommand{\cftchapfont}{\sffamily\bfseries\color{BookBlue}}
+\setlength{\cftchapnumwidth}{5em}
+\setlength{\cftsecindent}{5em}
+\setlength{\cftsecnumwidth}{3em}
+\setlength{\cftbeforetoctitleskip}{6pt}
+\setlength{\cftaftertoctitleskip}{16pt}
+\setlength{\cftbeforechapskip}{10pt}
+\setlength{\cftbeforesecskip}{3pt}
+\renewcommand{\cfttoctitlefont}{\hfill\LARGE\bfseries\color{BookBlue}}
+\renewcommand{\cftaftertoctitle}{\hfill}
+\renewcommand{\cftchapfont}{\bfseries\color{BookBlue}}
 
 \setlength{\parindent}{2\ccwd}
-\setlength{\parskip}{2pt plus .7pt}
-\linespread{1.15}
-\setlength{\emergencystretch}{1.75em}
+\setlength{\parskip}{6pt plus 1pt minus 1pt}
+\linespread{1.3}
+\setlength{\emergencystretch}{2em}
 \raggedbottom
 \clubpenalty=4500
 \widowpenalty=4500
 \displaywidowpenalty=3000
 \allowdisplaybreaks[1]
-\setlist{nosep,topsep=4pt,leftmargin=*}
+\setlist{nosep,topsep=3pt,leftmargin=2em,itemsep=2pt}
 
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small\sffamily\color{BookMuted}AI Infra 教程}
-\fancyhead[R]{\small\sffamily\color{BookMuted}\leftmark}
-\fancyfoot[R]{\sffamily\color{BookBlue}\thepage}
-\renewcommand{\chaptermark}[1]{\markboth{第 \thechapter\ 章}{}}
-\renewcommand{\headrule}{\hbox to \headwidth{\color{BookRule}\leaders\hrule height .45pt\hfill}}
-\fancypagestyle{plain}{
-  \fancyhf{}
-  \fancyfoot[R]{\sffamily\color{BookBlue}\thepage}
-  \renewcommand{\headrulewidth}{0pt}
-  \renewcommand{\headrule}{}
-}
+\fancyhead[R]{\color{BookBlue}\nouppercase{\rightmark}}
+\fancyfoot[C]{\small\color{BookBlue}\thepage}
+\renewcommand{\chaptermark}[1]{\markboth{}{}}
+\renewcommand{\sectionmark}[1]{\markright{\thesection\enspace #1}}
+\renewcommand{\headrule}{\hbox to \headwidth{\color{BookBlue}\leaders\hrule height .55pt\hfill}}
+\fancypagestyle{plain}{\fancyhead{}}
 
-\newcommand{\BookCode}[1]{\texttt{\color{BookTeal}#1}}
 \newcommand{\BookUnnumberedSection}[1]{%
-  \section*{#1}%
-  \addcontentsline{toc}{section}{#1}%
-}
+  \section*{#1}\markright{#1}\addcontentsline{toc}{section}{#1}}
+% A compact chapter guide preserves legible type on narrow or very tall maps.
+\newenvironment{BookGuide}[1]{%
+  \par\begingroup\small
+  \setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.16}%
+  \noindent\begin{tabular}{@{}p{2.5em} p{13em} p{\dimexpr\linewidth-15.5em-4\tabcolsep\relax}@{}}
+  \toprule
+  \multicolumn{3}{@{}l}{\textbf{\color{BookBlue}#1}}\\
+  \midrule
+}{\bottomrule\end{tabular}\par\endgroup}
+\newcommand{\GuideRow}[3]{\hyperref[sec:#1]{\textbf{#1}} & \textbf{#2} & #3\\}
+\newcommand{\BookCode}[1]{\texttt{#1}}
+\DefineVerbatimEnvironment{BookListing}{Verbatim}{
+  fontsize=\small,breaklines=true,frame=lines,framerule=.35pt,framesep=5pt}
+\newenvironment{BookExample}[1]{%
+  \par\Needspace{5\baselineskip}\noindent\textbf{\color{BookBlue}#1}\par\nobreak
+}{\par}
 
-\tcbset{
-  book box/.style={
-    enhanced, breakable, sharp corners, boxrule=0pt,
-    boxsep=0pt, left=9pt, right=9pt, top=7pt, bottom=7pt,
-    before skip=6pt, after skip=6pt,
-    fonttitle=\sffamily\bfseries, coltitle=BookInk,
-    colbacktitle=BookBlue!12, colback=BookTint,
-    borderline west={1.25pt}{0pt}{BookBlue},
-    pad at break=2mm
-  }
-}
-\newtcolorbox{BookExample}[1]{book box,title={#1}}
-\newtcolorbox{BookNote}[1]{
-  book box,title={#1},colback=BookTealTint,colbacktitle=BookTeal!13,
-  borderline west={1.25pt}{0pt}{BookTeal}
-}
-\newtcolorbox{BookCaution}[1]{
-  book box,title={#1},colback=BookAmberTint,colbacktitle=BookAmber!15,
-  borderline west={1.25pt}{0pt}{BookAmber}
-}
-\newtcolorbox{BookQuote}{book box,colback=BookStripe}
-
+% Short tables float as a unit with their notes. Long tables repeat their header.
+\newenvironment{BookShortTable}{%
+  \begin{table}[htbp]\centering\small
+  \renewcommand{\arraystretch}{1.14}\setlength{\tabcolsep}{4pt}%
+}{\end{table}}
 \newenvironment{BookTable}{%
-  \par\begingroup\small\renewcommand{\arraystretch}{1.17}%
-  \setlength{\LTpre}{4pt}\setlength{\LTpost}{4pt}%
-  \setlength{\tabcolsep}{5pt}\arrayrulecolor{BookRule}%
+  \par\begingroup\small\renewcommand{\arraystretch}{1.14}%
+  \setlength{\LTpre}{5pt}\setlength{\LTpost}{5pt}%
+  \setlength{\tabcolsep}{4pt}%
 }{\endgroup\par}
-\newcolumntype{B}[1]{>{\RaggedRight\arraybackslash\hspace{0pt}}p{#1}}
-\newcommand{\BookTableHead}{\rowcolor{BookBlue!13}}
-\newcommand{\BookTableStripe}{\rowcolor{BookStripe}}
-
+\newcolumntype{B}[1]{>{\RaggedRight\arraybackslash\hspace{0pt}}p{\dimexpr#1\linewidth-2\tabcolsep\relax}}
 \newcommand{\BookTableNote}[2]{%
-  \multicolumn{#1}{@{}B{\linewidth}@{}}{%
-    \vspace{2pt}\small\color{BookMuted}#2%
-  }\\%
-}
+  \multicolumn{#1}{@{}p{\linewidth}@{}}{\footnotesize #2}\\}
 
 \setcounter{topnumber}{3}
 \setcounter{bottomnumber}{2}
 \setcounter{totalnumber}{4}
-\renewcommand{\topfraction}{.86}
-\renewcommand{\bottomfraction}{.7}
-\renewcommand{\textfraction}{.14}
-\renewcommand{\floatpagefraction}{.78}
-\setlength{\textfloatsep}{9pt plus 2pt minus 2pt}
-\setlength{\floatsep}{7pt plus 2pt minus 2pt}
-\setlength{\intextsep}{8pt plus 2pt minus 2pt}
-
-\newcommand{\BookFigure}[2][.96]{%
+\renewcommand{\topfraction}{.88}
+\renewcommand{\bottomfraction}{.78}
+\renewcommand{\textfraction}{.12}
+\renewcommand{\floatpagefraction}{.76}
+\setlength{\textfloatsep}{11pt plus 2pt minus 2pt}
+\setlength{\floatsep}{9pt plus 2pt minus 2pt}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\renewcommand{\thefigure}{\thechapter-\arabic{figure}}
+\captionsetup[figure]{font={small,sf},labelsep=quad,skip=5pt}
+\newcommand{\BookFigure}[3][.94]{%
   \begin{figure}[htbp]
     \centering
-    \includegraphics[width=#1\linewidth,height=.36\textheight,keepaspectratio]{#2}%
+    \includegraphics[width=#1\linewidth,height=.43\textheight,keepaspectratio]{figures/#2.pdf}%
+    \caption{#3}
   \end{figure}%
 }

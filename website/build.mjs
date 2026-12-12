@@ -204,16 +204,20 @@ function page({ title, description, current, content, outline, url }) {
     </div>
   </header>
   <div class="layout${current ? '' : ' layout-home'}">
-    <aside class="left-rail">
+    <aside class="left-rail" id="chapters-rail">
       <nav class="chapters" aria-label="章节导航">
         <p class="rail-label">章节导航</p>${chapterNav(prefix, current)}
       </nav>
     </aside>
+    <div class="splitter" data-side="left" role="separator" tabindex="0" aria-orientation="vertical"
+      aria-controls="chapters-rail" aria-label="调整章节导航宽度" title="拖动或按左右键调宽，双击恢复默认"></div>
     <main id="main" tabindex="-1">
       <details class="mobile-chapters"><summary>章节导航</summary><nav class="chapters" aria-label="移动端章节导航">${chapterNav(prefix, current)}</nav></details>
       ${content}
     </main>
-    <aside class="right-rail">
+    <div class="splitter" data-side="right" role="separator" tabindex="0" aria-orientation="vertical"
+      aria-controls="outline-rail" aria-label="调整本页目录宽度" title="拖动或按左右键调宽，双击恢复默认"></div>
+    <aside class="right-rail" id="outline-rail">
       <nav class="outline" aria-label="本页目录"><p class="rail-label">本页目录</p>${toc(outline)}</nav>
     </aside>
   </div>

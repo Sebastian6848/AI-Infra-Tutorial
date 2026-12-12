@@ -1,0 +1,928 @@
+\chapter[硬件规格已经封顶，软件还能从哪里抠出几倍速度？从算子、编译到运行时]{硬件规格已经封顶，软件还能从哪里抠出几倍速度？\\从算子、编译到运行时}\label{chapter:05}
+
+第 4 章把大模型的工作量清单放进了加速器的硅片、缓冲与封装拓扑中，算清了峰值算力、显存容量、片外带宽与跨 SM 同步的物理上限。然而，硬件规格表上的数字并不会自动转化为模型执行速度。在相同的 GPU 或 NPU 上，由不同的软件组织同一项计算，真实耗时常常相差数倍乃至一个数量级。
+
+这种落差主要来自软件侧的两个层面。在算子内部与算子之间，同样是计算 Qwen3-8B 前馈网络（FFN）的第一支线性投影（隐藏维度 $H = 4096$，中间维度 $F = 12288$，一次处理 $M = 1024$ 个 token，BF16 输入/权重/输出，FP32 累加），总计算量固定为 $2 \times 1024 \times 4096 \times 12288 \approx 103.08\text{ GFLOPs}$，三张矩阵本身体积之和只有 \BookCode{8 + 96 + 24 = 128 MiB}。但如果分块组织不当，跨存储接口产生的重复读写量会高达 3,096 MiB（约 24 倍）；反过来，如果盲目扩大分块以减少读取，工作集膨胀又会压缩计算核心上的并发驻留任务，导致有效带宽不升反降。在编译器与运行时调度层面，即使把单个计算核函数（Kernel）的耗时从 20 $\mu$s 压缩四倍到 5 $\mu$s，只要主机提交、H2D 传输与 D2H 回传仍占用 15 $\mu$s，端到端耗时也只能从 35 $\mu$s 降到 20 $\mu$s；启用 CUDA Graph 虽然能省下重复发射指令的开销，可一旦为了对齐固定地址而在图外多拷超过 12.8 MiB 的输入，额外的显存复制反而会让总时间变长。
+
+因此，第 5 章要回答的核心主问题是：\textbf{当加速器的计算单元、存储容量与总线带宽已经确定后，算子实现、编译器与运行时系统如何协同组织数据分块、算子融合、片上流水与任务调度，才能消除重复读写与等待空隙，把硬件潜能转化为真实的端到端加速？}
+
+\begin{BookGuide}{硬件规格确定后，软件如何榨取真实性能？}
+\GuideRow{5.1}{执行链路}{框架调用如何穿过主机、流与事件进入 SM 内部？}
+\GuideRow{5.2}{单算子优化}{分块、Bank 布局与归约切分如何影响读写与精度？}
+\GuideRow{5.3}{跨算子融合}{逐元素融合、双缓冲与在线 FlashAttention}
+\GuideRow{5.4}{编译器栈}{循环变换、合法性边界与 AKG / TileLang 选择}
+\GuideRow{5.5}{运行时调度}{主从重叠、CUDA Graph、动态形状与常驻 Kernel}
+\GuideRow{5.6}{端到端评估}{用 Amdahl 定律与关键路径衡量请求真实收益}
+\end{BookGuide}
+
+在进入正式推导前，先将本章贯穿使用的基线投影张量规格汇总成基准表（全章统一约定：张量体积与片上缓冲容量使用二进制单位 $1\text{ KiB} = 2^{10}\text{ B}$、$1\text{ MiB} = 2^{20}\text{ B}$、$1\text{ GiB} = 2^{30}\text{ B}$；硬件带宽与峰值算力使用十进制单位 $1\text{ GB/s} = 10^9\text{ B/s}$、$1\text{ TFLOP/s} = 10^{12}\text{ FLOP/s}$）：
+
+\begin{BookShortTable}
+\begin{tabular}{B{0.23366} B{0.17146} B{0.18330} B{0.14966} B{0.26191}}
+\toprule
+\textbf{基准张量（Qwen3-8B FFN 单支投影）} & \textbf{形状} & \textbf{精度与单元素字节数} & \textbf{二进制体积} & \textbf{在计算中的作用} \\
+\midrule
+输入激活 $X$（后文记作 $A$） & \BookCode{[1024, 4096]} & BF16（2 bytes） & 8 MiB & 每个 token 的特征向量占一行，由多列输出复用 \\
+投影权重 $W$ & \BookCode{[4096, 12288]} & BF16（2 bytes） & 96 MiB & 由 1024 个 token 共享复用 \\
+输出投影 $C = XW$ & \BookCode{[1024, 12288]} & BF16（2 bytes） & 24 MiB & 片上用 FP32 累加，写回后送入后续激活链 \\
+\bottomrule
+\end{tabular}
+\end{BookShortTable}
+
+\section{加速器执行过程中的提交、搬移与同步}\label{sec:5.1}
+
+要优化算子，第一步不能直接跳进乘法循环里改写乘加指令。上层框架发起一次计算请求后，软件与运行时必须先把数据从主机内存搬入显存，并穿过异步任务队列、流与事件的顺序控制，最终才能调度到单个计算核心（SM）内部真正运转起来。摸清这条真实执行路径与时间构成，才能看准优化该落在哪一段。
+
+\subsection{从框架调用到 Kernel Launch：三层分工与异步提交}
+
+在 PyTorch 等深度学习框架中调用一次矩阵乘法，软件栈实际上依次完成了三个不同层次的工作：
+\begin{enumerate}
+\item 算子（Operator）：描述数学语义与张量形状，例如一次矩阵乘 \BookCode{matmul}、归一化 \BookCode{rmsnorm} 或激活 \BookCode{silu}。
+\item Kernel（核函数）：真正部署在加速器芯片上执行的并行程序。算子与 Kernel 并非严格一一对应：一个大矩阵乘沿内积维度拆开时可能由多个 Kernel 接力完成，而多个相邻的逐元素算子也可以合并进同一个 Kernel。
+\item Kernel Launch（核函数发射）：主机 CPU 读取张量形状与数据类型、挑选具体实现、准备好设备内存地址和启动参数，再通过运行时（Runtime）与设备驱动向加速器硬件队列提交一次执行指令的动作。
+\end{enumerate}
+
+当 CPU 把提交请求写入硬件命令队列后，Kernel Launch 默认立即返回，这称为异步提交。CPU 不必原地等待计算结束，可以直接继续准备下一个算子的参数；加速器则按队列中的先后与依赖关系自主推进。只有当 CPU 确实要读取加速器算出的结果、或者准备覆写加速器仍在使用的缓冲区时，主机才必须暂停并等待设备完成。正是这种主从异步分工，把优化拆成了两件事：缩短加速器执行 Kernel 的时间，以及压缩主机准备与提交任务的时间。
+
+\subsection{主机与加速器之间的数据复制：H2D、D2H 与锁页内存}
+
+任务指令虽然已经提交到 GPU 队列，但如果输入张量还位于 CPU 主机内存中，计算单元依然无法开工。对于拥有独立显存的离散加速卡（如常见 NVIDIA GPU），运行时常见三类内存复制方向：
+\begin{itemize}
+\item H2D（Host to Device）：从主机内存搬入设备显存，典型对象是当前批次的新输入 token、请求索引或调度元数据。
+\item D2H（Device to Host）：从设备显存搬回主机内存，典型对象是采样出的 token ID 或校验统计量。
+\item D2D（Device to Device）：在设备显存内部复制，典型对象是把动态位置的张量搬进计算图绑定的固定输入缓冲区，或做显存布局重排。
+\end{itemize}
+
+\BookFigure{figure-05-13}{主机内存与设备显存之间的数据复制路径（H2D、D2H 与锁页缓冲）}
+
+在运行完整大模型时，主机与加速器之间的复制次数和加速器内部的读取次数并不相同：几十 GB 的模型权重只在实例启动时通过 H2D 加载一次并长期驻留显存，后续推理只在显存与片上缓存之间反复读取；层间激活也直接留在显存中交给下一个 Kernel；若采样在加速器上完成，每步经 D2H 回传给 CPU 的仅是少量 token ID。
+
+\begin{BookExample}{例题 5-1：从主机发送 64 MiB 输入到 GPU 需要多长时间？锁页内存省了哪一步？}
+
+设定：主机准备了一个形状为 \BookCode{[8192, 4096]} 的 BF16 输入张量，经 PCIe Gen5 x16 总线（双向合计 128 GB/s，单向标称带宽 \BookCode{R = 64 GB/s}）传至 RTX PRO 6000 显存。
+
+逐步核算：
+\begin{enumerate}
+\item 计算输入张量二进制体积：
+\end{enumerate}
+
+\[
+V_{\text{in}} = 8192 \times 4096 \times 2\text{ bytes} = 67,108,864\text{ bytes} = 64\text{ MiB}
+\]
+\begin{enumerate}[start=2]
+\item 按单向十进制物理带宽 64 GB/s 计算理论传输时间下界：
+\end{enumerate}
+
+\[
+T_{\text{H2D}} = \frac{67,108,864\text{ bytes}}{64 \times 10^9\text{ bytes/s}} \approx 1.049 \times 10^{-3}\text{ s} \approx 1.05\text{ ms}
+\]
+\begin{enumerate}[start=3]
+\item 分块发送与锁页内存的影响：若将 64 MiB 拆分为两份 32 MiB 依次发送，总搬运量不变，但第一份约 0.52 ms 即可到达显存，GPU 开始算前半批的同时，DMA 引擎可以继续搬运后半批。此外，普通主机内存的虚拟页面可能被操作系统换出磁盘，DMA 硬件无法直接安全读取，因此运行时必须先在主机内开辟一块锁页内存（Pinned Memory，物理页锁定常驻），把 64 MiB 从普通内存拷贝进锁页缓冲后再发起 H2D。如果 CPU 直接在可复用的锁页缓冲池中准备输入，就能省去这次额外的主机内拷贝与频繁页锁定开销。
+\end{enumerate}
+\end{BookExample}
+
+\subsection{Stream、Event 与缓冲生命周期：异步执行如何不出错}
+
+明确了指令异步提交与数据异步搬运之后，紧接着出现一个顺序控制问题：如果复制尚未结束，计算 Kernel 就已经开始读输入，结果就会出错；反过来，如果计算还没用完槽里的旧数据，复制流就开始写入下一批输入，数据同样会被破坏。
+
+在 CUDA 执行模型中，Stream（流）是一串严格按提交顺序依次执行的加速器任务队列。把 H2D 和使用该输入的 Kernel 放入同一条流，硬件就会自动保证后者排在前者之后。为了让“搬移下一批”与“计算当前批”同时进行，系统会把复制放在复制流（Copy Stream），把计算放在计算流（Compute Stream），再用 Event（事件）在两条流之间打同步标记：复制流搬完 Batch 0 后记录“Batch 0 已传完”事件，计算流等待该事件后再计算；而在复制流准备把 Batch 2 覆写进同一块缓冲槽 A 前，它必须等待计算流记录的“槽 A 已用完”事件。
+
+\BookFigure{figure-05-14}{Copy Stream 与 Compute Stream 跨流事件（Event）交接时序}
+
+由图可见，“数据写入完成”与“缓冲可以安全覆写”是两个截然不同的时间点。下表梳理了主机与设备交互中四类缓冲区对应的最后使用者与释放前提：
+
+\begin{BookShortTable}
+\begin{tabular}{B{0.21623} B{0.24826} B{0.24394} B{0.29157}}
+\toprule
+\textbf{缓冲位置} & \textbf{缓冲数据被谁使用} & \textbf{下一步谁能使用缓冲} & \textbf{漏记同步事件的后果} \\
+\midrule
+H2D 主机源缓冲 & 复制引擎（DMA 读取） & CPU 写入下一批输入 & 新输入中途覆写正在搬移的旧数据 \\
+H2D 设备输入槽 & 计算 Kernel（读取输入） & 复制引擎写入下一批输入 & 新批输入覆写尚未算完的当前输入 \\
+D2H 设备结果缓冲 & 复制引擎（DMA 读取） & 计算 Kernel 写入新结果 & 新一轮输出覆盖尚未传回主机的旧结果 \\
+D2H 主机目标缓冲 & 复制引擎（DMA 写入） & CPU 读取并使用结果 & CPU 读到尚未写完的残缺数据 \\
+\bottomrule
+\end{tabular}
+\end{BookShortTable}
+
+在工程排查时，区分“执行变慢”和“彻底卡死”非常关键：若下游仍在陆续吐出结果，说明事件同步链条正常闭环，瓶颈在于某些环节耗时长，应回到时间线逐段测量；若程序完全停滞不动，往往是某条流正在等待一个永远不会被记录的事件（例如漏记“已用完”事件、两条流互等形成死锁环，或多卡集合通信中某张卡少发起了一次调用）。工程中宜为等待操作设置超时，并在超时后打印各流挂起队列以定位缺失事件。
+
+\subsection{从提交时间到结果可用时间：四种测量口径与时间线}
+
+把 5.1.1 至 5.1.3 节的所有环节连成一根完整时间线，就能看清“优化单个 Kernel”与“缩短端到端调用耗时”之间的真实差距。
+
+\begin{BookExample}{例题 5-2：为什么 Kernel 提速 4 倍，端到端调用只快了不到 1.8 倍？}
+
+设定：输入已在主机锁页缓冲准备就绪。CPU 在 0 \textasciitilde{} 3 $\mu$s 内完成任务提交；GPU 从 3 $\mu$s 起连续执行 H2D（8 $\mu$s）、计算 Kernel（20 $\mu$s）与 D2H 回传（4 $\mu$s）。
+
+逐步核算：
+\begin{enumerate}
+\item 原方案端到端总耗时（CPU 从发起调用到可使用结果的时刻）：
+\end{enumerate}
+
+\[
+T_{\text{total, old}} = 3 + 8 + 20 + 4 = 35\text{ }\mu\text{s}
+\]
+\begin{enumerate}[start=2]
+\item 将 Kernel 优化提速 4 倍至 5 $\mu$s，其余环节不变：
+\end{enumerate}
+
+\[
+T_{\text{total, new}} = 3 + 8 + 5 + 4 = 20\text{ }\mu\text{s}
+\]
+\begin{enumerate}[start=3]
+\item 端到端加速比：
+\end{enumerate}
+
+\[
+S = \frac{35}{20} = 1.75\text{ 倍（约 }1.8\text{ 倍）}
+\]
+
+其余 15 $\mu$s 由提交与总线复制构成，无法靠加快 Kernel 算术速度消减。另外，若程序尚未编译（例如首次触发即时编译或工作区初始化耗费 100 ms），执行 1 次平均 101 ms，连续执行 100 次总计 200 ms 才摊薄到 \BookCode{2 ms/次}。
+\end{BookExample}
+
+\BookFigure{figure-05-01}{CPU 提交、H2D、Kernel 与 D2H 时间线对照（例题 5-2）}
+
+例题 5-2 说明测量结果直接取决于计时器打在哪里：在异步调用前后读取 CPU 时钟，测得的仅是提交耗时（3 $\mu$s）；等待结果返回后再读取 CPU 时钟，测得的是包含传输和等待的端到端时间（35 $\mu$s）；把一对 CUDA Event 夹在 Kernel 前后，测得的是纯设备执行时间（20 $\mu$s）。使用系统级 Profiler（如 Nsight Systems）可以将这几条轨道对齐在同一张时间线上。
+
+\subsection{一个 Kernel 在 SM 上如何执行：从执行层级到 Warp 分工}
+
+时间线里那段 20 $\mu$s 的 Kernel 究竟如何把算子跑完？下面把视线放进 GPU 芯片内部，先建立物理执行模型，再按五步核算单个计算核心（SM）上的资源上限、延迟隐藏、矩阵指令粒度与双槽流水。
+
+先看硬件与软件任务的对应层级。CPU 发起一个 Kernel 后，所有待执行的线程被组织成一个网格（Grid），网格按输出分块拆分为若干个独立的线程块（Thread Block）。调度器把不同的 Block 分配到 GPU 的各个流式多处理器（SM，例如 H100 SXM 共 132 个 SM）上并发执行；每个 Block 内部又按每 32 个相邻线程划分为一个线程束（Warp），即 SM 调度发射指令的最小单元。同一 Warp 内的 32 个线程（称为 Lane 0 \textasciitilde{} 31）在同一个时钟周期接收完全相同的指令，但各自处理不同的数据下标（SIMT，单指令多线程执行模式）。
+
+\BookFigure{figure-05-02}{GPU 到 SM、Block 与 Warp 的层级执行结构}
+
+\BookFigure{figure-05-03}{单个 Warp 内 32 个线程按 SIMT 模式并行执行同一条指令}
+
+接下来固定一个具体的矩阵乘加分块算例，观察它在 H100 单个 SM 内部是如何一步步受限于硬件资源的。设定每个 Thread Block 负责计算一个 $128 \times 128$ 的 BF16 输出块，沿内积维度 $K$ 每次加载 64 步长，因此需要在片上共享内存中存放 16 KiB 输入块 $A$（$128 \times 64 \times 2\text{ B}$）、16 KiB 权重块 $W$（$64 \times 128 \times 2\text{ B}$）以及 64 KiB FP32 累加器 $C$（$128 \times 128 \times 4\text{ B}$），构成本块的 96 KiB 工作集（另加驱动与运行时每块预留 1 KiB 元数据，共 97 KiB）。每个 Block 包含 256 个线程（即 8 个 Warp），每线程使用 128 个 32-bit 寄存器，每条加载指令让每线程取 16 bytes，每个 Warp 最多挂起 4 条未完成的加载请求，显存访问延迟参考值为 600 ns。
+
+第一步：核算 SM 驻留块数与占用率（Occupancy）。SM 之所以要尽可能同时驻留多个 Warp，是因为当某个 Warp 在等显存返回数据时，调度器可以在零周期切换代价下立刻切到另一个就绪 Warp 执行算术指令。一个 Block 能否常驻 SM，必须同时放进线程槽、寄存器文件与共享内存三类硬件资源（取各上限的最小整数）：
+
+\begin{BookShortTable}
+\begin{tabular}{B{0.23326} B{0.22561} B{0.30786} B{0.23326}}
+\toprule
+\textbf{H100 单 SM 硬件资源} & \textbf{SM 总容量} & \textbf{单个 Block 需求（256 线程）} & \textbf{该资源允许最大驻留块数} \\
+\midrule
+线程槽（Thread Slots） & 2,048 个（64 个 Warp） & 256 个（8 个 Warp） & $\lfloor 2048 / 256 \rfloor = 8$ 块 \\
+寄存器文件（32-bit） & 65,536 个（64K） & $256 \times 128 = 32,768$ 个（32K） & $\lfloor 64\text{K} / 32\text{K} \rfloor = 2$ 块 \\
+共享内存（Shared Memory） & 228 KB（233,472 bytes） & $96\text{ KiB} + 1\text{ KiB} = 97\text{ KiB} = 99,328\text{ bytes}$ & $\lfloor 233472 / 99328 \rfloor = 2$ 块 \\
+线程块槽上限 & 32 块 & 1 块 & 32 块 \\
+\bottomrule
+\end{tabular}
+\end{BookShortTable}
+
+三项取最小值，SM 最多同时驻留 2 个 Block（即 16 个 Warp），占用率（实际驻留 Warp 数占 SM 最大支持 Warp 数的比例）为 $\eta_{\text{occ}} = 16 / 64 = 25\%$。若将 64 KiB 累加器从共享内存挪入线程寄存器，每个 Block 共享内存降为 33 KiB（可容 6 块），但每线程需要额外消耗 64 个 FP32 寄存器；只有当其余计算消耗不超过 64 个寄存器（合计仍为 128 个）时，才能在维持 2 块驻留的同时消除累加器读写共享内存的搬移代价。要放进第 3 个 Block，必须同时压低每线程寄存器数与每块共享内存需求。
+
+\BookFigure{figure-05-04}{H100 单 SM 驻留两个 Block 时的资源占用情况}
+
+第二步：用 Little 定律检验 25\% 占用率能否隐藏访存延迟。把 H100 总带宽 3.35 TB/s 平摊给 132 个 SM，单 SM 目标带宽为 $3.35 \times 10^{12} / 132 \approx 25.38\text{ GB/s}$。在 600 ns 访问延迟下，单 SM 必须保持的最小在途请求字节数为：
+
+\[
+B_{\text{need}} = 25.38\text{ GB/s} \times 600\text{ ns} \approx 15.23\text{ KB}
+\]
+
+单个 Warp 发 1 条加载指令时，32 个线程各取 16 bytes 共计 512 bytes；每 Warp 挂满 4 条，驻留 16 个 Warp 共提供：
+
+\[
+B_{\text{have}} = 16 \times 4 \times 512\text{ bytes} = 32,768\text{ bytes} = 32\text{ KiB}
+\]
+
+可用在途字节是需求下限的 2.15 倍，可见此时 25\% 的占用率已经足够喂满带宽。但需要注意翻转条件：当显存高负载排队使延迟上升至 1,000 ns、同时指令流限制每 Warp 仅挂起 2 条加载时，单 SM 需求涨至 $25.38 \times 1000\text{ ns} \approx 25.38\text{ KB}$，而 16 个 Warp 只能提供 $16 \times 2 \times 512 = 16\text{ KiB}$（覆盖率降至 $16,384 / 25,380 \approx 64.6\%$），至少需要 $\lceil 25,380 / (2 \times 512) \rceil = 25$ 个 Warp（即 4 块）才能补齐缺口。这时要么缩小块工作集以换取更多驻留块，要么放弃分散的线程加载，改由 Hopper 的张量内存加速器（TMA）发起异步整块批量加载，让在途字节按块大小计而不再依赖线程并发数。
+
+第三步：理解 MMA 矩阵指令及其与软件分块的切分粒度。此前讨论的 FMA 是标量/向量指令，每个线程一次只算一个乘加；而现代 GPU Tensor Core 提供的 MMA（Matrix Multiply-Accumulate，矩阵乘加指令）则是 Warp 级硬件指令：由同一 Warp 内的 32 个线程协同发一条指令，直接完成一个小矩阵块的乘加运算 $D_{m_t \times n_t} = A_{m_t \times k_t} \times W_{k_t \times n_t} + C_{m_t \times n_t}$。通常把这条硬件指令的形状简记为 $m_t \times n_t \times k_t$。以常见的 16$\times$8$\times$16 MMA 指令为例，它表示每次读入 16$\times$16 的 $A$ 片与 16$\times$8 的 $W$ 片，与 16$\times$8 的部分和 $C$ 累加出 16$\times$8 的结果 $D$，单条指令完成 $2 \times 16 \times 8 \times 16 = 4,096\text{ FLOPs}$。
+
+因此，本例 128$\times$128$\times$64 的软件分块（总运算量 $2 \times 128 \times 128 \times 64 = 2,097,152\text{ FLOPs}$）在执行时，会被硬件进一步拆分为 $(128/16) \times (128/8) \times (64/16) = 8 \times 16 \times 4 = 512$ 条 16$\times$8$\times$16 MMA 指令，由 Block 内的 8 个 Warp 均分（每 Warp 负责 16 个 16$\times$8 输出片，沿 $K$ 四步共发 64 条）。在架构演进上，Hopper 引入了由 4 个相邻 Warp（合称一个 Warpgroup）联合发出的异步矩阵指令 WGMMA，可直接从共享内存取操作数，并在发出后立即释放线程去并行执行向量或控制操作，这正是 FlashAttention-3 实现矩阵乘与 Softmax 深度交叠的硬件前提。
+
+\BookFigure{figure-05-05}{128$\times$128$\times$64 软件分块工作集与单条 16$\times$8$\times$16 MMA 指令粒度}
+
+第四步：用双槽栅栏与 Warp Specialization 重叠搬移和计算。为了边搬下一对 \BookCode{K} 块边算当前块，SM 在共享内存中为每个输入槽配置一对硬件计数器栅栏（Barrier）：复制引擎把数据写入槽位后触发“满（Full）”栅栏放行计算；计算用完槽位后触发“空（Empty）”栅栏允许下一次覆写。借此可将 Block 内的 8 个 Warp 明确分工为生产者（Producer）与消费者（Consumer）：生产者 Warp 专职下发异步批量加载后立即切换去等空栅栏准备下一块；消费者 Warp 专职等满栅栏后驱动 Tensor Core 与向量计算。按 H100 单 SM 分摊份额（25.38 GB/s 带宽与 $989.4 / 132 \approx 7.50\text{ TFLOP/s}$ 矩阵峰值）核算，每步 32 KiB 输入（16 KiB $A$ + 16 KiB $W$）搬移耗时为：
+
+\[
+t_m = \frac{32 \times 1024\text{ bytes}}{25.38 \times 10^9\text{ bytes/s}} \approx 1.29\text{ }\mu\text{s}
+\]
+
+而该块乘计算耗时仅：
+
+\[
+t_c = \frac{2,097,152\text{ FLOPs}}{7.50 \times 10^{12}\text{ FLOP/s}} \approx 0.28\text{ }\mu\text{s}
+\]
+
+搬移耗时长出计算 4.6 倍，是因为这孤立的一小步每搬运 1 byte 只做了 $2,097,152 / 32,768 = 64\text{ FLOPs}$，远低于 H100 算力带宽拐点 $989.4 / 3.35 \approx 295.3\text{ FLOPs/byte}$。
+
+第五步：横向映射到华为昇腾 DaVinci 架构。上述软件组织规律并非 GPU 专属，在昇腾 NPU 上同样存在一一对应的分工机制：
+
+\begin{BookShortTable}
+\begin{tabular}{B{0.20919} B{0.38572} B{0.40509}}
+\toprule
+\textbf{微执行机制} & \textbf{NVIDIA GPU（SM 内部实现）} & \textbf{华为昇腾 DaVinci NPU（AIC / AIV 协同）} \\
+\midrule
+计算发射与分工 & 同一 SM 内通过 Warp Specialization 拆分生产者与消费者 Warp & AIC（Cube 矩阵核）与 AIV（Vector 向量核）物理分离，各自拥有独立指令流 \\
+驻留与片上容量 & 寄存器文件、Shared Memory 与线程槽共同限制 SM 驻留块数 & L0A/L0B/L0C、L1 与统一缓冲 UB 容量决定单核一次容纳的数据块规模 \\
+搬移与同步交接 & 异步拷贝 / TMA 到达共享内存双栅栏，配合 Swizzle 避开 Bank 冲突 & MTE / NDDMA 搬移引擎配合硬件 Flag 与 BufferID 标识缓冲交接 \\
+\bottomrule
+\end{tabular}
+\end{BookShortTable}
+
+至此，我们已经走通了一个算子如何从框架调用一路进入计算核心内部的全部物理环节。接下来需要回答第二个紧迫问题：既然算子已经在核心里跑起来了，为什么同样一道投影矩阵乘，不同切分写法跨接口产生的流量能差出 24 倍？下一节就深入单算子内部的分块策略、存储布局与归约切分。
+
+\section{单个算子的分块、布局与实际访存}\label{sec:5.2}
+
+上一节固定了一个 128$\times$128$\times$64 分块来观察 SM 内部的资源驻留与流水节拍，却尚未回答更根本的问题：为什么同样一次矩阵乘投影，不同的循环顺序与分块尺寸会让跨接口读写流量差出 24 倍？如果块放进共享内存后发生存储体排队冲突，或者小批量输入下输出维度凑不够并行度，又该如何重新切分与权衡数值精度？
+
+\subsection{矩阵形状与重复读取：循环顺序如何改变数据去留}
+
+以本章基准投影 $C = AW$（$M = 1024, K = 4096, N = 12288$）为例，最直觉的 \BookCode{i-j-k} 三层循环在内层沿 $k$ 依次算出单个元素 $C[i, j] = \sum_k A[i, k] W[k, j]$。算完 $C[i, j]$ 转去算旁边的 $C[i, j+1]$ 时，虽然用的仍然是 $A$ 的同一行第 $i$ 行，但如果这行在上一轮就被挤出了片上高速缓存，硬件就只能再从片外显存重读一遍；同时，当 $W$ 按行主序存储时，内层沿 $k$ 步进每次都要跨越 \BookCode{N = 12288} 个元素的步长（24 KiB），无法把相邻内存地址合并成一次连续读取事务。
+
+若把循环重排为 \BookCode{i-k-j} 顺序，内层循环连续扫过同一行权重 $W[k, j], W[k, j+1]$，并将当前标量 $A[i, k]$ 复用到同一行所有输出列上，访存连续性显著改善，但代价是必须把 $C[i, 0..N-1]$ 一整行的中间部分和全部留在局部存储中（按 FP32 计算，单行 12,288 个累加器即需 48 KiB）。下面这张示意图把这两种循环顺序在矩阵上的实际读写轨迹做了直观对照：
+
+\BookFigure{figure-05-17}{基准矩阵乘 C = AW 的 i-j-k 与 i-k-j 循环访存轨迹对照}
+
+为了在不撑爆局部存储的前提下兼顾 $A$ 和 $W$ 的二维复用，算子普遍采用二维输出驻留分块（Output-Stationary Tiling）。
+
+\subsection{容量约束下的分块复用：局部空间与并发驻留的博弈}
+
+二维输出分块的做法是在局部存储（如共享内存）中固定分配一块 $m \times n$ 的 FP32 输出累加器，沿 $K$ 维以步长 $k$ 每次搬入一对 $m \times k$ 的 $A$ 块与 $k \times n$ 的 $W$ 块，算完这一轮乘加并累加进输出槽后，立即释放当前 $A$ 块和 $W$ 块并换入下一对 $K$ 块，直到全长 $K$ 累加完才将累加器转为 BF16 写回显存。在此期间，$A$ 块的每个元素参与了 $n$ 列输出的计算，$W$ 块的每个元素参与了 $m$ 行输出的计算。
+
+\BookFigure{figure-05-15}{二维输出驻留分块（Output-Stationary Tiling）数据流与片上存储寿命}
+
+从输入输出维度可以看出这里存在一对直接矛盾：输出块 $m \times n$ 越大，每个读入的 $A$ 和 $W$ 字节被复用的次数越多，跨存储接口的总重复读写量就越少；但输出累加器占用按 $4mn$ 平方级增长，会把单个 SM 有限的共享内存快速填满，挤掉同时驻留的 Block 数量。下图先从矩阵切分的几何视角拆解为什么 $A$ 和 $W$ 会被分别重复读取 $N/n$ 遍和 $M/m$ 遍，随后的例题再把数字代入计算：
+
+\BookFigure{figure-05-18}{二维分块下 A 与 W 跨接口重复读取的几何拆解}
+
+\begin{BookExample}{例题 5-3：扩大矩阵输出块如何减少跨接口读取，又为何可能反而变慢？}
+
+设定：计算 $M=1024, K=4096, N=12288$ 的 BF16 投影（总计算量 $F = 103.08\text{ GFLOPs}$，单次读写下界 128 MiB）。采用单组输入缓冲（$k=32$），输出累加器置于共享内存内，各输出块独立从下一级接口读取数据。对比 $32 \times 32$、$64 \times 64$ 与 $128 \times 128$ 三种分块。
+
+逐步核算：
+\begin{enumerate}
+\item 单块局部存储工作集 $S$（$A$ 块 $2mk$ + $W$ 块 $2kn$ + 累加器 $4mn$）：
+\end{enumerate}
+
+\[
+S = 2mk + 2kn + 4mn \text{ bytes}
+\]
+\begin{itemize}
+\item 对 $64 \times 64$（$k=32$）：$A$ 块 $2 \times 64 \times 32 = 4\text{ KiB}$，$W$ 块 4 KiB，累加器 $4 \times 64 \times 64 = 16\text{ KiB}$，合计 $S_{64} = 24\text{ KiB}$；
+\item 对 $128 \times 128$（$k=32$）：$A$ 块与 $W$ 块各 8 KiB，累加器 64 KiB，合计 $S_{128} = 80\text{ KiB}$。
+\end{itemize}
+\begin{enumerate}[start=2]
+\item 跨接口总流量 $V$：输出沿 $M$ 切为 $M/m$ 个行块（每个行块都须遍历一次全量 $W$），沿 $N$ 切为 $N/n$ 个列块（每个列块都须遍历一次全量 $A$），输出 $C$ 只写回一次：
+\end{enumerate}
+
+\[
+V = 2MK \left(\frac{N}{n}\right) + 2KN \left(\frac{M}{m}\right) + 2MN
+\]
+\begin{itemize}
+\item 对 $64 \times 64$：行块 $1024/64 = 16$，列块 $12288/64 = 192$。读 $A$ 共 $192 \times 8 = 1,536\text{ MiB}$，读 $W$ 共 $16 \times 96 = 1,536\text{ MiB}$，写 $C$ 占 24 MiB，总计 $V_{64} = 3,096\text{ MiB}$（即章首约 24 倍放大的来源）；
+\item 对 $128 \times 128$：行块减为 8、列块减为 96，输入读取减半，$V_{128} = 768 + 768 + 24 = 1,560\text{ MiB}$。
+\end{itemize}
+\begin{enumerate}[start=3]
+\item 三种分块的算术强度与 H100 MFU 上限汇总：
+\end{enumerate}
+
+\begin{BookShortTable}
+\begin{tabular}{B{0.15746} B{0.18464} B{0.17605} B{0.18464} B{0.29720}}
+\toprule
+\textbf{输出块形状} & \textbf{单块局部存储需求} & \textbf{跨接口总读写量} & \textbf{算术强度 $F / V$} & \textbf{受限于该层接口的 H100 MFU 上限（对比 295.3 FLOP/B）} \\
+\midrule
+32 $\times$ 32 & 8 KiB & 6,168 MiB & 15.9 FLOP/byte & 5.4\% \\
+64 $\times$ 64 & 24 KiB & 3,096 MiB & 31.8 FLOP/byte & 10.8\% \\
+128 $\times$ 128 & 80 KiB & 1,560 MiB & 63.0 FLOP/byte & 21.3\% \\
+\bottomrule
+\end{tabular}
+\end{BookShortTable}
+\begin{enumerate}[start=4]
+\item 驻留下降导致的性能反转条件：在 RTX PRO 6000（SM120 架构，单 SM 共享内存上限 \BookCode{100 KB = 102,400 bytes}，每块另有 1 KiB 预留）上，64$\times$64 单块占 25 KiB，单 SM 可同时驻留 4 块；而 128$\times$128 单块占 81 KiB，单 SM 只能放下 1 块。若两种实现均受该层带宽限制（有效带宽分别为 $B_{64}$ 与 $B_{128}$），总耗时比为：
+\end{enumerate}
+
+\[
+\frac{T_{128}}{T_{64}} = \frac{1560}{3096} \times \frac{B_{64}}{B_{128}} \approx 0.504 \times \frac{B_{64}}{B_{128}}
+\]
+
+若因为单 SM 只剩 1 块驻留导致在途访存并发不足、有效带宽跌至 $B_{64}$ 的四成（$B_{128} = 0.4 B_{64}$），时间比变为 $0.504 / 0.4 = 1.26$，耗时反而增加 26\%。因此大块并非无条件更优，在更高层共享内存之外，还必须靠寄存器或 Blackwell TMEM 内的更细粒度复用去突破 295 FLOP/byte 拐点。
+\end{BookExample}
+
+\BookFigure{figure-05-07}{RTX PRO 6000 单 SM（100 KB 共享内存）下 64$\times$64 与 128$\times$128 分块的驻留分布（例题 5-3）}
+
+\subsection{数据布局：用 Padding 与 Swizzle 消除存储体（Bank）冲突}
+
+把工作集安全放进共享内存后，线程束取数时还会遇到片上硬件组织的微观瓶颈：存储体冲突（Bank Conflict）。为了让同一个 Warp 的 32 个线程能在一个时钟周期内同时读取 32 个不同的 32-bit 数据，共享内存物理上被切分为 32 个独立工作的存储体（Bank），字地址 \BookCode{w} 固定映射到 w mod 32 号 Bank（例如字 0 落在 Bank 0，字 1 落在 Bank 1，字 32 又回到 Bank 0）。只要 32 个线程访问的地址落在不同的 Bank，硬件就能一拍全部返回；一旦多个不同地址落进同一个 Bank，硬件只能将它们拆成多轮串行排队服务。
+
+以共享内存中一块 $32 \times 32$ 的 FP32 矩阵块为例：按行读取第 0 行的 32 个字，地址为 0, 1, ..., 31，均匀分布在 Bank 0 \textasciitilde{} 31，仅需 1 轮；可一旦转置或后续矩阵指令需要按列读取第 0 列，由于每行跨度恰好为 32 个字，Lane 0 \textasciitilde{} 31 拿到的字地址分别是 0, 32, 64, ..., 992，对 32 取模全部等于 0，32 个请求全部堵塞在 Bank 0，读取时间瞬间拉长 32 倍。
+
+工程中有两种不改变逻辑数据量的标准化解法：
+\begin{enumerate}
+\item 尾部填充（Padding）：在每行末尾多补 1 个无用字，将行跨度从 32 改成 33。此时按列读取第 0 列访问的字地址变为 0, 33, 66, 99, ...，对 32 取模依次落入 Bank 0, 1, 2, 3, ...，恢复为一轮并发完成，空间仅从 $32 \times 32 \times 4 = 4,096\text{ bytes}$ 增加到 $32 \times 33 \times 4 = 4,224\text{ bytes}$（多占 3.1\%）。
+\item 地址交错置换（Swizzle）：使用 TMA 或 NDDMA 按整张张量描述符批量搬运时，无法在行间硬塞填充字，因此 CUTLASS 等库采用按位异或重排：把逻辑坐标 $(r, c)$ 的元素存入物理位置 $(r,\; c \oplus r)$。按位异或具有严格的一一对应性质：固定行号 $r$ 遍历列 $c \in [0, 31]$ 时，$c \oplus r$ 覆盖全部 0 \textasciitilde{} 31，按行读取无冲突；固定列号 $c$ 遍历行 $r \in [0, 31]$ 时，$c \oplus r$ 同样恰好遍历 0 \textasciitilde{} 31 的全部 32 个不同值，按列读取同样一轮完成，且不浪费任何片上存储空间。
+\end{enumerate}
+
+\BookFigure{figure-05-08}{Shared Memory 32-Bank 冲突与 Padding / Swizzle 分散机制}
+
+\subsection{沿哪个维度切分：并行任务数、额外访存与浮点精度}
+
+分块和 Bank 布局解决的是“单个 Block 够大时如何省读写、不冲突”。但如果算子本身的输入行数很小（例如单请求 Decode 阶段 $M=1$），只切分输出维就根本凑不出足够的并行 Block 喂满整卡上百个 SM。以 \BookCode{[1024, 4096]} BF16 输入做 RMSNorm 为例：常规做法是一个 Block 负责一行，在 1024 行时能拆出 1,024 组任务；但在 $M=1$ 时同样做法只剩 1 组任务，其余全部 SM 闲置。
+
+此时必须改为沿归约维（Reduction Dimension）拆段。将一行 4,096 个元素拆成 8 段（每段 512 元素）：
+\begin{itemize}
+\item 并行度与寄存器收益：对 1,024 行输入，第一阶段并发任务从 1,024 组增至 8,192 组（单行时从 1 组增至 8 组）；每组在寄存器以 FP32 保留的临时输入从整行 16 KiB 降到 2 KiB，避免寄存器溢出。
+\item 访存与发射代价：由于第一阶段仅产出 8,192 个 FP32 局部平方和（32 KiB），第二阶段汇总出 1,024 个行缩放因子（4 KiB），第三阶段做最终逐元素归一化时必须重新读取一遍 8 MiB 原输入。对 1,024 行而言，原本保留整行的单 Kernel 方案总流量为 \BookCode{8 MiB（输入）+ 8 MiB（gamma）+ 8 MiB（输出）= 24 MiB}；拆成三阶段后不仅 Launch 次数从 1 次升至 3 次，总流量也因重读输入升至约 32.1 MiB。
+\end{itemize}
+
+这一选择对通用矩阵乘 $C_{M \times N} = A_{M \times K} W_{K \times N}$ 同样成立，而且直接对应第 6 章的多卡分布式切分：
+
+\begin{BookShortTable}
+\begin{tabular}{B{0.19499} B{0.20482} B{0.18462} B{0.19832} B{0.21725}}
+\toprule
+\textbf{切分维度} & \textbf{输入数据分配方式} & \textbf{输出结果形态} & \textbf{跨执行者汇总代价} & \textbf{典型应用场景} \\
+\midrule
+切输出行 $M$ & $A$ 按行分片，$W$ 复制共享 & 不同输出行互不相交 & 零归约通信，按需拼接 & Prefill 序列并行、数据并行 \\
+切输出列 $N$ & $A$ 复制共享，$W$ 按列分片 & 不同输出列互不相交 & 零归约通信，列片直喂下层 & 张量并行第一层投影 \\
+切归约维 $K$（Split-K） & $A$ 按列分片，$W$ 按行分片 & 同一输出的局部部分和 & 必须汇总相加并同步 & 低批量提并行度、行切分张量并行 \\
+\bottomrule
+\end{tabular}
+\end{BookShortTable}
+
+\BookFigure{figure-05-19}{矩阵乘 C = AW 的三种并行切分维度与部分和汇总代价}
+
+但切分归约维会触发一个底层的数值机制：计算机浮点加法不满足结合律。原因在于 IEEE 754 FP32 拥有 23 位显式尾数和 1 位隐含整数位（共 24 位有效精度），在 1.0 附近相邻两个可表示浮点数的间距（称为 1 ULP，Unit in the Last Place）为 $2^{-23}$。计算 $1 + 2^{-24} + 2^{-24}$ 时，若先算前两项，$1 + 2^{-24}$ 恰好落在舍入边界上被舍回 1.0，再加第三项结果仍为 1.0；若先算后两项得 $2^{-23}$，再与 1.0 相加却得出精确的 $1 + 2^{-23}$，两种加法顺序相差 \BookCode{1 个 ULP}。
+
+在 4,096 个 BF16 元素的 RMSNorm 测试行上（每项平方在 FP32 中精确可表示，所有误差纯粹源于加法顺序），切分策略对精度的影响十分显著：
+\begin{itemize}
+\item 不分段（1 段顺次累加）：累加器渐增至约 2038，每次加入约 0.5 的新项时大量低位尾数被舍入丢弃，最终比有理数精确和偏小 \BookCode{175.2 个 ULP}；
+\item 拆分为 8 段归约：每段局部和仅累加到约 255，末位舍入大幅减轻，合并 8 个局部和后与精确值仅差 \BookCode{9.2 个 ULP}。两条路径相差 \BookCode{166 个 ULP}（相对误差约 $9.9 \times 10^{-6}$），代入 Qwen3-8B 的 \BookCode{rms\_norm\_eps} 后，缩放因子相差 \BookCode{59 个 ULP}，首输出元素相差 \BookCode{50 个 ULP}；
+\item 并发原子加的非确定性：固定分成 8 段时，8 个局部和存在 $8! = 40,320$ 种合并次序，在测试中产生了 3 个互差 \BookCode{1 个 ULP} 的结果（偏差分别落在 -10.2、-9.2、-8.2 ULP）。若 Kernel 直接使用 \BookCode{atomicAdd} 按线程块完成先后的随机顺序累加，同一输入跑两次就可能算出不同数值；要保证严格可复现，必须将 8 个部分和写入缓冲等待全部就绪后按固定下标顺序归约。更进一步，推理端常随 Batch 大小动态切换归约段数，而训练端使用固定批配置，这正是第 10 章强化学习训推不一致（同权重同输入下 \BookCode{logprob} 仍有微小偏差）的算子级根源。
+\end{itemize}
+
+单个算子内部的优化边界已经厘清，但大模型是一串算子首尾相连的流水线。即使单算子已经做到了最优分块，只要前一个算子算完后依然要把几十 MB 中间张量写回显存、再让下一个算子从显存读回，大量带宽就会白白耗在算子交接的往返上。下一节就跨出单算子边界，研究算子融合与片上流水。
+
+\section{相邻算子的融合、缓冲与流水执行}\label{sec:5.3}
+
+算子融合（Kernel Fusion）的物理目标非常明确：\textbf{让前一个算子算出的局部结果直接留在寄存器或共享内存中交接给后一个算子，消除完整中间张量向片外显存的写回与重读。} 不过，并非所有相邻算子都能直接合在一起：逐元素算子可以直接按片就地融合，步调不一致时需要双缓冲流水协调，而遇到像 Softmax 这样依赖整行统计量的算子，则必须重构数学统计量才能摆脱显存往返。
+
+\subsection{中间张量与融合边界：消减 I/O 与缩减内存峰值并非一回事}
+
+把算例扩展到 Qwen3-8B SwiGLU FFN 的激活链：两支投影分别产出 $G = XW_g$ 与 $U = XW_u$ 后，接着依次执行激活 $T = \text{SiLU}(G)$、门控逐元素相乘 $Z = T \odot U$，以及送入 Down 投影前的固定 Scale 量化 $Q = \text{Quant}(Z)$（每元素 1 byte）。在 $M = 1024, F = 12288$ 下，$G, U, T, Z$ 均为 BF16 格式各占 24 MiB，$Q$ 占 12 MiB。
+
+因为 \BookCode{SiLU}、逐元素乘法 $\odot$ 与固定 Scale 量化都是逐元素操作（计算 $Z[i, j]$ 只依赖同位置的 $G[i, j]$ 与 $U[i, j]$，不依赖其他元素），程序无需等完整 24 MiB 的 $T$ 全部生成，只要读入一小片 $G$ 和 $U$，就能在寄存器内连续算完三步，直接写出 \BookCode{Q}。
+
+\begin{BookExample}{例题 5-4：SwiGLU 激活与量化融合究竟省下了多少流量与显存峰值？}
+
+设定：计算 $T = \text{SiLU}(G)$、$Z = T \odot U$ 与固定 Scale 量化 $Q = \text{Quant}(Z)$。输入 $G, U$ 各 24 MiB，中间结果 $T, Z$ 各 24 MiB，输出 $Q$ 占 12 MiB。假设每步分配输出缓冲后再释放不再使用的输入缓冲。
+
+逐步核算：
+\begin{enumerate}
+\item 两步激活链（仅 $G, U \to T \to Z$，不含量化）：
+\begin{itemize}
+\item 分开执行：Kernel 1 读 $G$（24 MiB）写 $T$（24 MiB）共 48 MiB；Kernel 2 读 $T$、$U$（48 MiB）写 $Z$（24 MiB）共 72 MiB；总流量 120 MiB。
+\item 融合执行：单 Kernel 读 $G, U$（48 MiB）并在寄存器直接完成 \BookCode{SiLU} 与乘法写出 $Z$（24 MiB），总流量 72 MiB。省下的 48 MiB 正是 $T$ 的一次写出和一次重读。理论带宽时间比 $72 / 120 = 0.60$（1.67 倍）；本书在 RTX PRO 6000 上的热缓存实测中位数从 14.20 $\mu$s 降至 7.68 $\mu$s（加速约 1.85 倍）。
+\end{itemize}
+\item 三步完整链（含固定 Scale 量化 $Q$）的跨接口读写量：
+\begin{itemize}
+\item 必需底线流量（读 $G, U$ + 写 $Q$）：$24 + 24 + 12 = 60\text{ MiB}$；
+\item 全部分开（3 个 Kernel）：$48\text{ (SiLU)} + 72\text{ (Mul)} + (24 + 12)\text{ (Quant)} = 156\text{ MiB}$；
+\item 融合前两步（2 个 Kernel）：$72 + 36 = 108\text{ MiB}$；
+\item 三步全融合（1 个 Kernel）：消除 $T$ 和 $Z$ 全部往返（省 96 MiB），降至底线 60 MiB。
+\end{itemize}
+\item 峰值显存占用对比（切勿与 I/O 流量混淆）：
+\begin{itemize}
+\item 三步分开时，执行第一步需同时驻留 $G(24) + U(24) + T(24) = 72\text{ MiB}$；释放 $G$ 分配 $Z$ 仍为 $U(24) + T(24) + Z(24) = 72\text{ MiB}$；最后步占 36 MiB，故显存峰值为 72 MiB。
+\item 三步全融合时，需要同时驻留 $G(24) + U(24) + Q(12) = 60\text{ MiB}$。
+\item 结论：跨接口搬运流量削减了 96 MiB（降幅 61.5\%），而峰值显存只下降 12 MiB（降幅 16.7\%）。这是因为不同步之间的显存缓冲区可以重复利用，但每一次写回重读都实打实地消耗了显存带宽。
+\end{itemize}
+\end{enumerate}
+\end{BookExample}
+
+\BookFigure{figure-05-09}{SwiGLU 三步激活链分离执行与片上融合数据流对比（例题 5-4）}
+
+\subsection{布局转换、缓冲复用与双缓冲流水}
+
+相邻算子往往不仅受中间张量大小制约，还常遇到数据布局不匹配：前一个算子按行写出，后一个算子却需要按列块或交错格式读取。如果额外启动一个重排 Kernel 转换 24 MiB 张量，就要多出一读一写共 48 MiB 流量；更好的方式是让上游算子在写回阶段就顺便按目标布局写出。
+
+更普遍地，在需要让数据搬移与核心计算并发重叠时，软件会在片上开设两个输入槽（槽 A 与槽 B）组成双缓冲（Double Buffering），使搬移器往下一槽预取数据时，计算单元同步消费当前槽。
+
+\begin{BookExample}{例题 5-5：双缓冲能省多少时间？增加第三个缓冲槽有用吗？}
+
+设定：沿用第 5.1.5 节 H100 单 SM 的数值（每块 $K$ 步长 32 KiB 搬移耗时 $t_m = 1.29\text{ }\mu\text{s}$，块乘计算耗时 $t_c = 0.28\text{ }\mu\text{s}$，搬移器与矩阵单元资源独立，忽略同步开销），共连续处理 $n = 4$ 个块。
+
+逐步核算：
+\begin{enumerate}
+\item 纯串行基线：每块搬完再算，耗时 $T_{\text{serial}} = 4 \times (1.29 + 0.28) = 6.28\text{ }\mu\text{s}$。
+\item 双缓冲节奏：
+\begin{itemize}
+\item 0 \textasciitilde{} 1.29 $\mu$s：搬移器将块 0 写入槽 A；
+\item 1.29 \textasciitilde{} 1.57 $\mu$s：计算单元算完槽 A 中的块 0（0.28 $\mu$s），同时搬移器在 1.29 \textasciitilde{} 2.58 $\mu$s 往槽 B 搬入块 1；
+\item 1.57 \textasciitilde{} 2.58 $\mu$s：槽 A 已空出，但搬移器尚在搬运块 1，计算单元等待 1.01 $\mu$s；
+\item 2.58 $\mu$s 起搬移器无缝切换回槽 A 搬入块 2，同时计算单元消费块 1。第 4 块于 $4 \times 1.29 + 0.28 = 5.44\text{ }\mu\text{s}$ 完成。
+\end{itemize}
+\item 通用 $n$ 块流水公式与槽数边界：由于首块需先搬移，此后每隔较慢阶段的时长交付一块，末块还需收尾计算，因此：
+\end{enumerate}
+
+\[
+T_{\text{pipe}} = t_m + (n - 1)\max(t_m, t_c) + t_c
+\]
+
+本例仅提速约 13.4\%，因为 $t_m = 1.29 > t_c = 0.28$，搬移器从头到尾没有一微秒空闲。此时\textbf{把缓冲槽增加到 3 个或更多（即加大 CUTLASS 中的 \BookCode{num\_stages}）完全无法缩短总时间}，只会白白倍增片上内存占用、减少可驻留 Block 数。多槽流水只在“异步完成延迟长于发射间隔”（如第 4.4.2 节 $L=192, \text{II}=64, t_c=128\text{ tick}$ 需 3 槽填充流水深度）或“搬移耗时存在明显波动”时才有益。
+\end{BookExample}
+
+\BookFigure{figure-05-06}{单槽串行与双槽流水时间线对照（例题 5-5）}
+
+同时需要警惕缓冲空间不足引发的背压（Backpressure）。在 RTX PRO 6000（单 SM 共享内存 100 KB，每块预留 1 KiB）上：若布局重排空间占 32 KiB，外加 3 个 16 KiB 排队槽共需 80 KiB，单 Block 独占时运行顺畅；但若试图在同 SM 驻留两个 Block 隐藏访存延迟，每个 Block 仅分得 $(100 - 2)/2 = 49\text{ KiB}$，扣除 32 KiB 重排区后只剩单个 16 KiB 输入槽，搬移器必须等待计算彻底释放槽位才能发下一块，下游排堵会反向阻塞上游搬移进度。
+
+\subsection{FlashAttention：为什么 Softmax 不能直接融合？在线算法如何演化}
+
+逐元素激活链之所以可以直接融合，是因为每个位置的输出只看自己。可一遇到大模型里占比极高的自注意力计算 $S = QK^T / \sqrt{d}$、$P = \text{Softmax}(S)$、$O = PV$，直接融合就会卡住。
+
+先算一笔传统拆开写的流量账：取单头序列长 $L = 8192$、头维度 $d = 128$，BF16 下输入 $Q, K, V$ 与输出 $O$ 各占 $8192 \times 128 \times 2 = 2\text{ MiB}$（总有效读写仅 8 MiB）。若把中间分数矩阵 $S$ 与概率矩阵 $P$ 按 FP32 完整写入显存再读出，每张矩阵大小达 $8192 \times 8192 \times 4 = 256\text{ MiB}$，一写一读合计制造了 $2 \times 2 \times 256 = 1,024\text{ MiB} = 1\text{ GiB}$ 的冗余显存流量，是原始输入输出体积的 128 倍。对比图直观展示了传统全矩阵物化与 FlashAttention 沿 $K_j, V_j$ 滑动分块的几何差异：
+
+\BookFigure{figure-05-20}{矩阵分块视角：传统 L$\times$L 物化与 FlashAttention 滑动分块对比}
+
+为什么不把 \BookCode{QK\textasciicircum{}T -> Softmax -> PV} 像 \BookCode{SiLU -> Mul} 那样直接逐片融合掉？障碍来自两处：第一，Softmax 的归一化分母 $\sum_{j=1}^L \exp(s_j)$ 需要遍历\textbf{一整行全部 $L$ 个分数}才能确定，算完第 1 块时根本不知道整行的总分母是多少；第二，为了防止指数运算溢出，标准 Softmax 必须先减去整行最大值，而遍历第 1 块时也不知道后面会不会出现更大的分数。
+
+FlashAttention（由 Tri Dao 等人于 2022 年提出）的核心洞察是按以下两步演化破解上述两道障碍：
+
+第一步：先看忽略溢出的朴素分块版（为什么本来就可以拆块算）。如果不减最大值，对于第 $i$ 行查询，第 $j$ 个位置的输出权重正比于未归一化的指数 $e^{s_j}$。由于乘法对加法满足分配律，整行输出本质上就是一个“分子（值向量加权和）除以分母（指数和）”的比值：
+
+\[
+O_i = \frac{\sum_{j=1}^L e^{s_j} V_j}{\sum_{j=1}^L e^{s_j}}
+\]
+
+只要分别用两个局部累加器保存已经扫过的分母和 $\ell_{\text{raw}} = \sum e^{s_j}$ 与分子和 $u_{\text{raw}} = \sum e^{s_j} V_j$，每来一个新块只需把新块的贡献直接累加进去，扫完所有块后再统一除一次 $\ell_{\text{raw}}$ 即可，完全不需要留存旧分数 $s_j$！
+
+第二步：为什么必须引入动态最大值 $m$（数值稳定的 Online Softmax）？上述朴素版在计算机上会立刻崩溃：FP32 浮点数最大只能表示约 $3.4 \times 10^{38}$（即 $e^{88.7}$），只要注意力点积分数出现 $s_j > 88.7$，直接求 $e^{s_j}$ 就会上溢变成 \BookCode{Inf}，整行结果彻底报废。为此，工程中必须先减去最大值再求指数。假设处理完前一块时已知的局部最大值为 $m$，我们保存的是以 $m$ 为参考基准缩放后的统计量：
+
+\[
+\ell = \sum_{j \in \text{old}} \exp(s_j - m), \qquad u = \sum_{j \in \text{old}} \exp(s_j - m) V_j
+\]
+
+当下一个 $K, V$ 块到来时，设当前整片已见范围的新最大值为 $m' = \max(m, \max_{j \in \text{new}} s_j)$。为了让旧块累加进来的每一项与新块处于同一个指数基准 $m'$ 下，注意到 $\exp(s_j - m') = \exp(s_j - m) \cdot \exp(m - m')$，这意味着无需回头重读旧分数，只需将旧累加器 $\ell$ 与 $u$ 同步乘以一次修正缩放系数 $r = \exp(m - m')$，再加上新块贡献即可：
+
+\[
+m' = \max(m, \max_j s_j), \quad r = \exp(m - m'), \quad p_j = \exp(s_j - m')
+\]
+
+\[
+\ell' = r \ell + \sum_j p_j, \quad u' = r u + \sum_j p_j V_j
+\]
+
+当全部 $K, V$ 块扫描结束后，再在最后执行一次 $O_i = u / \ell$ 并写回显存。每处理完一块，其局部分数与概率槽立即腾空给下一块复用，彻底消除了 1 GiB 的中间显存流量。
+
+\BookFigure{figure-05-10}{传统三段式注意力与 FlashAttention 片上在线归约架构对比}
+
+\begin{BookExample}{例题 5-6：在线 Softmax 标量合并验证与 99 KB 共享内存下的分块权衡}
+\begin{enumerate}
+\item 标量合并验证：设某行只有两个元素，分数为 $[0, \ln 2]$、对应值为 $[1, 3]$，逐块输入。
+\begin{itemize}
+\item 第 1 块（$s_0 = 0, V_0 = 1$）：$m = 0$，$\ell = \exp(0 - 0) = 1$，$u = 1 \times 1 = 1$。
+\item 第 2 块（$s_1 = \ln 2, V_1 = 3$）：新最大值 $m' = \max(0, \ln 2) = \ln 2$，基准修正因子 $r = \exp(0 - \ln 2) = 1/2$，新元素权重 $p_1 = \exp(\ln 2 - \ln 2) = 1$。更新得 $\ell' = \frac{1}{2}\times 1 + 1 = 1.5$，$u' = \frac{1}{2}\times 1 + 1 \times 3 = 3.5$，最终输出 $u' / \ell' = 3.5 / 1.5 = 7/3$。这与全量一次算出权重比 $e^0 : e^{\ln 2} = 1 : 2$（即 $(1\times 1 + 2\times 3)/(1+2) = 7/3$）完全一致。
+\end{itemize}
+\item 99 KB 共享内存下的块大小权衡：取 RTX PRO 6000 单 Block 共享内存上限 \BookCode{99 KB = 101,376 bytes}，$L = 8192, d = 128$（BF16）。片上同时驻留 $a$ 行 $Q$（$2ad$ B）与对应 FP32 输出累加器（$4ad$ B），$K$ 与 $V$ 分阶段复用同一份 $b \times d$ 槽（$2bd$ B），分数与概率复用同一份 $a \times b$ FP32 临时槽（$4ab$ B），再为每行统计量 $(m, \ell, m_{\text{new}})$ 预留 3 个 FP32 值（$12a$ B），总空间受限于：
+\end{enumerate}
+
+\[
+S = 2ad + 2bd + 4ab + 4ad + 12a = a(6d + 4b + 12) + 2bd \le 101,376
+\]
+
+每次完整扫描 $K$ 和 $V$ 需读 4 MiB（外加一次 $Q$ 读和 $O$ 写共 4 MiB），代入 $d = 128$ 比较三种 $K/V$ 块行数 $b$：
+
+\begin{BookShortTable}
+\begin{tabular}{B{0.16463} B{0.22087} B{0.21465} B{0.20162} B{0.19824}}
+\toprule
+\textbf{K/V 块行数 $b$} & \textbf{最大可容纳 Q 行数 $a$} & \textbf{完整扫描 K/V 次数 $\lceil 8192/a \rceil$} & \textbf{跨接口总读写量} & \textbf{在线状态块对更新次数} \\
+\midrule
+1 & $\lfloor (101376 - 256)/784 \rfloor = 128$ & $\lceil 8192/128 \rceil = 64$ 次 & $64 \times 4 + 4 = 260\text{ MiB}$ & $64 \times 8192 = 524,288$ 次 \\
+64 & $\lfloor (101376 - 16384)/1036 \rfloor = 82$ & $\lceil 8192/82 \rceil = 100$ 次 & $100 \times 4 + 4 = 404\text{ MiB}$ & $100 \times 128 = 12,800$ 次 \\
+128 & $\lfloor (101376 - 32768)/1292 \rfloor = 53$ & $\lceil 8192/53 \rceil = 155$ 次 & $155 \times 4 + 4 = 624\text{ MiB}$ & $155 \times 64 = 9,920$ 次 \\
+\bottomrule
+\end{tabular}
+\end{BookShortTable}
+
+把 $b$ 从 64 缩成 1 虽少读 144 MiB，但在线状态更新次数激增 41 倍（至 524,288 次），且单行内积无法满足 Tensor Core 矩阵指令最小形状，实际运行会慢得多。
+\end{BookExample}
+
+后续的 FlashAttention-2 改进了 Warp 间任务分配、减少共享内存中间交换；FlashAttention-3 利用 Hopper TMA 与 WGMMA 异步流水让搬移、矩阵乘和 Softmax 重叠；FlashAttention-4 针对 Blackwell 指数单元瓶颈协同优化了多阶段流水。本书在 RTX PRO 6000（单头 $L=8192, d=128$ BF16 因果注意力，CUDA Graph 消除主机发射干扰）实测下：
+
+\begin{BookShortTable}
+\begin{tabular}{B{0.22401} B{0.23291} B{0.16469} B{0.16052} B{0.21787}}
+\toprule
+\textbf{PyTorch 后端（\BookCode{SDPA} 同一接口）} & \textbf{执行方式} & \textbf{单次热缓存耗时} & \textbf{加速比} & \textbf{新增显存峰值（输出 + 工作区）} \\
+\midrule
+\BookCode{SDPBackend.MATH} & 通用算子拼接，显存物化 $S$ 和 $P$ & 约 2.64 ms & 1.0$\times$（基线） & 约 848 MiB \\
+\BookCode{SDPBackend.FLASH\_ATTENTION} & 片上分块 + 在线 Softmax + 算子融合 & 约 79.5 $\mu$s & 约 33.2$\times$ & 约 22.2 MiB（降低 97.4\%） \\
+\bottomrule
+\end{tabular}
+\end{BookShortTable}
+
+\section{编译器：表达、变换与选择}\label{sec:5.4}
+
+现代大模型包含数十种算子与上百种动态形状，手工逐一试探分块尺寸、融合位置与缓冲槽数并不可行。回到第 5.3.1 节的三步激活链（SiLU $\to$ 逐元素乘法 $\to$ 量化）：两处相邻边界可以各自独立或合并，共有 4 种切分方案；如果一条算子链包含 10 个相邻算子，仅融合边界就有 $2^9 = 512$ 种划分，再乘上分块尺寸、存储布局和双缓冲槽数，手工枚举绝无可能。更重要的是，这些选择彼此耦合：合并两步算子虽然能消除中间张量向显存的写回，却会增大片上同时保有的临时数据量，从而迫使矩阵块缩水或 SM 驻留数下降。因此，算子编译器必须能同时表达“算什么、按什么顺序算、数据放在哪一级存储”，再依靠依赖合法性检查、容量裁剪与成本估计完成系统化筛选。
+
+\subsection{用循环变换表达分块与融合：为什么只记录算子名不够？}
+
+以融合运算 $Y = \text{SiLU}(AW)$（沿用 $M=1024, K=4096, N=12288$，FP32 累加，舍入为 BF16 后计算 SiLU）为例。最直觉的参考程序先跑完三层循环产出完整 24 MiB 的中间矩阵 $C$ 并写回显存，再启动两层循环重读 $C$ 计算 SiLU：
+
+\begin{BookListing}
+for i in range(M):
+    for j in range(N):
+        acc = 0.0
+        for k in range(K):
+            acc += A[i, k] * W[k, j]
+        C[i, j] = round_to_bf16(acc)    # 先产出完整 24 MiB 中间矩阵
+
+for i in range(M):
+    for j in range(N):
+        Y[i, j] = silu(C[i, j])         # 下一轮重新从显存读取 C
+\end{BookListing}
+
+要让两段循环合并且放进片上局部存储，编译器使用四项基础调度原语重构上述代码：
+\begin{itemize}
+\item \BookCode{split}：把单个循环维度拆成“块号”与“块内坐标”（例如令 $i = 64 i_o + i_i$），把 1024 行切为 16 个行块、12288 列切为 192 个列块（构成 64$\times$64 输出 Tile），再把 \BookCode{K = 4096} 按 32 切为 128 个归约块；
+\item \BookCode{reorder}：重排循环层级，将外层输出块坐标 $(i_o, j_o)$ 移到最外层，归约块 \BookCode{k\_o} 放在中间，块内小循环留在最内层；
+\item \BookCode{compute\_at}：规定“生产者算子”嵌入“消费者算子”的哪一层循环内执行，直接锁定临时缓冲区的创建与释放时机；
+\item \BookCode{fuse}：把二维输出块坐标 \BookCode{(16, 192)} 合并为一维编号 \BookCode{[0 .. 3071]}，均匀映射给加速器的线程块网格。
+\end{itemize}
+
+经过上述四项变换后，程序结构变为：
+
+\begin{BookListing}
+for io in range(ceil_div(M, BM)):
+    for jo in range(ceil_div(N, BN)):
+        acc = zeros_fp32(BM, BN)            # 16 KiB 累加器：保留至全部 128 次 ko 结束
+        for ko in range(ceil_div(K, BK)):
+            a = load_tile(A, io, ko, BM, BK) # 4 KiB：单次 ko 计算完即覆盖释放
+            w = load_tile(W, ko, jo, BK, BN) # 4 KiB：单次 ko 计算完即覆盖释放
+            matmul_accumulate(acc, a, w)
+        c = round_to_bf16(acc)               # 保留标准规定的数值舍入格式
+        store_tile(Y, io, jo, silu(c))       # 就地执行 SiLU 后写出 Y，省去 48 MiB 往返
+\end{BookListing}
+
+这段代码的缩进深度精确标出了各张量的生命周期：\BookCode{a} 和 \BookCode{w} 位于 \BookCode{ko} 循环内部，每轮只占 4 KiB，算完当前步即可换入下一块；\BookCode{acc} 位于 \BookCode{ko} 循环之外，必须在全部 128 轮归约期间常驻片上 16 KiB；而 \BookCode{silu} 通过 \BookCode{compute\_at} 嵌入 \BookCode{jo} 循环内部、\BookCode{ko} 循环结束之后，因为此时当前输出块所需全部 4,096 个累加值已就绪，完全不必等待其他输出块算完就能就地完成激活并写出 \BookCode{Y}，省下了 \BookCode{C} 的 24 MiB 写出与 24 MiB 重读。
+
+更进一步，计算位置的选择本身就是“保存复用”与“按块重算”之间的权衡：如果把生产者放到最外层，会先算出完整结果供所有后续块共享，减少重算但增大显存读取；若嵌入消费者内层分块中且多个输出块都要用到同一份上游结果，则会在每个消费块内重复计算该前置部分。这正是 Halide（提出算法与调度分离）与 TVM / TensorIR（张量级调度原语系统）共同依赖的核心表达逻辑。
+
+\subsection{依赖与舍入如何限制变换：为什么这些顺序绝不能动？}
+
+调度原语赋予了编译器极高的重排自由度，但也极易在不经意间改写数学语义。编译器在变换前必须先守住两类合法性边界：归约依赖与统计量完整性不可破坏，浮点舍入与量化极值作用域不可提前。
+
+以两个极简部分和为例说明为什么绝对不能把 \BookCode{silu} 移入 \BookCode{ko} 累加循环内部：设某个输出元素的两段部分和分别是 +1 与 -1。按原式先完整求和再激活，结果为 $\text{SiLU}(1 + (-1)) = \text{SiLU}(0) = 0$；一旦为了“更早消化数据”把激活推进 \BookCode{ko} 循环内部变成先分别激活再相加，结果会变成 $\text{SiLU}(1) + \text{SiLU}(-1) \approx 0.4621$，数学函数已经被彻底改变。同样道理也适用于第 5.3.3 节的 FlashAttention 分块归约：假设前两块各自只有一个分数 1 和 3，如果每块都丢掉未归一化的指数和直接只保留局部输出，后续根本无法判断整行应给两块分配 \BookCode{1:2} 还是 \BookCode{2:1} 的权重，因此必须额外维护 $(m, \ell, u)$ 这组充足统计量。此外，中间数据放在“片上寄存器”还是“片外显存”属于存储放置决策，而是否执行 \BookCode{round\_to\_bf16} 属于数值定义决策：只要原定义规定矩阵乘累加后先舍入到 BF16 再送入激活，融合进寄存器后仍须保留这一步 \BookCode{round\_to\_bf16}。
+
+动态低精度量化同样对循环移动划出了清晰边界：
+
+\BookFigure{figure-05-22}{编译器合法性检查的两条边界：归约非线性与整行量化顺序}
+
+\begin{BookExample}{例题 5-7：整行 FP8（E4M3FN）动态量化 Scale 如何禁止提前分块？}
+
+设定：某行包含 256 个元素，均分为块 0 与块 1（各 128 元素）。块 0 首元素为 1、块 1 首元素为 10，其余均为 0。计算规则规定按整行最大绝对值确定 FP8（E4M3FN 格式：1 位符号、4 位指数、3 位尾数，最大有限值为 448）缩放因子 $\text{scale} = \max(|x|) / 448$，舍入到可表示值并反量化后，与首位为 1 其余为 0 的权重做点积。
+
+逐步核算：
+\begin{enumerate}
+\item 合法顺序（先扫完整行定 Scale，再量化各块）：整行最大值为 10，第 0 项缩放为 $1 \times \frac{448}{10} = 44.8$。E4M3FN 在 \BookCode{[32, 64)} 区间步长为 4（可精确表示 40, 44, 48），故 44.8 舍入为 44，反量化结果为 $44 \times \frac{10}{448} = \frac{55}{56} \approx 0.9821$。
+\item 非法流式提前量化（算完块 0 就按局部最大值量化）：读完块 0 时局部最大值为 1，第 0 项映射为 $1 \times 448 = 448$（精确表示），反量化仍为 1.0000。即便后读到块 1 的 10，第 0 项也无法回头经历 \BookCode{44.8 -> 44} 的量化舍入，最终结果产生 $1/56 \approx 1.79\%$ 的偏差。
+\end{enumerate}
+
+结论：不同输出元素之间可以并行，但同一输出的归约次序以及按整行最大值确定的量化范围属于算子定义，必须在两遍扫描（先求整行最大，再分块量化，因此片上装不下整行时会引发类似 444 MiB 与 620 MiB 的访存边界差）中严格保留。
+\end{BookExample}
+
+\subsection{多面体自动调度（AKG / isl）与显式分块编程（TileLang-Ascend）}
+
+明确了合法边界后，现代编译器在把张量计算映射到硬件指令与片上缓冲时演化出两条互补路线：以华为开源编译器 AKG（Automatic Kernel Generation，面向昇腾 NPU 等架构）为代表的多面体自动调度，以及以北大与微软联合提出的 TileLang 为代表的显式分块编程。下面用同一个固定计算对比它们究竟是如何把数学循环一步步变成片上代码、以及为什么这样设计。
+
+设定计算 $C = AB$（$4096 \times 4096$，输入 $A, B$ 为 BF16 占 \BookCode{2 B/元素}，累加输出 $C$ 为 FP32 占 \BookCode{4 B/元素}），总计算量固定为 $F = 2 \times 4096^3 \approx 137.4\text{ GFLOPs}$。
+
+最直接的朴素三层循环如果每个元素都从片外读取操作数，总输入读取量高达 $4096^2 \times 4096 \times (2 + 2) = 256\text{ GiB}$；应用输出驻留分块 $BM = BN = 64, BK = 32$ 后，总共切出 $64 \times 64 = 4,096$ 个输出块，每个块沿 $K$ 迭代 $4096 / 32 = 128$ 轮，每轮仅加载 \BookCode{64$\times$32$\times$2 = 4 KiB} 的 $A$ 块与 4 KiB 的 $B$ 块，总输入读取量从 256 GiB 剧降 64 倍至 $4096 \times 128 \times 8\text{ KiB} = 4\text{ GiB}$（最终写回 $C$ 占 $4096^2 \times 4 = 64\text{ MiB}$），代价仅是每个块留驻 \BookCode{64$\times$64$\times$4 = 16 KiB} FP32 累加器。
+
+\textbf{路线一：华为 AKG 如何用 \BookCode{isl schedule} 自动推演计算与片上搬移？}
+
+新手常把 \BookCode{isl}（Integer Set Library）误解为“一张挑块大小的调优表”，实际上它是一套用整数集合和线性约束给每一次计算分配时间坐标的数学工具。在循环体里，每一次最内层乘加并非铁板一块，而是编号具体的语句实例 $S(i, j, k)$（例如 $S(17, 29, 4)$ 专门指计算 $A[17,4] \times B[4,29]$ 的那一次乘加），所有合法实例共同构成迭代域：
+
+\[
+D = \{S(i, j, k) \mid 0 \le i < 4096,\; 0 \le j < 4096,\; 0 \le k < 4096\}
+\]
+
+\BookCode{isl schedule} 的核心工作，就是给每个实例 $S(i, j, k)$ 重新分配一个整数坐标向量，并规定按该坐标的 \textbf{字典序（Lexicographic Order）} 依次执行：
+\begin{itemize}
+\item 原始三层循环对应恒等时间映射 $S(i, j, k) \mapsto (i, j, k)$；
+\item 分块后的调度把同一个 $S(i, j, k)$ 映射成六维准仿射坐标（线性组合称为“仿射”，带整数除与取模的分块坐标称为“准仿射”）：
+\end{itemize}
+
+\[
+S(i, j, k) \mapsto \left( \lfloor i/64 \rfloor,\; \lfloor j/64 \rfloor,\; \lfloor k/32 \rfloor,\; i \bmod 64,\; j \bmod 64,\; k \bmod 32 \right)
+\]
+
+前三个坐标正是块索引 $(i_o, j_o, k_o)$，后三个坐标是块内索引 $(i_i, j_i, k_k)$。只要按这组新坐标的字典序执行，程序就会自动先固定一个 64$\times$64 输出块、跑完它的 128 个 $K$ 块、再进入块内元素计算，期间每个数组下标与数学含义分毫不改，编译器还能顺着字典序静态检查是否破坏了 $(i, j)$ 的归约累加依赖。
+
+在 AKG 内部，这组坐标映射被组织成直观的\textbf{调度树（Schedule Tree）}：根节点 \BookCode{Domain \{S(i,j,k)\}} 声明有哪些实例存在，外层 \BookCode{Band \{io, jo, ko\}} 排序块级循环，内层 \BookCode{Band \{ii, jj, kk\}} 排序块内乘加（多算子融合子图还会插入 \BookCode{Sequence} 表达先后、\BookCode{Filter} 挑选语句、\BookCode{Extension} 把生产者块接入消费者块）。最关键的一步，是编译器顺着这棵调度树直接推导出\textbf{从全局显存到片上缓冲区的坐标映射}：
+
+\[
+A_{L1}[i_o, k_o, i_i, k_k] \leftarrow A[64 i_o + i_i,\; 32 k_o + k_k], \qquad B_{L1}[k_o, j_o, k_k, j_j] \leftarrow B[32 k_o + k_k,\; 64 j_o + j_j]
+\]
+
+\[
+C_{L0}[i_i, j_j] \leftarrow \sum_{k_k} A_{L0}[i_i, k_k]\, B_{L0}[k_k, j_j]
+\]
+
+左侧是片上局部缓冲（L1 / L0）内的相对坐标，右侧是全局显存里的真实地址。通过这三行推导，编译器无需人工手算即可自动核验 $A_{L1}, B_{L1}$ 各需 4 KiB（开启双缓冲后各倍增至 8 KiB）、$C_{L0}$ 需 16 KiB，随即自动插好缓冲分配、异步搬移与硬件同步标志。用 Halide / TVM 风格可以等价写成如下两段式表达（先把数学关系与循环调度分开，再用 \BookCode{cache\_read / cache\_write / compute\_at} 提升片上存储）：
+
+\begin{BookListing}
+# 1. compute：纯数学定义
+C[i, j] = sum(k, A[i, k] * B[k, j])
+
+# 2. schedule：循环坐标与片上存储提升位置
+io, ii = split(i, factor=64); jo, jj = split(j, factor=64); ko, kk = split(k, factor=32)
+reorder(io, jo, ko, ii, jj, kk)
+A_L1 = cache_read(A, "L1"); B_L1 = cache_read(B, "L1"); C_L0 = cache_write(C, "L0C")
+compute_at(A_L1, ko); compute_at(B_L1, ko); compute_at(C_L0, jo)
+\end{BookListing}
+
+\BookFigure{figure-05-21}{AKG / isl 多面体调度：从迭代域坐标映射、调度树到片上缓冲区}
+
+\textbf{路线二：TileLang-Ascend 如何把同一份调度直接写成块级数据流？}
+
+与 AKG 依靠多面体自动推导相反，TileLang（2025 年提出，2026 年 DeepSeek 开源 \BookCode{TileKernels} 基于它实现 MoE、FP8/FP4 与注意力算子并合入华为昇腾后端，配合 \BookCode{tilelang-ascend} 对接 Ascend C/PTO 与 AscendNPU IR）选择由程序员在 Python 中显式写出“多级片上缓冲分配 + 块级拷贝 + 软件流水”，仅保留核函数映射、布局标注与同步的半自动调度。同一份 $C = AB$ 在 TileLang-Ascend 中的核心骨架如下：
+
+\begin{BookListing}
+with T.Kernel(core_num, is_npu=True) as (cid, _):
+    A_L1 = T.alloc_L1((stages, BM, K_L1), "float16")
+    B_L1 = T.alloc_L1((stages, K_L1, BN), "float16")
+    A_L0 = T.alloc_L0A((stages, BM, BK), "float16")
+    B_L0 = T.alloc_L0B((stages, BK, BN), "float16")
+    C_L0 = T.alloc_L0C((BM, BN), "float32")
+    for ko1 in T.Pipelined(ceil_div(K, K_L1), num_stages=stages):
+        T.copy(A[...], A_L1[ko1 % stages, :, :])
+        T.copy(B[...], B_L1[ko1 % stages, :, :])
+        for ko0 in T.serial(ceil_div(K_L1, BK)):
+            T.copy(A_L1[ko1 % stages, ...], A_L0[ko0 % stages, ...])
+            T.copy(B_L1[ko1 % stages, ...], B_L0[ko0 % stages, ...])
+            T.mma(A_L0[ko0 % stages, ...], B_L0[ko0 % stages, ...], C_L0, init=(ko1 == 0 and ko0 == 0))
+    T.copy(C_L0, C[...])
+\end{BookListing}
+
+可以看到，这段程序与前面的 \BookCode{isl schedule} 表达的是完全相同的硬件物理活动：ko1 对应搬入外层 L1 缓冲的第一级 $K$ 切分，ko0 对应喂入矩阵单元 L0A/L0B 寄存器的内层 $K$ 切分，\BookCode{stages} 槽位配合 \BookCode{T.Pipelined} 实现搬移与 \BookCode{T.mma}（Cube 运算）的重叠，而 \BookCode{C\_L0} 跨越全部归约轮次保留部分和直到最后写回。两者的核心对照如下：
+
+\begin{BookShortTable}
+\begin{tabular}{B{0.22088} B{0.36295} B{0.41617}}
+\toprule
+\textbf{编译核心环节} & \textbf{isl / AKG（自动多面体调度）} & \textbf{TileLang-Ascend（显式分块编程）} \\
+\midrule
+输出分块划分 & 仿射调度映射中的 $\lfloor i/BM \rfloor, \lfloor j/BN \rfloor$ & \BookCode{T.Kernel} 核坐标映射与外层 Tile 坐标 \\
+$K$ 维多级分块 & $\lfloor k/BK \rfloor$ 与块内余数坐标 & ko1（L1 级）与 ko0（L0 级）显式两层循环 \\
+输入区域推导 & 从循环体内数组下标自动分析切片边界 & 通过 \BookCode{T.copy} 直接写明源切片与目标缓冲 \\
+片上存储分配 & 编译 Pass 自动提升张量至 UB / L1 / L0 并规划槽位 & 显式声明 \BookCode{alloc\_L1} / \BookCode{alloc\_L0A} / \BookCode{alloc\_L0B} / \BookCode{alloc\_L0C} \\
+流水与同步生成 & 依据数据依赖与硬件描述自动插双缓冲与 Flag & \BookCode{T.Pipelined(..., num\_stages)} 配合自动或手动同步 \\
+\bottomrule
+\end{tabular}
+\end{BookShortTable}
+
+之所以同时存在这两条路线，是因为自动化与可控性各有适用边界：面对形状与图结构规则的标准子图，多面体编译无需手写多层缓存搬移即可跨架构迁移；而遇到 MLA、稀疏索引或极端硬件特性压榨时，TileLang 允许算子工程师显式锁定 L1/L0 布局与双缓冲深度，避免自动推导错过最优排布。
+
+\subsection{成本估计、自动调优与形状调用比例反转}
+
+无论是自动调度还是显式分块，编译器面对的合法候选空间依然极其庞大。例如把第 5.2.2 节的 64$\times$64 与 128$\times$128 矩阵方案从单缓冲改为双缓冲后，输入槽位占用翻倍，两者的片上工作集分别膨胀到 32 KiB 与 96 KiB，RTX PRO 6000 单 SM 可驻留块数相应由 4 块与 1 块变为 3 块与 1 块；若把累加器改放寄存器而非共享内存，还须像第 5.1.5 节那样分别校验两类不能互借的容量。工程中编译器严格按以下五步把候选收敛到最终程序：
+
+\begin{BookShortTable}
+\begin{tabular}{B{0.23222} B{0.39868} B{0.36910}}
+\toprule
+\textbf{选择步骤} & \textbf{本章矩阵算例填报内容} & \textbf{排除或筛选依据} \\
+\midrule
+1. 固定目标 & 输入形状、数值精度、允许误差、线上调用频数 & 确保在相同数学工作与真实负载下对比 \\
+2. 列出候选 & 分块大小（tile）、循环顺序、缓冲槽数、融合边界 & 编译器与目标硬件指令集是否支持 \\
+3. 检查可行性 & 共享内存、寄存器数量、线程数、地址对齐与依赖合法性 & 依据编译资源报告与正确性校验直接剪枝 \\
+4. 估计时间 & 理论计算量、跨接口有效读取量、发射与重排代价 & 估算各资源服务时间与关键路径，确定测试次序 \\
+5. 实测并选择 & 代表性形状耗时、延迟波动以及完整算子链性能 & 最小化目标负载总成本，并保留备选候选 \\
+\bottomrule
+\end{tabular}
+\end{BookShortTable}
+
+在实际测试中，哪怕仅仅调整分块大小，实测耗时也可能剧烈变化（例如在 RTX PRO 6000 上的矩阵转置测试中，块大小从 16$\times$16 扩大至 32$\times$32 后单块元素数增至 4 倍并改善了合并访问与同步密度，实测耗时从 7.9 $\mu$s 降至 2.9 $\mu$s，提速约 2.7 倍）。此外，无论是 TVM 的传统自动调优，还是能够调用编译与测试工具的代码生成 Agent 搜索，\textbf{评价对象都必须是最终编译出的可执行程序，而不是源码层面的单算子循环}：因为编译器可能将源码里看似独立的多段代码融合成同一个 Kernel。
+
+调优的最终胜负不仅取决于内核本身的快慢，更取决于线上不同输入形状的真实调用分布比例。
+
+\begin{BookExample}{例题 5-8：输入形状的调用比例如何翻转最终实现的选择？}
+
+设定：某算子常遇形状 A 与形状 B。原实现处理 A 和 B 各耗时 10 $\mu$s；新实现把形状 A 压到 5 $\mu$s，却让形状 B 慢到 20 $\mu$s。
+
+逐步核算：
+\begin{enumerate}
+\item 若 A、B 各出现一次：原方案共耗 $10 + 10 = 20\text{ }\mu\text{s}$，新方案共耗 $5 + 20 = 25\text{ }\mu\text{s}$，反而慢了 25\%。
+\item 设形状 A 的调用占比为 $p \in [0, 1]$，新实现单次平均耗时为：
+\end{enumerate}
+
+\[
+T_{\text{new}}(p) = 5p + 20(1 - p) = 20 - 15p \text{ }\mu\text{s}
+\]
+
+令 $20 - 15p < 10$，解得临界比例 $p > 10/15 = 2/3 \approx 66.7\%$。只有当 A 占全部调用的三分之二以上时，新实现在总体平均上才更快（例如 A 占 \BookCode{100 : 1} 时总耗从 1,010 $\mu$s 降至 520 $\mu$s，加速 1.94 倍）。
+\end{BookExample}
+
+如果按形状分别路由挑选不同实现，还须计入额外分支判断的代价；而寻找这些最优调度方案本身花费的编译与实测时间，则构成了运行时必须考虑的准备成本。
+
+\section{运行时：提交、重放与动态形状}\label{sec:5.5}
+
+编译器为每种算子和子图准备了高效的内核实现，但真实在线推理中请求的批大小和序列长度每一步都在变化。当底层 Kernel 执行时间被不断压低后，第 5.1 节展示过的主机准备、调度发射与跨 Kernel 等待间隙就会成为新的端到端瓶颈，这需要运行时在提交重叠、计算图重放、动态形状编译摊销以及设备侧块级调度上继续压缩开销。
+
+\subsection{主机准备与加速器计算的重叠：为什么 GPU 变快后反而大多数时间在空等？}
+
+在理想流水线下，加速器执行第 $i$ 阶段计算的同时，CPU 主机同步为第 $i+1$ 阶段检查形状、准备页表索引与元数据。如果下一阶段的准备工作可以提前完成，两侧就能重叠推进；可一旦主机准备比加速器计算更慢，无论把显卡算力升级多少倍，加速器都只能在阶段交接处等待主机。
+
+\begin{BookExample}{例题 5-9：加速器计算提速 4 倍后，主机准备如何成为新的整体瓶颈？}
+
+设定：模型前向包含 100 段连续任务，每段初始主机准备与加速器计算各需 20 $\mu$s，两端独立并行且缓冲充足。
+
+逐步核算：
+\begin{enumerate}
+\item 纯串行（算完一段再准备下一段）：$100 \times (20 + 20) = 4,000\text{ }\mu\text{s}$。
+\item 标准流水（准备第 $k+1$ 段与计算第 $k$ 段重叠）：首段准备 20 $\mu$s 后，每 20 $\mu$s 完成一段，总计 $20 + 100 \times 20 = 2,020\text{ }\mu\text{s}$。
+\item GPU 算力升级将每段计算缩至 5 $\mu$s，主机准备仍为 20 $\mu$s：流水节奏受限于最慢的主机准备阶段，主机连续跑完 100 段后 GPU 再花 5 $\mu$s 收尾，总计 $100 \times 20 + 5 = 2,005\text{ }\mu\text{s}$！GPU 快了 4 倍，端到端只快了 15 $\mu$s（仅 0.75\%），加速器 75\% 的时间处于空等。
+\item 同步把主机准备压缩到 5 $\mu$s：总耗时才会真正降至 $5 + 100 \times 5 = 505\text{ }\mu\text{s}$。
+\end{enumerate}
+\end{BookExample}
+
+\BookFigure{figure-05-23}{主机准备与加速器计算流水对比（例题 5-9 前 4 段）}
+
+自回归推理中的难点在于“并非所有准备都能提前”：构建下一轮动态批处理（每步都可能有请求到达或退出）、更新结构化输出语法状态机以及判断终止条件，都必须等待上一轮选出 token 后才能确定结果。因此，运行时只能优先把不依赖采样结果的准备移到上一轮计算期间（异步处理输出、提前准备通用计划），同时尽可能压缩每次准备的绝对工作量。
+
+vLLM 在 2024 年 9 月发布 v0.6.0 前后的对比，是这一规律的真实写照：剖析发现单张 H100 运行 Llama 3 8B 时，单步耗时中 API 服务器占 33\%、调度器占 29\%，GPU 真正执行模型仅占 38\%，原因在于 API 协程与推理调度挤在同一个 Python 进程里争抢全局解释器锁（GIL），迫使硬件有超过六成时间在空等主机。vLLM v0.6.0 未改动任何 Kernel 与硬件，仅通过三项运行时改进（把 API 服务拆到独立进程通过消息队列通信去除 GIL 争用、引入多步调度如 --num-scheduler-steps 10 一次调度连续跑多轮以摊薄单步准备开销、以及把输出采样处理改为与下一步计算异步重叠），便将 Llama 3 8B 吞吐提升至 v0.5.3 的 2.7 倍（70B 升至 1.8 倍；同时注意多步调度在并发很低时可能略微拉长新到达请求的首 token 等待）。
+
+\subsection{CUDA Graph：提交收益、输入复制边界与 Plan/Run 分离}
+
+除了消除进程阻塞，当多步 Decode 执行相似计算结构时，重复走框架校验和逐个下发 Kernel 也毫无必要。CUDA Graph 允许运行时先把一串 Kernel 及其依赖提前录成静态图，后续主机每步仅需发射一次 \BookCode{graph launch} 即可让 GPU 重放整张图。
+
+这里必须区分两个极易混淆的概念：\textbf{算子融合减少的是加速器实际执行的 Kernel 数量（以及中间显存读写），而 CUDA Graph 减少的是主机发起提交的次数。} 本书在 3 次连续 FFN 的实测轨迹对照中测得：
+\begin{itemize}
+\item 普通 Eager 提交：主机发起 18 次 Launch，设备执行 18 个 Kernel；
+\item 融合激活链（Eager）：主机减少为 15 次 Launch，设备执行 15 个 Kernel；
+\item 普通提交改用 CUDA Graph：主机只需 3 次 \BookCode{graph launch}，但 GPU 内部仍依次执行全部 18 个节点；
+\item 先融合再启用 CUDA Graph：主机只需 3 次 \BookCode{graph launch}，且设备执行数降为 15 个。
+\end{itemize}
+
+两者是正交工具，分别削减“主机下发开销”与“设备端读写/内核数”。使用 CUDA Graph 时还须注意固定地址约束：图在录制阶段就锁定了输入输出显存指针。如果新产生的输入张量位于动态地址 \BookCode{X}，重放前就必须执行一次设备内部拷贝（D2D）将 \BookCode{X} 搬入图绑定的固定缓冲 \BookCode{G}；一旦输入张量偏大，额外复制消耗的带宽时间就可能抵消甚至反超图重放省下的主机准备时间。
+
+\BookFigure{figure-05-11}{CUDA Graph 重放、算子融合正交关系与固定缓冲输入拷贝路径}
+
+\begin{BookExample}{例题 5-10：多大的输入复制开销会彻底抵消 CUDA Graph 的收益？}
+
+设定：RTX PRO 6000（显存带宽 \BookCode{R = 1,792 GB/s}）上某子图计算耗时 20 $\mu$s。普通逐个提交下主机等待损耗 20 $\mu$s，总计 40 $\mu$s；改为 CUDA Graph 重放后主机准备缩至 5 $\mu$s（原本可省 15 $\mu$s）。若需先执行一次从动态地址 \BookCode{X} 到固定缓冲 \BookCode{G} 的 D2D 拷贝（记输入体积为 $X_{\text{in}}$，D2D 同时发生读源与写目标，总线流量为 $2 X_{\text{in}}$）。
+
+逐步核算：
+\begin{enumerate}
+\item 小输入场景（\BookCode{[256, 4096]} BF16，$X_{\text{in}} = 2\text{ MiB}$）：总读写 $4\text{ MiB} = 4,194,304\text{ bytes}$，复制耗时：
+\end{enumerate}
+
+\[
+T_{\text{copy, 2M}} = \frac{4,194,304}{1.792 \times 10^{12}} \approx 2.34\text{ }\mu\text{s}
+\]
+
+总耗时 $5 + 2.34 + 20 = 27.34\text{ }\mu\text{s}$，比普通提交净省 12.66 $\mu$s。
+
+2. 大输入场景（\BookCode{[2048, 4096]} BF16，$X_{\text{in}} = 16\text{ MiB}$）：总读写 $32\text{ MiB} = 33,554,432\text{ bytes}$，复制耗时：
+
+\[
+T_{\text{copy, 16M}} = \frac{33,554,432}{1.792 \times 10^{12}} \approx 18.72\text{ }\mu\text{s}
+\]
+
+总耗时升至 $5 + 18.72 + 20 = 43.72\text{ }\mu\text{s}$，反而比普通提交慢 3.72 $\mu$s。
+
+3. 精确临界体积：令 $2 X_{\text{in}} / R < 15\text{ }\mu\text{s}$，得：
+
+\[
+X_{\text{in}}^* = \frac{15 \times 10^{-6}\text{ s} \times 1.792 \times 10^{12}\text{ bytes/s}}{2} = 13,440,000\text{ bytes} \approx 12.82\text{ MiB}
+\]
+
+因此捕获计算图时应尽量从张量较窄的边界切入，或让上游算子直接将结果就地写入固定图缓冲 \BookCode{G}。
+\end{BookExample}
+
+复用“规划结果”的另一项核心实践是 Plan 与 Run 分离。推理算子库 FlashInfer 注意到，同一步推理中模型的 36 层共享完全相同的请求长度与 PagedAttention KV 页表位置：如果每层都重新根据请求长度划分任务块、选择内核、分配工作区并把元数据传给 GPU，相当于重复做 36 次相同的规划工作。把生成执行计划的 \BookCode{plan()} 提到层循环外只做一次，层内仅调用兼容 CUDA Graph 的 \BookCode{run()}，本书在 RTX PRO 6000 上的两组对比实验显示，36 层注意力耗时从约 2.0 ms、2.4 ms 分别降至 0.72 ms、0.75 ms，H2D 元数据复制从 144 次锐减到 4 次，设备端实际执行的 Kernel 数量则保持不变（务必注意一旦下一轮请求长度发生变化就必须重新 \BookCode{plan()}，否则按旧长度计算会出错）。
+
+\subsection{动态形状与编译开销：通用、分桶与特化的盈亏平衡}
+
+不同请求和动态批处理下的输入行数几乎每一步都在变化，编译器与运行时主要在三种策略之间做选择：
+\begin{itemize}
+\item 通用实现（Generic）：靠运行期索引判断兼容所有形状，零额外准备但核心硬件效率（MFU）偏低；
+\item 分桶对齐（Bucketing）：将输入补零对齐到少数代表长度，虽然多算了一部分填充空行，但可使用少量的高效率规整内核；
+\item 逐形状特化（Specialization）：为常见形状单独编译最契合的专属代码，稳态最快但准备和编译缓存代价最高。
+\end{itemize}
+
+\begin{BookExample}{例题 5-11：重复执行多少组后，分桶与逐形状特化才能收回准备成本？}
+
+设定：以 10 次 Qwen3-8B 完整 FFN（每行含三支投影共 $6HF = 6 \times 4096 \times 12288 \approx 3.02 \times 10^8\text{ FLOPs}$）为一组调用：含 8 次 256 行、1 次 1,536 行、1 次 2,048 行，有效行数合计 $8 \times 256 + 1536 + 2048 = 5,632$ 行。在 RTX PRO 6000（BF16 稠密峰值 503.8 TFLOP/s）上，通用、分桶（设为 512 与 2048 两个桶，补零后共算 $8 \times 512 + 2048 + 2048 = 8,192$ 行，多算 45.5\%）、逐形状特化的有效吞吐率分别为 100、200、250 TFLOP/s（MFU 约 20\%、40\%、50\%），对应一次性准备时间分别为 100、400、900 ms。
+
+逐步核算：
+\begin{enumerate}
+\item 计算每组稳态执行时间 $T$：
+\begin{itemize}
+\item 通用：$T_{\text{gen}} = \frac{5632 \times 6 \times 4096 \times 12288}{100 \times 10^{12}} \approx 17.01\text{ ms}$
+\item 分桶：$T_{\text{buc}} = \frac{8192 \times 6 \times 4096 \times 12288}{200 \times 10^{12}} \approx 12.37\text{ ms}$（多算 45.5\% 行数，但处理率翻倍后稳态仍更快）
+\item 特化：$T_{\text{spec}} = \frac{5632 \times 6 \times 4096 \times 12288}{250 \times 10^{12}} \approx 6.80\text{ ms}$
+\end{itemize}
+\item 求解总耗时 $T_{\text{total}}(r) = P + rT$ 的交点：
+\begin{itemize}
+\item 分桶反超通用：$400 + 12.37r < 100 + 17.01r \implies r > 300 / 4.64 \approx 64.7$，即第 65 组起分桶胜出；
+\item 特化反超分桶：$900 + 6.80r < 400 + 12.37r \implies r > 500 / 5.57 \approx 89.8$，即第 90 组起特化胜出。
+\end{itemize}
+\end{enumerate}
+
+\begin{BookShortTable}
+\begin{tabular}{B{0.15316} B{0.18758} B{0.17960} B{0.21996} B{0.25970}}
+\toprule
+\textbf{调度策略} & \textbf{一次性准备耗时 $P$} & \textbf{每组稳态耗时 $T$} & \textbf{跑 70 组总耗时（对比结论）} & \textbf{最优适用区间} \\
+\midrule
+通用实现 & 100 ms & 17.01 ms & 约 1.29 s & 1 \textasciitilde{} 64 组 \\
+分桶对齐 & 400 ms & 12.37 ms & 约 1.27 s（70 组最优） & 65 \textasciitilde{} 89 组 \\
+逐形状特化 & 900 ms & 6.80 ms & 约 1.38 s（准备费尚未摊平） & 90 组及以上（或已提前缓存时从第 1 组起） \\
+\bottomrule
+\end{tabular}
+\end{BookShortTable}
+\end{BookExample}
+
+\BookFigure{figure-05-24}{动态形状分桶补零与准备加执行盈亏平衡区间（例题 5-11）}
+
+这条线性公式 $T_{\text{total}}(r) = P + rT$ 也给出了评估编译调优与缓存价值的通用标尺：如果程序已经预先编译并缓存在磁盘或内存中（$P = 0$），特化方案从第 1 组起就是最优解；反之，如果一次自动调优搜索花了 \BookCode{10 分钟}（600 s）只为在单算子上每次省 5 $\mu$s，必须累计运行 $600 / (5 \times 10^{-6}) = 1.2 \times 10^8$ 次（\BookCode{1.2 亿次}）才能回本。在每秒 10,000 次的高频线上服务中这约需 \BookCode{3.3 小时}，而在每秒 100 次的接口上则需要 \BookCode{14 天}，因此昂贵的搜索只值得投入到高频且长期复用的核心形状上。
+
+\subsection{Persistent Kernel：设备侧按块调度与跨 SM 依赖的底线}
+
+即便通过 CUDA Graph 把主机提交压到极低，传统的“每算子一 Kernel”模型依然存在一道粗粒度屏障：后一个算子哪怕只依赖前一个算子的第 0 块结果，也必须等前一个 Kernel 把整个张量全部算完并退出网格后才能开始。以 Mirage Persistent Kernel（MPK）为代表的常驻核函数架构打破了这道壁垒：启动时只发一次 Kernel Launch，把常驻执行引擎留在全部 SM 上，内部通过共享任务队列和轻量完成标志，按 Tile 粒度动态领取任务并立刻向下流转依赖（在低批量 Memory-bound 场景实测可带来约 1.2$\times$ \textasciitilde{} 6.7$\times$ 的延迟压缩）。
+
+用 Qwen3-8B 的 \BookCode{up} 投影接 \BookCode{SiLU} 激活算清块级重叠的精确收益：取 512 个 token，每 64 个 token 拆为 1 块（共 8 块）。按 RTX PRO 6000 规格（503.8 TFLOP/s 矩阵峰值、1,792 GB/s 显存带宽，设矩阵与向量资源独立且缓冲充足）：每块投影（$2 \times 64 \times 4096 \times 12288 \approx 6.44\text{ GFLOPs}$）耗时 12.79 $\mu$s，每块激活（读 2 B + 写 2 B，处理 \BookCode{64$\times$12288$\times$4 = 3.0 MiB}）耗时 1.76 $\mu$s，每次主机 Launch 取 5 $\mu$s：
+\begin{itemize}
+\item 粗粒度两步：等 8 块投影全算完再跑 8 块激活，总耗时 $2 \times 5 + 8 \times (12.79 + 1.76) \approx 126.4\text{ }\mu\text{s}$；
+\item MPK 块级流水：仅 1 次 Launch（5 $\mu$s）；每个任务执行前从共享队列做带返回值 L2 原子加领取任务约 0.15 $\mu$s，完成后跨 SM 一对一写标志交接约 0.37 $\mu$s（每任务增加 0.52 $\mu$s 调度税）。块 0 投影算完立即触发块 0 激活与块 1 投影并行推进，因此总耗时为 $5 + 8 \times (12.79 + 0.52) + (1.76 + 0.52) \approx 113.8\text{ }\mu\text{s}$。
+\end{itemize}
+
+两相比较，省下的 12.6 $\mu$s 源于少了一次 5 $\mu$s Launch 并藏住了前 7 块激活（约 12.3 $\mu$s），再扣去关键路径上 9 个任务边界的调度税（$9 \times 0.52 \approx 4.68\text{ }\mu\text{s}$）。同时需要注意两点结构性制约：第一，流水节拍永远取决于较慢阶段（本例是投影），若一阶段远短于另一阶段，重叠的极限收益就只剩那段短阶段的耗时；第二，每个缓冲槽从投影开始一直占用到激活结束才能释放，一旦后续没有空闲缓冲槽，投影任务也会被反压阻塞。
+
+\BookFigure{figure-05-12}{MPK 设备侧常驻块级调度架构与 8 块流水时序对照}
+
+更重要的是回到第 4.4.4 节确立的物理底线：\textbf{常驻 Kernel 消灭的是主机提交空隙与全张量粗粒度屏障，却无法消除跨 SM 数据依赖本身所需的物理 L2 同步延迟。} 在 RTX PRO 6000 上，CUDA Graph 两个空 Kernel 的边界开销仅约 430 ns，开启 Hopper/Blackwell 硬件特性 PDL（Programmatic Dependent Launch，允许下游 Kernel 在上游完成前提前加载并等待显式网格依赖栅栏）也仍有约 370 ns；而当 \BookCode{batch = 1} 下将 64 个 4096 $\times$ 4096 BF16 矩阵乘串成严格依赖链时（轮换使用 16 个共计 512 MiB 的矩阵以超出 128 MiB L2 容量 4 倍，单乘无依赖受带宽限制耗时约 21 $\mu$s），静态均分给各 SM（固定每 SM 算 21 \textasciitilde{} 22 行）会因等待显存服务最慢的尾部 SM 在每个边界多耗 1.2 \textasciitilde{} 2.3 $\mu$s；改用常驻动态队列让快 SM 多领行后，边界开销可降至 0.74 \textasciitilde{} 1.06 $\mu$s，最终依然收敛于第 4.4.4 节全卡 SM 经 L2 栅栏汇合的物理下界 1.0 $\mu$s。
+
+至此，算子、编译器与运行时的优化武器已经全部就位。最后一节回到真实在线请求，看看把某一项算子跑快几倍后，整条请求究竟能省多少时间。
+
+\section{从局部优化到完整请求}\label{sec:5.6}
+
+工程师最常遇到的困惑是：某个热点算子在微基准里明明跑出了几倍加速，合入线上推理引擎后，端到端请求延迟却几乎没有变化。要解释并预判局部算子优化与完整请求体验之间的落差，不能只看局部倍数，而必须回到依赖图的关键路径和真实请求的阶段占比中算总账。
+
+\subsection{热点占比与关键路径切换}
+
+串联执行阶段遵循第 1 章的 Amdahl 定律：若某热点仅占原请求总时间的比例 $f$，将其加速 $s$ 倍后，整体加速比上限为 $S_{\text{request}} = \frac{1}{(1 - f) + f / s}$。当热点只占 20\% 时，加速到 2 倍总时间降为 \BookCode{0.8 + 0.1 = 0.9}（仅提速 1.11 倍），就算优化至零耗时，整条请求也最多提速 1.25 倍。
+
+而在存在并行分支（如多流并发执行计算与通信、或主机准备与设备计算重叠）的依赖图中，总时间由最长关键路径（Critical Path）决定：
+
+\BookFigure{figure-05-16}{并行依赖图上的关键路径切换与带宽争用反转}
+
+原请求总耗时为 $10 + \max(60, 40) + 10 = 80\text{ }\mu\text{s}$。把分支 A 缩短时，当 A 刚好缩至 40 $\mu$s 即与分支 B 同时完成，这也是单独优化 A 的最大收益拐点；继续把 A 压到 15 $\mu$s（表面省了 45 $\mu$s），由于收尾必须等较慢的分支 B，关键路径已在 40 $\mu$s 处切换给 B，新请求耗时变为 $10 + \max(15, 40) + 10 = 60\text{ }\mu\text{s}$，净收益只有 20 $\mu$s。更需要防范共享资源争用：若分支 A 的新实现靠大量挤占显存带宽才跑进 15 $\mu$s，把并行的分支 B 拖慢到 90 $\mu$s，请求耗时反而增至 $10 + \max(15, 90) + 10 = 110\text{ }\mu\text{s}$。
+
+容量节省与带宽读取节省同样不能直接划等号。对比第 2.3.6 节中的 DeepSeek V4-Flash 与 V4.1 Flash（8K 上下文）：V4.1 Flash 让 38 个全局注意力层共享 4 份全局 KV，确实把全局 KV 驻留容量从 27.455 MiB 降到 6.953 MiB（降为四分之一）；但用到该共享状态的每一层计算注意力时依然要分别读取它，叠加上局部窗口和索引读取后，逐层总逻辑读取量只从 12.556 MiB 降至 11.375 MiB（仅省约 9\%），并且单层读取量反超全局驻留容量本身。到 128K 长度时（全局历史状态与索引读取分别为 65.085 MiB 与 33.422 MiB），由于初始索引层仍须扫描全局，整个 Decode 开销仍随上下文长度增长；同时工程实现是否真正跳过计算也决定收益：公开参考代码先对完整索引算完点积再加掩码屏蔽，而论文生产实现直接绕过候选池外的点积发起，同一数学选择规则对应两种截然不同的算力成本。
+
+\subsection{综合案例：一次 Qwen3-8B 请求的端到端收益核算与反向拆分启示}
+
+最后通过一次真实在线请求剖析收束全章。本书在 RTX PRO 6000 Blackwell 上运行 vLLM（0.23.0 Eager 模式，关闭前缀缓存）测试 Qwen3-8B（BF16、36 层、单请求 \BookCode{B=1}），输入 7,239 token、强制生成 32 token（1 次 Prefill + 31 次 Decode）。我们将其中全部 36 层 SwiGLU 激活链（$Z = \text{SiLU}(G) \odot U$）替换为优化调度后的 block256 / 4-warps Kernel。
+
+首先按调用次数盘点两类完全不同的调用形态：Prefill 阶段在 36 层各对 7,239 个 token 执行一次，共 36 次调用（累计处理 $36 \times 7239 = 260,604$ 个“层$\times$token”表示）；31 步 Decode 每层每次只处理 1 行，共触发 $36 \times 31 = 1,116$ 次调用。全请求合计 1,152 次 SwiGLU 调用，剖析区间（850.85 ms）内计时汇总如下：
+
+\begin{BookShortTable}
+\begin{tabular}{B{0.20412} B{0.24100} B{0.15891} B{0.17407} B{0.22190}}
+\toprule
+\textbf{执行阶段（Qwen3-8B, 36 层）} & \textbf{调用形状与总次数} & \textbf{原 Kernel 耗时} & \textbf{替换后 Kernel 耗时} & \textbf{阶段变化与解释} \\
+\midrule
+Prefill 激活 & 7,239 行，36 次（共 260,604 token 表示） & 约 11.22 ms & 约 11.24 ms & 基本持平（微增约 0.03 ms） \\
+Decode 激活 & 1 行，1,116 次 & 约 2.37 ms & 约 0.92 ms & 提速约 2.58 倍，省下约 1.45 ms \\
+全请求 SwiGLU 合计 & 1,152 次调用 & 约 13.59 ms & 约 12.16 ms & 仅占采集区间（850.85 ms）约 1.6\% \\
+\bottomrule
+\end{tabular}
+\end{BookShortTable}
+
+为了排除后台共享服务环境波动，客户端采用 11 轮轮内随机先后顺序交叉配对实测（全程确认 11 轮输出 token 完全一致），再取\textbf{每对耗时差值的中位数}而非分别对两组求中位数后再相减：
+\begin{itemize}
+\item 首 token 延迟（TTFT）完全取决于 Prefill 阶段，替换前后中位数分别为 435.67 ms 与 436.35 ms，毫无变化；
+\item 完整请求耗时中位数由 816.64 ms 降至 815.41 ms，11 对时间差（替换前减替换后）中 9 对缩短、2 对受环境干扰略增，配对差值中位数为 1.34 ms（仅占原请求 0.16\%，与剖析预期节省 1.42 ms 高度吻合）。
+\end{itemize}
+
+只有当输出长度从 32 token 延长到 2,048 token（Decode 步数增至 66 倍）时，单步 Decode 省下的微秒级加速才会按轮数放大为显著收益。最后还须提醒一条反直觉的工程案例，即\textbf{融合并不总是优于拆分}。在算子编排系统 Korch 的 V100 FP32 子图实测中，一个原本由 3 个 Kernel 组成的子图总耗时约 91 $\mu$s（分别为 38.7、24.2、28.2 $\mu$s），经过重新拆分为 4 个更契合硬件执行宽度的 Kernel 后（分别为 7.6、18.4、7.5、35.7 $\mu$s），即使多付了一次发射和数据传递代价，总耗时反而缩短到约 69 $\mu$s。这说明任何变换都没有先验绝对优劣，必须用“形状频数 $\to$ 单形状实测 $\to$ 关键路径合算”的闭环口径拍板。
+
+\BookUnnumberedSection{常见误区与排雷}
+\begin{enumerate}
+\item \textbf{误区一：Kernel 数量减少一定来自算子融合，开启 CUDA Graph 就能减少 GPU 计算节点。}
+
+正解：CUDA Graph 只把主机侧多次 \BookCode{kernel launch} 合并为一次 \BookCode{graph launch} 提交（如 3 次 FFN 从 18 次 Launch 降为 3 次），GPU 内部依然会依次执行图中全部 18 个 Kernel；真正减少设备侧 Kernel 个数与中间显存读写的只有算子融合（18 个减至 15 个）。此外，图外一旦多出超过 12.8 MiB 的 D2D 输入拷贝，CUDA Graph 总耗时反而增加。
+\item \textbf{误区二：跨存储接口读写字节数最小的分块方案一定跑得最快。}
+
+正解：FlashAttention 把 $K/V$ 块从 64 行缩成 1 行能少读 144 MiB，但在线状态更新次数随之上升 41 倍（至 524,288 次）且无法满足矩阵指令形状；同理，128$\times$128 矩阵分块比 64$\times$64 少读一半流量，可工作集由 24 KiB 增至 80 KiB 使 SM 驻留块数从 4 跌到 1，若有效带宽跌破四成耗时反而增加 26\%。
+\item \textbf{误区三：双缓冲不够用时，只要不断增加片上缓冲槽位（Pipeline Stages）就能持续提速。}
+
+正解：在 H100 单 SM 每块搬移 1.29 $\mu$s、计算 0.28 $\mu$s 的任务中，仅仅 2 个槽就已经让搬移引擎全周期饱和运行，4 块在 5.44 $\mu$s 完成。此时增加第 3 个槽只会多占宝贵的共享内存、压低占用率，对缩短耗时没有任何帮助。
+\item \textbf{误区四：稳态执行最快的特化 Kernel，放到真实系统里总耗时就一定最短。}
+
+正解：逐形状特化需要付出高昂的编译与调优准备时间。按例题 5-11 条件执行 70 组调用时，分桶策略以 1.27 s 胜出，而特化策略因 900 ms 准备开销总耗高达 1.38 s（须达到 90 组后才反超）；耗时 10 分钟的自动调优若每次只省 5 $\mu$s，则需要 \BookCode{1.2 亿} 次调用才能收回搜索成本。
+\item \textbf{误区五：只要数学公式等价，随意调整归约分段或消除中间写回就不会改变计算结果。}
+
+正解：浮点加法不满足结合律。4096 维 RMSNorm 平方和从 1 段拆成 8 段归约会带来 \BookCode{166 个 ULP} 偏差，使用并发 \BookCode{atomicAdd} 合并 8 段会随调度次序在 40,320 种排列间随机产生微差；同理，将 \BookCode{SiLU} 移入归约循环内或提前按局部块最大值为 FP8 量化定 Scale，都会直接改变输出数值（后者引入 1.79\% 误差）。
+\end{enumerate}
+
+\BookUnnumberedSection{本章小结}
+
+这一章我们从第 4 章划定的硬件物理上限出发，系统拆解了算子、编译器与运行时把同一份数学计算压榨到硬件极值的全栈机制，总结出三条核心原则：
+\begin{enumerate}
+\item \textbf{复用需要片上空间，并发需要驻留余量}：扩大输出分块能把 3,096 MiB 跨接口流量减半、算子融合能消去 96 MiB 中间读写、在线 Softmax 能抹掉 1 GiB 平方级矩阵物化，但每一次复用都必须用共享内存与寄存器容量去换。工程上必须在“压低单块流量”与“留足 SM 驻留块以维持 Little 定律在途并发”之间平衡，并借助 Padding 或 Swizzle 消除 Bank 冲突。
+\item \textbf{数据依赖划定合法边界，切分改变浮点轨迹}：逐元素算子可按片就地融合，归约算子必须依靠完整统计量（如在线 Softmax 的 $(m, \ell, u)$）或两遍扫描维护数学等价性；编译变换必须锁死数值舍入与动态量化边界，而归约分段形态的变化会通过浮点非结合律影响训推一致性。
+\item \textbf{总时间由关键路径与摊销比例决定}：不管是双缓冲的 \BookCode{max(t\_m, t\_c)} 节拍、主机与设备的两级流水、CUDA Graph 对输入拷贝与跨层 \BookCode{plan} 复用的权衡、动态形状特化的 \BookCode{P + rT} 盈亏线，还是 MPK 常驻任务队列下依然存在的 1 $\mu$s 全卡 L2 同步底线，最终能否缩短用户感知的延迟，永远取决于热点占比与整张依赖图的最长关键路径。
+\end{enumerate}
+
+到这里，我们已经学会在单张加速卡内部打通“算子分块与布局 $\to$ 跨算子融合与流水 $\to$ 编译器变换选优 $\to$ 运行时图重放与常驻调度”的软件全链路，能够把原本差出数倍乃至二十余倍的访存与提交开销压回到硬件物理底线附近。然而，单卡内部的软件优化终究存在容量与算力的物理上限：一旦千亿万亿级参数超出单卡显存容量、长上下文装不进单机内存，或者单个请求的计算时间已经超出单卡算力极限，单卡优化便会触及边界。接下来的第 6 章（《第 6 章：一张卡装不下、算不动了，多卡之间如何高效分工？走进超节点与并行策略》）将把本章建立的矩阵切分（切 $M$、切 $N$、切 $K$）与同步边界正式扩展到多卡超节点互联拓扑中，看六维并行策略、集合通信原语与统一内存池如何在多卡之间重塑系统性能。

@@ -1,4 +1,4 @@
-\documentclass[UTF8,a4paper,11pt,oneside,openany,zihao=false,fontset=fandol]{ctexbook}
+\documentclass[UTF8,a4paper,10pt,oneside,openany,zihao=false,fontset=none]{ctexbook}
 \usepackage{book-style}
 
 \hypersetup{
@@ -8,14 +8,18 @@
 }
 
 \begin{document}
+\hypersetup{pageanchor=false}
 \input{cover}
+\hypersetup{pageanchor=true}
 
 \frontmatter
-{\small\linespread{1.07}\selectfont\tableofcontents}
+{\setlength{\parskip}{0pt}\tableofcontents}
 
 \mainmatter
 \input{chapters/chapter-01}
 \input{chapters/chapter-02}
 \input{chapters/chapter-03}
+\addtocontents{toc}{\protect\newpage}
 \input{chapters/chapter-04}
+\input{chapters/chapter-05}
 \end{document}
