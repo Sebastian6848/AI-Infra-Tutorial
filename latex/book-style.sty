@@ -10,9 +10,12 @@
 \RequirePackage{hyperref,bookmark}
 
 % Keep the Latin text, numerals and mathematics in the same family.
-\setmainfont{Latin Modern Roman}[BoldFont=lmromandemi10-regular.otf]
-\setsansfont{Latin Modern Sans}
-\setmonofont{Latin Modern Mono}[BoldFont=lmmonolt10-bold.otf]
+% File names throughout also work with the fontspec shipped by Ubuntu 24.04.
+\setmainfont{lmroman10-regular.otf}[
+  BoldFont=lmromandemi10-regular.otf,ItalicFont=lmroman10-italic.otf,
+  BoldItalicFont=lmroman10-bolditalic.otf]
+\setsansfont{lmsans10-regular.otf}[BoldFont=lmsans10-bold.otf]
+\setmonofont{lmmono10-regular.otf}[BoldFont=lmmonolt10-bold.otf]
 \setmathfont{latinmodern-math.otf}
 \setCJKmainfont{SourceHanSerifSC-Regular.otf}[
   Path=build/fonts/,BoldFont=SourceHanSansSC-Bold.otf]
