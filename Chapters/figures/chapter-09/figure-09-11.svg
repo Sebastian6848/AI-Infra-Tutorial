@@ -1,0 +1,75 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 430" width="1140" height="430">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="18.0" font-size="11.5" font-weight="700" text-anchor="middle" fill="#152a39">缓存亲和与排队决策、目录失准 p99 跳变及跨实例迁移阈值</text>
+<rect x="14" y="28" width="316" height="216" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="172.0" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">1. 例 9-7: A (排 250ms) vs B (排 20ms)</text>
+
+<text x="80.0" y="81.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#152a39">A: 本地HBM</text>
+<rect x="87.2" y="68.0" width="50.2" height="17.0" rx="2" fill="#64748b" fill-opacity="0.28" stroke="#64748b" stroke-width="0.8"/>
+<rect x="139.8" y="68.0" width="4.1" height="17.0" rx="2" fill="#259b72" fill-opacity="0.28" stroke="#259b72" stroke-width="0.8"/>
+<text x="149.1" y="80.0" font-size="7.5" font-weight="600" fill="#152a39">281 ms</text>
+<text x="80.0" y="119.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#152a39">B: 重算8448</text>
+<rect x="86.8" y="106.0" width="2.5" height="17.0" rx="2" fill="#64748b" fill-opacity="0.28" stroke="#64748b" stroke-width="0.8"/>
+<rect x="91.4" y="106.0" width="184.3" height="17.0" rx="2" fill="#d1495b" fill-opacity="0.28" stroke="#d1495b" stroke-width="0.8"/>
+<text x="280.9" y="118.0" font-size="7.5" font-weight="600" fill="#152a39">907</text>
+<text x="80.0" y="157.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#152a39">B: 50GbE</text>
+<rect x="86.8" y="144.0" width="2.5" height="17.0" rx="2" fill="#64748b" fill-opacity="0.28" stroke="#64748b" stroke-width="0.8"/>
+<rect x="90.6" y="144.0" width="1.3" height="17.0" rx="2" fill="#9174c4" fill-opacity="0.28" stroke="#9174c4" stroke-width="0.8"/>
+<rect x="93.5" y="144.0" width="38.3" height="17.0" rx="2" fill="#dd963d" fill-opacity="0.28" stroke="#dd963d" stroke-width="0.8"/>
+<rect x="134.2" y="144.0" width="7.8" height="17.0" rx="2" fill="#4385d2" fill-opacity="0.28" stroke="#4385d2" stroke-width="0.8"/>
+<rect x="144.4" y="144.0" width="4.1" height="17.0" rx="2" fill="#259b72" fill-opacity="0.28" stroke="#259b72" stroke-width="0.8"/>
+<text x="153.7" y="156.0" font-size="7.5" font-weight="600" fill="#152a39">282 (略慢)</text>
+<text x="80.0" y="195.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#152a39">B: 200GbE</text>
+<rect x="86.8" y="182.0" width="2.5" height="17.0" rx="2" fill="#64748b" fill-opacity="0.28" stroke="#64748b" stroke-width="0.8"/>
+<rect x="90.6" y="182.0" width="1.3" height="17.0" rx="2" fill="#9174c4" fill-opacity="0.28" stroke="#9174c4" stroke-width="0.8"/>
+<rect x="93.5" y="182.0" width="7.8" height="17.0" rx="2" fill="#dd963d" fill-opacity="0.28" stroke="#dd963d" stroke-width="0.8"/>
+<rect x="103.7" y="182.0" width="7.8" height="17.0" rx="2" fill="#4385d2" fill-opacity="0.28" stroke="#4385d2" stroke-width="0.8"/>
+<rect x="113.9" y="182.0" width="4.1" height="17.0" rx="2" fill="#259b72" fill-opacity="0.28" stroke="#259b72" stroke-width="0.8"/>
+<text x="123.2" y="194.0" font-size="7.5" font-weight="700" fill="#259b72">137 ms (胜出)</text>
+<text x="172.0" y="224.0" font-size="7.5" text-anchor="middle" fill="#64748b">灰=排队 | 橙=远网 | 蓝=PCIe | 绿=算30.9ms (阈值 6.30 GB/s)</text>
+<rect x="342" y="28" width="324" height="106" rx="6" fill="#d1495b" fill-opacity="0.03" stroke="#d1495b" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="504.0" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">2. 目录一致率 p vs 均值 E[T] 与 p99 (Q=80ms)</text>
+
+<line x1="384" y1="114" x2="644" y2="114" stroke="#152a39" stroke-width="1"/>
+<line x1="384" y1="52" x2="384" y2="114" stroke="#152a39" stroke-width="1"/>
+<text x="380.0" y="117.0" font-size="7.5" text-anchor="end" fill="#64748b">0</text>
+<text x="380.0" y="103.4" font-size="7.5" font-weight="600" text-anchor="end" fill="#dd963d">220</text>
+<text x="380.0" y="86.0" font-size="7.5" text-anchor="end" fill="#64748b">500</text>
+<text x="380.0" y="55.0" font-size="7.5" text-anchor="end" fill="#64748b">1000</text>
+<line x1="384" y1="100.4" x2="644" y2="100.4" stroke="#dd963d" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="384.0" y="125.0" font-size="7.5" text-anchor="middle" fill="#64748b">0.0</text>
+<text x="514.0" y="125.0" font-size="7.5" text-anchor="middle" fill="#64748b">0.5</text>
+<text x="618.0" y="125.0" font-size="7.5" text-anchor="middle" fill="#64748b">0.9</text>
+<text x="644.0" y="125.0" font-size="7.5" text-anchor="middle" fill="#64748b">1.0</text>
+<line x1="384.0" y1="54.0" x2="644.0" y2="107.1" stroke="#4385d2" stroke-width="1.6"/>
+<polyline fill="none" stroke="#d1495b" stroke-width="1.8" points="384.0,54.0 641.4,54.0 641.4,107.1 644.0,107.1"/>
+<text x="607.6" y="67.0" font-size="7.5" font-weight="700" text-anchor="end" fill="#d1495b">p=0.90 仍 p99=967ms</text>
+<text x="511.4" y="94.2" font-size="7.5" font-weight="600" text-anchor="end" fill="#4385d2">E[T]=196.5</text>
+<text x="631.0" y="80.2" font-size="7.5" font-weight="700" text-anchor="end" fill="#259b72">p&gt;=0.99</text>
+<rect x="342" y="142" width="324" height="102" rx="6" fill="#dd963d" fill-opacity="0.03" stroke="#dd963d" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="504.0" y="158" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">3. DeepSeek V4.1 迁移翻转阈值 (12.666 ms)</text>
+
+<text x="408.0" y="176.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#152a39">A: 排队 10ms</text>
+<rect x="415.2" y="164.0" width="80.9" height="16.0" rx="2" fill="#259b72" fill-opacity="0.24" stroke="#259b72" stroke-width="1.0"/>
+<text x="502.3" y="175.0" font-size="7.5" font-weight="600" fill="#259b72">10 ms (留原处)</text>
+<text x="408.0" y="200.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#152a39">B: 搬+恢复</text>
+<rect x="415.2" y="188.0" width="36.5" height="16.0" rx="2" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="1.0"/>
+<rect x="454.1" y="188.0" width="64.3" height="16.0" rx="2" fill="#dd963d" fill-opacity="0.24" stroke="#dd963d" stroke-width="1.0"/>
+<text x="433.2" y="199.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">4.7</text>
+<text x="485.7" y="199.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">SWA 8.0</text>
+<text x="524.5" y="199.0" font-size="7.5" font-weight="700" fill="#dd963d">12.666 ms 门槛</text>
+<text x="408.0" y="224.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#152a39">A: 排队 20ms</text>
+<rect x="415.2" y="212.0" width="164.3" height="16.0" rx="2" fill="#d1495b" fill-opacity="0.24" stroke="#d1495b" stroke-width="1.0"/>
+<text x="497.3" y="223.0" font-size="7.5" font-weight="700" text-anchor="middle" fill="#d1495b">20 ms -&gt; 启动迁移</text>
+</g>
+</svg>

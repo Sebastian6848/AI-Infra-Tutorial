@@ -1,0 +1,92 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 410" width="1140" height="410">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340" y="19" font-size="11.5" font-weight="700" text-anchor="middle">PagedAttention 分页块表映射机制与连续预留碎片消减</text>
+<rect x="14" y="30" width="314" height="202" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="171.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">1. 逻辑块连续编址与物理页池离散映射 (p=4)</text>
+
+<rect x="24" y="62" width="78" height="34" rx="4" fill="#4385d2" fill-opacity="0.12" stroke="#4385d2"/>
+<text x="63" y="77" font-size="8.0" font-weight="700" text-anchor="middle">逻辑块 L0</text>
+<text x="63" y="89" font-size="7.6" text-anchor="middle" fill="#64748b">tok 0..3</text>
+<rect x="24" y="112" width="78" height="34" rx="4" fill="#4385d2" fill-opacity="0.12" stroke="#4385d2"/>
+<text x="63" y="127" font-size="8.0" font-weight="700" text-anchor="middle">逻辑块 L1</text>
+<text x="63" y="139" font-size="7.6" text-anchor="middle" fill="#64748b">tok 4..7</text>
+<rect x="24" y="162" width="78" height="34" rx="4" fill="#4385d2" fill-opacity="0.12" stroke="#4385d2"/>
+<text x="63" y="177" font-size="8.0" font-weight="700" text-anchor="middle">逻辑块 L2</text>
+<text x="63" y="189" font-size="7.6" text-anchor="middle" fill="#64748b">tok 8..11</text>
+<rect x="128" y="64" width="84" height="130" rx="4" fill="#ffffff" stroke="#9174c4" stroke-width="1.2"/>
+<text x="170" y="80" font-size="8.2" font-weight="700" text-anchor="middle" fill="#9174c4">页表映射</text>
+<rect x="136" y="98" width="68" height="22" rx="3" fill="#9174c4" fill-opacity="0.12" stroke="#9174c4" stroke-width="0.9"/>
+<text x="170" y="112" font-size="8.0" font-weight="700" text-anchor="middle">L0 -> P2</text>
+<rect x="136" y="132" width="68" height="22" rx="3" fill="#9174c4" fill-opacity="0.12" stroke="#9174c4" stroke-width="0.9"/>
+<text x="170" y="146" font-size="8.0" font-weight="700" text-anchor="middle">L1 -> P0</text>
+<rect x="136" y="166" width="68" height="22" rx="3" fill="#9174c4" fill-opacity="0.12" stroke="#9174c4" stroke-width="0.9"/>
+<text x="170" y="180" font-size="8.0" font-weight="700" text-anchor="middle">L2 -> P3</text>
+<rect x="236" y="58" width="80" height="32" rx="4" fill="#259b72" fill-opacity="0.14" stroke="#259b72"/>
+<text x="276" y="77" font-size="8.0" font-weight="600" text-anchor="middle">P0 (存 L1)</text>
+<rect x="236" y="100" width="80" height="32" rx="4" fill="#64748b" fill-opacity="0.06" stroke="#64748b" stroke-dasharray="3 2"/>
+<text x="276" y="119" font-size="8.0" font-weight="600" text-anchor="middle">P1 (空闲)</text>
+<rect x="236" y="142" width="80" height="32" rx="4" fill="#259b72" fill-opacity="0.14" stroke="#259b72"/>
+<text x="276" y="161" font-size="8.0" font-weight="600" text-anchor="middle">P2 (存 L0)</text>
+<rect x="236" y="184" width="80" height="32" rx="4" fill="#259b72" fill-opacity="0.14" stroke="#259b72"/>
+<text x="276" y="203" font-size="8.0" font-weight="600" text-anchor="middle">P3 (存 L2)</text>
+<path d="M 102 79 H 126" stroke="#4385d2" stroke-width="1.3" marker-end="url(#arr-b)"/>
+<path d="M 102 129 H 126" stroke="#4385d2" stroke-width="1.3" marker-end="url(#arr-b)"/>
+<path d="M 102 179 H 126" stroke="#4385d2" stroke-width="1.3" marker-end="url(#arr-b)"/>
+<path d="M 204 109 C 220 109, 220 158, 234 158" fill="none" stroke="#259b72" stroke-width="1.3" marker-end="url(#arr-g)"/>
+<path d="M 204 143 C 222 143, 218 74, 234 74" fill="none" stroke="#259b72" stroke-width="1.3" marker-end="url(#arr-g)"/>
+<path d="M 204 177 C 220 177, 220 200, 234 200" fill="none" stroke="#259b72" stroke-width="1.3" marker-end="url(#arr-g)"/>
+<rect x="340" y="30" width="326" height="202" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="503.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">2. 四请求槽位对比 (A=9, B=13, C=5, D=15; p=4)</text>
+
+<text x="352" y="64" font-size="8.0" font-weight="700">1) 整段预留 (各 16): 占 64 槽，余 22</text>
+<rect x="352.0" y="70" width="32.4" height="22" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2"/>
+<text x="368.2" y="84" font-size="7.5" text-anchor="middle">A:9</text>
+<rect x="384.4" y="70" width="25.2" height="22" rx="1.5" fill="#d1495b" fill-opacity="0.22" stroke="#d1495b"/>
+<rect x="409.6" y="70" width="46.8" height="22" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2"/>
+<text x="433.0" y="84" font-size="7.5" text-anchor="middle">B:13</text>
+<rect x="456.4" y="70" width="10.8" height="22" rx="1.5" fill="#d1495b" fill-opacity="0.22" stroke="#d1495b"/>
+<rect x="467.2" y="70" width="18.0" height="22" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2"/>
+<text x="476.2" y="84" font-size="7.5" text-anchor="middle">C:5</text>
+<rect x="485.2" y="70" width="39.6" height="22" rx="1.5" fill="#d1495b" fill-opacity="0.22" stroke="#d1495b"/>
+<rect x="524.8" y="70" width="54.0" height="22" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2"/>
+<text x="551.8" y="84" font-size="7.5" text-anchor="middle">D:15</text>
+<rect x="578.8" y="70" width="3.6" height="22" rx="1.5" fill="#d1495b" fill-opacity="0.22" stroke="#d1495b"/>
+<text x="352" y="114" font-size="8.0" font-weight="700">2) 分页按需 (p=4): 占 52 槽，余 10</text>
+<rect x="352.0" y="120" width="32.4" height="22" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2"/>
+<text x="368.2" y="134" font-size="7.5" text-anchor="middle">A:9</text>
+<rect x="384.4" y="120" width="10.8" height="22" rx="1.5" fill="#dd963d" fill-opacity="0.24" stroke="#dd963d"/>
+<rect x="395.2" y="120" width="46.8" height="22" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2"/>
+<text x="418.6" y="134" font-size="7.5" text-anchor="middle">B:13</text>
+<rect x="442.0" y="120" width="10.8" height="22" rx="1.5" fill="#dd963d" fill-opacity="0.24" stroke="#dd963d"/>
+<rect x="452.8" y="120" width="18.0" height="22" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2"/>
+<text x="461.8" y="134" font-size="7.5" text-anchor="middle">C:5</text>
+<rect x="470.8" y="120" width="10.8" height="22" rx="1.5" fill="#dd963d" fill-opacity="0.24" stroke="#dd963d"/>
+<rect x="481.6" y="120" width="54.0" height="22" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2"/>
+<text x="508.6" y="134" font-size="7.5" text-anchor="middle">D:15</text>
+<rect x="535.6" y="120" width="3.6" height="22" rx="1.5" fill="#dd963d" fill-opacity="0.24" stroke="#dd963d"/>
+<text x="352" y="164" font-size="8.0" font-weight="700" fill="#259b72">3) 分页 + A/B 共享 8: 占 44 槽 (省 20)</text>
+<rect x="352.0" y="170" width="28.8" height="22" rx="1.5" fill="#259b72" fill-opacity="0.24" stroke="#259b72"/>
+<text x="366.4" y="184" font-size="7.5" text-anchor="middle">共享8</text>
+<rect x="380.8" y="170" width="14.4" height="22" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2"/>
+<rect x="395.2" y="170" width="18.0" height="22" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2"/>
+<text x="404.2" y="184" font-size="7.5" text-anchor="middle">B:5</text>
+<rect x="413.2" y="170" width="10.8" height="22" rx="1.5" fill="#dd963d" fill-opacity="0.24" stroke="#dd963d"/>
+<rect x="424.0" y="170" width="18.0" height="22" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2"/>
+<text x="433.0" y="184" font-size="7.5" text-anchor="middle">C:5</text>
+<rect x="442.0" y="170" width="10.8" height="22" rx="1.5" fill="#dd963d" fill-opacity="0.24" stroke="#dd963d"/>
+<rect x="452.8" y="170" width="54.0" height="22" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2"/>
+<text x="479.8" y="184" font-size="7.5" text-anchor="middle">D:15</text>
+<rect x="506.8" y="170" width="3.6" height="22" rx="1.5" fill="#dd963d" fill-opacity="0.24" stroke="#dd963d"/>
+<text x="352" y="214" font-size="7.8" fill="#64748b">尾部每请求浪费上限 &lt;= p-1 = 3 槽位</text>
+</g>
+</svg>

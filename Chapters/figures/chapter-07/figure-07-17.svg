@@ -1,0 +1,41 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 401" width="1140" height="401"><defs>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+</defs><g transform="scale(1.6285714285714286)">
+<text x="350" y="21" font-size="11.6" font-weight="bold" text-anchor="middle" fill="#152a39">网络死锁根源与独立虚拟通道（VC）破环机制</text>
+<rect x="14" y="34" width="184" height="198" rx="6" fill="#d1495b" fill-opacity="0.03" stroke="#d1495b" stroke-opacity="0.45"/>
+<text x="106" y="53" font-size="9.2" font-weight="bold" text-anchor="middle" fill="#d1495b">1. 双向互斥循环</text>
+<rect x="30" y="72" width="152" height="32" rx="4" fill="#ffffff" stroke="#4385d2" stroke-width="1.2"/>
+<text x="106" y="92" font-size="8.2" font-weight="bold" text-anchor="middle">请求 0：持有 A</text>
+<rect x="30" y="148" width="152" height="32" rx="4" fill="#ffffff" stroke="#dd963d" stroke-width="1.2"/>
+<text x="106" y="168" font-size="8.2" font-weight="bold" text-anchor="middle">请求 1：持有 B</text>
+<path d="M 70 104 V 146" stroke="#d1495b" stroke-width="1.8" marker-end="url(#arr-r)"/>
+<text x="58" y="128" font-size="7.8" font-weight="bold" text-anchor="end" fill="#d1495b">等 B</text>
+<path d="M 140 148 V 106" stroke="#d1495b" stroke-width="1.8" marker-end="url(#arr-r)"/>
+<text x="150" y="128" font-size="7.8" font-weight="bold" text-anchor="start" fill="#d1495b">等 A</text>
+<text x="106" y="206" font-size="7.8" font-weight="bold" text-anchor="middle" fill="#259b72">破环：统一先 A 后 B</text>
+<rect x="210" y="34" width="224" height="198" rx="6" fill="#dd963d" fill-opacity="0.03" stroke="#dd963d" stroke-opacity="0.45"/>
+<text x="322" y="53" font-size="9.2" font-weight="bold" text-anchor="middle" fill="#dd963d">2. 请求与响应共用队列</text>
+<rect x="226" y="72" width="192" height="36" rx="4" fill="#d1495b" fill-opacity="0.16" stroke="#d1495b" stroke-width="1.2"/>
+<text x="322" y="94" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#d1495b">共享接收槽位 [0..7 已满]</text>
+<rect x="242" y="148" width="160" height="32" rx="4" fill="#ffffff" stroke="#7f8c98" stroke-width="1.2"/>
+<text x="322" y="168" font-size="8.0" font-weight="bold" text-anchor="middle">响应包 / 远端页表读</text>
+<path d="M 322 148 V 110" stroke="#d1495b" stroke-width="1.8" stroke-dasharray="3 2" marker-end="url(#arr-r)"/>
+<rect x="260" y="118" width="124" height="18" rx="2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="322" y="131" font-size="7.8" font-weight="bold" text-anchor="middle" fill="#d1495b">受阻等待槽位腾出</text>
+<text x="322" y="206" font-size="7.8" text-anchor="middle" fill="#64748b">PFC / 背压触发停滞</text>
+<rect x="446" y="34" width="240" height="198" rx="6" fill="#259b72" fill-opacity="0.04" stroke="#259b72" stroke-opacity="0.5"/>
+<text x="566" y="53" font-size="9.2" font-weight="bold" text-anchor="middle" fill="#259b72">3. 独立虚拟通道 (无环有向流)</text>
+<rect x="462" y="70" width="208" height="30" rx="4" fill="#4385d2" fill-opacity="0.12" stroke="#4385d2"/>
+<text x="566" y="89" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#4385d2">VC0：请求通道 (可受流控)</text>
+<rect x="462" y="114" width="208" height="30" rx="4" fill="#dd963d" fill-opacity="0.12" stroke="#dd963d"/>
+<text x="566" y="133" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#dd963d">VC1：地址转换专用通道</text>
+<rect x="462" y="158" width="208" height="30" rx="4" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="1.3"/>
+<text x="566" y="177" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#259b72">VC2：响应释放通道 (直通)</text>
+<path d="M 476 100 V 173" stroke="#4385d2" stroke-width="1.4" marker-end="url(#arr-b)"/>
+<path d="M 656 173 V 85" stroke="#259b72" stroke-width="1.6" marker-end="url(#arr-g)"/>
+<text x="566" y="206" font-size="7.8" font-weight="bold" text-anchor="middle" fill="#259b72">独立缓冲 + 单向依赖破环</text>
+</g></svg>

@@ -1,0 +1,82 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 389" width="1140" height="389">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340" y="19" font-size="11.5" font-weight="700" text-anchor="middle">请求跨迭代执行位置切换与单请求 7 秒时限时间线</text>
+<rect x="14" y="30" width="266" height="190" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="147.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">1. 迭代边界槽位动态复用</text>
+
+<text x="114" y="56" font-size="8.0" font-weight="600" text-anchor="middle" fill="#64748b">槽位 0</text>
+<text x="220" y="56" font-size="8.0" font-weight="600" text-anchor="middle" fill="#64748b">槽位 1</text>
+<text x="22" y="79" font-size="8.2" font-weight="700" fill="#152a39">迭代 0</text>
+<rect x="64" y="60" width="100" height="30" rx="4" fill="#4385d2" fill-opacity="0.14" stroke="#4385d2" stroke-width="1.2"/>
+<text x="114" y="78" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">A: Prefill+首字</text>
+<rect x="170" y="60" width="100" height="30" rx="4" fill="#259b72" fill-opacity="0.14" stroke="#259b72" stroke-width="1.2"/>
+<text x="220" y="78" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">B: Prefill+首字</text>
+<text x="22" y="129" font-size="8.2" font-weight="700" fill="#152a39">迭代 1</text>
+<rect x="64" y="110" width="100" height="30" rx="4" fill="#4385d2" fill-opacity="0.14" stroke="#4385d2" stroke-width="1.2"/>
+<text x="114" y="128" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">A: Decode 步1</text>
+<rect x="170" y="110" width="100" height="30" rx="4" fill="#64748b" fill-opacity="0.08" stroke="#64748b" stroke-width="1.2" stroke-dasharray="3 2"/>
+<text x="220" y="128" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">B: 步2 退出</text>
+<text x="22" y="179" font-size="8.2" font-weight="700" fill="#152a39">迭代 2</text>
+<rect x="64" y="160" width="100" height="30" rx="4" fill="#4385d2" fill-opacity="0.14" stroke="#4385d2" stroke-width="1.2"/>
+<text x="114" y="178" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">A: Decode 步2</text>
+<rect x="170" y="160" width="100" height="30" rx="4" fill="#dd963d" fill-opacity="0.14" stroke="#dd963d" stroke-width="1.2"/>
+<text x="220" y="178" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">C: 接替槽 1</text>
+<path d="M 220 140 V 158" stroke="#dd963d" stroke-width="1.5" marker-end="url(#arr-o)"/>
+<text x="147" y="208" font-size="8.0" text-anchor="middle" fill="#64748b">请求身份与 KV 缓存独立按请求 ID 维护</text>
+<rect x="292" y="30" width="374" height="190" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="479.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">2. 2K/256 单请求 7 秒时限对比 (RTX PRO 6000)</text>
+
+<line x1="344" y1="178" x2="652" y2="178" stroke="#152a39" stroke-width="1.2"/>
+<line x1="344.0" y1="178" x2="344.0" y2="182" stroke="#152a39" stroke-width="1"/>
+<text x="344.0" y="192" font-size="7.8" text-anchor="middle" fill="#64748b">0s</text>
+<line x1="385.0" y1="178" x2="385.0" y2="182" stroke="#152a39" stroke-width="1"/>
+<text x="385.0" y="192" font-size="7.8" text-anchor="middle" fill="#64748b">1s</text>
+<line x1="385.0" y1="62" x2="385.0" y2="178" stroke="#cbd5e1" stroke-width="0.6" stroke-dasharray="2 2"/>
+<line x1="426.0" y1="178" x2="426.0" y2="182" stroke="#152a39" stroke-width="1"/>
+<text x="426.0" y="192" font-size="7.8" text-anchor="middle" fill="#64748b">2s</text>
+<line x1="426.0" y1="62" x2="426.0" y2="178" stroke="#cbd5e1" stroke-width="0.6" stroke-dasharray="2 2"/>
+<line x1="467.0" y1="178" x2="467.0" y2="182" stroke="#152a39" stroke-width="1"/>
+<text x="467.0" y="192" font-size="7.8" text-anchor="middle" fill="#64748b">3s</text>
+<line x1="467.0" y1="62" x2="467.0" y2="178" stroke="#cbd5e1" stroke-width="0.6" stroke-dasharray="2 2"/>
+<line x1="508.0" y1="178" x2="508.0" y2="182" stroke="#152a39" stroke-width="1"/>
+<text x="508.0" y="192" font-size="7.8" text-anchor="middle" fill="#64748b">4s</text>
+<line x1="508.0" y1="62" x2="508.0" y2="178" stroke="#cbd5e1" stroke-width="0.6" stroke-dasharray="2 2"/>
+<line x1="549.0" y1="178" x2="549.0" y2="182" stroke="#152a39" stroke-width="1"/>
+<text x="549.0" y="192" font-size="7.8" text-anchor="middle" fill="#64748b">5s</text>
+<line x1="549.0" y1="62" x2="549.0" y2="178" stroke="#cbd5e1" stroke-width="0.6" stroke-dasharray="2 2"/>
+<line x1="590.0" y1="178" x2="590.0" y2="182" stroke="#152a39" stroke-width="1"/>
+<text x="590.0" y="192" font-size="7.8" text-anchor="middle" fill="#64748b">6s</text>
+<line x1="590.0" y1="62" x2="590.0" y2="178" stroke="#cbd5e1" stroke-width="0.6" stroke-dasharray="2 2"/>
+<line x1="631.0" y1="178" x2="631.0" y2="182" stroke="#152a39" stroke-width="1"/>
+<text x="631.0" y="192" font-size="7.8" text-anchor="middle" fill="#64748b">7s</text>
+<line x1="631.0" y1="58" x2="631.0" y2="178" stroke="#d1495b" stroke-width="1.6" stroke-dasharray="4 3"/>
+<text x="628.0" y="68" font-size="8.0" font-weight="700" text-anchor="end" fill="#d1495b">7.0s SLO</text>
+<text x="338" y="102" font-size="8.2" font-weight="700" text-anchor="end">单独运行</text>
+<rect x="344" y="86" width="8.0" height="24" rx="2" fill="#4385d2" fill-opacity="0.75"/>
+<rect x="352.0" y="86" width="277.1" height="24" rx="2" fill="#259b72" fill-opacity="0.24" stroke="#259b72" stroke-width="1.2"/>
+<text x="490.6" y="101" font-size="8.0" font-weight="600" text-anchor="middle">Decode: 255 x 26.5ms = 6.76s</text>
+<rect x="533.1" y="113" width="96" height="13" rx="2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="581.1" y="123" font-size="7.8" font-weight="700" text-anchor="middle" fill="#259b72">6.95s (余 0.05s)</text>
+<text x="348" y="81" font-size="7.8" fill="#4385d2">TTFT 0.196s</text>
+<text x="338" y="154" font-size="8.2" font-weight="700" text-anchor="end">中途插队</text>
+<rect x="344" y="138" width="8.0" height="24" rx="2" fill="#4385d2" fill-opacity="0.75"/>
+<rect x="352.0" y="138" width="131.2" height="24" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72"/>
+<rect x="483.2" y="138" width="9.8" height="24" rx="1" fill="#d1495b" fill-opacity="0.80"/>
+<rect x="493.1" y="138" width="145.9" height="24" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72"/>
+<text x="488.2" y="133" font-size="7.8" font-weight="700" text-anchor="middle" fill="#d1495b">+96ms 插入 (ITL 123ms)</text>
+<line x1="633.0" y1="138" x2="633.0" y2="162" stroke="#d1495b" stroke-width="2"/>
+<rect x="587.0" y="164" width="58" height="13" rx="2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="616.0" y="174" font-size="7.8" font-weight="700" text-anchor="middle" fill="#d1495b">7.05s 超时</text>
+<text x="480" y="214" font-size="8.0" text-anchor="middle" fill="#64748b">TTFT = 0.1s(排队) + 0.096s(Prefill)</text>
+</g>
+</svg>

@@ -1,0 +1,77 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 430" width="1140" height="430">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="18.0" font-size="11.5" font-weight="700" text-anchor="middle" fill="#152a39">冷启动 10 秒积压排空、在线状态追赶与并行重构瓶颈</text>
+<rect x="14" y="28" width="316" height="216" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="172.0" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">1. 到达 3.5/s 下冷启动排空 (60s 底线)</text>
+
+<line x1="56" y1="214" x2="308" y2="214" stroke="#152a39" stroke-width="1"/>
+<line x1="56" y1="62" x2="56" y2="214" stroke="#152a39" stroke-width="1"/>
+<text x="52.0" y="217.0" font-size="7.5" text-anchor="end" fill="#64748b">0</text>
+<text x="52.0" y="166.3" font-size="7.5" text-anchor="end" fill="#64748b">20</text>
+<text x="52.0" y="115.7" font-size="7.5" text-anchor="end" fill="#64748b">40</text>
+<text x="52.0" y="65.0" font-size="7.5" text-anchor="end" fill="#64748b">60</text>
+<text x="56.0" y="226.0" font-size="7.5" text-anchor="middle" fill="#64748b">0s</text>
+<text x="119.0" y="226.0" font-size="7.5" text-anchor="middle" fill="#64748b">20s</text>
+<text x="182.0" y="226.0" font-size="7.5" text-anchor="middle" fill="#64748b">40s</text>
+<text x="245.0" y="226.0" font-size="7.5" text-anchor="middle" fill="#64748b">60s</text>
+<text x="308.0" y="226.0" font-size="7.5" text-anchor="middle" fill="#64748b">80s</text>
+<line x1="245.0" y1="62" x2="245.0" y2="214" stroke="#d1495b" stroke-width="1.2" stroke-dasharray="3 2"/>
+<text x="248.0" y="97.5" font-size="7.5" font-weight="700" fill="#d1495b">60s 底线</text>
+<line x1="56.0" y1="214.0" x2="87.5" y2="125.3" stroke="#152a39" stroke-width="1.8"/>
+<circle cx="87.5" cy="125.3" r="3" fill="#152a39"/>
+<text x="87.5" y="117.3" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">35 (10s)</text>
+<line x1="87.5" y1="125.3" x2="245.0" y2="64.5" stroke="#d1495b" stroke-width="1.8"/>
+<text x="248.0" y="69.5" font-size="7.5" font-weight="600" fill="#d1495b">共置 3.02/s</text>
+<line x1="87.5" y1="125.3" x2="251.9" y2="214.0" stroke="#dd963d" stroke-width="1.8"/>
+<text x="254.9" y="201.3" font-size="7.5" font-weight="600" fill="#dd963d">分块 63s</text>
+<line x1="87.5" y1="125.3" x2="192.4" y2="214.0" stroke="#259b72" stroke-width="2.0"/>
+<text x="137.9" y="193.7" font-size="7.6" font-weight="700" text-anchor="end" fill="#259b72">PD 43.3s</text>
+<rect x="342" y="28" width="324" height="104" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="504.0" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">2. H20 在线追赶 (存量 41.1 GB, +0.172 GB/s)</text>
+
+<line x1="384" y1="110" x2="644" y2="110" stroke="#152a39" stroke-width="1"/>
+<line x1="384" y1="54" x2="384" y2="110" stroke="#152a39" stroke-width="1"/>
+<text x="380.0" y="113.0" font-size="7.5" text-anchor="end" fill="#64748b">0</text>
+<text x="380.0" y="88.7" font-size="7.5" text-anchor="end" fill="#64748b">20</text>
+<text x="380.0" y="64.3" font-size="7.5" text-anchor="end" fill="#64748b">40</text>
+<text x="384.0" y="121.0" font-size="7.5" text-anchor="middle" fill="#64748b">0s</text>
+<text x="449.0" y="121.0" font-size="7.5" text-anchor="middle" fill="#64748b">2s</text>
+<text x="514.0" y="121.0" font-size="7.5" text-anchor="middle" fill="#64748b">4s</text>
+<text x="579.0" y="121.0" font-size="7.5" text-anchor="middle" fill="#64748b">6s</text>
+<text x="644.0" y="121.0" font-size="7.5" text-anchor="middle" fill="#64748b">8s</text>
+<line x1="384.0" y1="60.0" x2="644.0" y2="58.3" stroke="#64748b" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="642.0" y="53.3" font-size="7.5" text-anchor="end" fill="#64748b">源增长 +0.172 GB/s</text>
+<line x1="384.0" y1="60.0" x2="437.6" y2="110.0" stroke="#259b72" stroke-width="1.8"/>
+<text x="439.2" y="91.7" font-size="7.5" font-weight="700" fill="#259b72">25 GB/s: 1.65s</text>
+<line x1="384.0" y1="60.0" x2="603.7" y2="110.0" stroke="#dd963d" stroke-width="1.8"/>
+<text x="566.0" y="88.1" font-size="7.5" font-weight="700" fill="#dd963d">50 GbE: 6.76s</text>
+<rect x="342" y="140" width="324" height="104" rx="6" fill="#d1495b" fill-opacity="0.03" stroke="#d1495b" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="504.0" y="156" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">3. TP4 -&gt; TP8 重排耗时: 传输 vs 9 s 软件初始化</text>
+
+<text x="400.0" y="176.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#152a39">50 GbE</text>
+<rect x="407.2" y="164.0" width="40.9" height="16.0" rx="2" fill="#4385d2" fill-opacity="0.28" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="450.5" y="164.0" width="147.6" height="16.0" rx="2" fill="#d1495b" fill-opacity="0.22" stroke="#d1495b" stroke-width="1.0"/>
+<text x="524.3" y="175.5" font-size="7.5" font-weight="600" text-anchor="middle" fill="#d1495b">建组与图捕获 9.0s</text>
+<text x="604.3" y="175.5" font-size="7.6" font-weight="700" fill="#152a39">11.6s</text>
+<text x="400.0" y="200.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#152a39">200 GbE</text>
+<rect x="407.2" y="188.0" width="9.3" height="16.0" rx="2" fill="#4385d2" fill-opacity="0.28" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="418.9" y="188.0" width="147.6" height="16.0" rx="2" fill="#d1495b" fill-opacity="0.22" stroke="#d1495b" stroke-width="1.0"/>
+<text x="492.7" y="199.5" font-size="7.5" font-weight="600" text-anchor="middle" fill="#d1495b">建组与图捕获 9.0s</text>
+<text x="572.7" y="199.5" font-size="7.6" font-weight="700" fill="#152a39">9.7s</text>
+<text x="400.0" y="224.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#152a39">NVLink</text>
+<rect x="406.3" y="212.0" width="0.9" height="16.0" rx="2" fill="#4385d2" fill-opacity="0.28" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="408.7" y="212.0" width="147.6" height="16.0" rx="2" fill="#d1495b" fill-opacity="0.22" stroke="#d1495b" stroke-width="1.0"/>
+<text x="482.5" y="223.5" font-size="7.5" font-weight="600" text-anchor="middle" fill="#d1495b">建组与图捕获 9.0s</text>
+<text x="562.5" y="223.5" font-size="7.6" font-weight="700" fill="#152a39">9.0s</text>
+</g>
+</svg>

@@ -1,0 +1,62 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 551" width="1140" height="551"><g transform="scale(1.6285714285714286)">
+<text x="350" y="21" font-size="11.6" font-weight="bold" text-anchor="middle" fill="#152a39">多路径传输权衡：乱序等待、ECMP 碰撞与逐包喷洒</text>
+<rect x="14" y="34" width="328" height="154" rx="6" fill="#ffffff" stroke="#7f8c98" stroke-opacity="0.45"/>
+<text x="178" y="51" font-size="9.0" font-weight="bold" text-anchor="middle" fill="#4385d2">1. 异时延双路径 (1 vs 9 μs) 缺口等待</text>
+<line x1="68" y1="60" x2="68" y2="152" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/><text x="68" y="164" font-size="7.6" text-anchor="middle" fill="#64748b">0μs</text>
+<line x1="114" y1="60" x2="114" y2="152" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/><text x="114" y="164" font-size="7.6" text-anchor="middle" fill="#64748b">2μs</text>
+<line x1="161" y1="60" x2="161" y2="152" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/><text x="161" y="164" font-size="7.6" text-anchor="middle" fill="#64748b">4μs</text>
+<line x1="207" y1="60" x2="207" y2="152" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/><text x="207" y="164" font-size="7.6" text-anchor="middle" fill="#64748b">6μs</text>
+<line x1="254" y1="60" x2="254" y2="152" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/><text x="254" y="164" font-size="7.6" text-anchor="middle" fill="#64748b">8μs</text>
+<line x1="300" y1="60" x2="300" y2="152" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/><text x="300" y="164" font-size="7.6" text-anchor="middle" fill="#64748b">10μs</text>
+<text x="60" y="69" font-size="7.6" text-anchor="end" fill="#64748b">#0</text><circle cx="93" cy="66" r="2.8" fill="#259b72"/>
+<text x="60" y="81" font-size="7.6" text-anchor="end" fill="#64748b">#1</text><line x1="278.7" y1="78" x2="284.5" y2="78" stroke="#dd963d" stroke-width="2.0"/><circle cx="278.7" cy="78" r="2.8" fill="#d1495b"/>
+<text x="60" y="93" font-size="7.6" text-anchor="end" fill="#64748b">#2</text><line x1="95" y1="90" x2="284.5" y2="90" stroke="#dd963d" stroke-width="2.0"/><circle cx="95" cy="90" r="2.8" fill="#259b72"/>
+<text x="60" y="105" font-size="7.6" text-anchor="end" fill="#64748b">#3</text><line x1="280.6" y1="102" x2="284.5" y2="102" stroke="#dd963d" stroke-width="2.0"/><circle cx="280.6" cy="102" r="2.8" fill="#d1495b"/>
+<text x="60" y="117" font-size="7.6" text-anchor="end" fill="#64748b">#4</text><line x1="97" y1="114" x2="284.5" y2="114" stroke="#dd963d" stroke-width="2.0"/><circle cx="97" cy="114" r="2.8" fill="#259b72"/>
+<text x="60" y="129" font-size="7.6" text-anchor="end" fill="#64748b">#5</text><line x1="282.5" y1="126" x2="284.5" y2="126" stroke="#dd963d" stroke-width="2.0"/><circle cx="282.5" cy="126" r="2.8" fill="#d1495b"/>
+<text x="60" y="141" font-size="7.6" text-anchor="end" fill="#64748b">#6</text><line x1="99" y1="138" x2="284.5" y2="138" stroke="#dd963d" stroke-width="2.0"/><circle cx="99" cy="138" r="2.8" fill="#259b72"/>
+<text x="60" y="153" font-size="7.6" text-anchor="end" fill="#64748b">#7</text><circle cx="284.4" cy="150" r="2.8" fill="#d1495b"/>
+<line x1="284.5" y1="60" x2="284.5" y2="152" stroke="#259b72" stroke-width="1.5" stroke-dasharray="3 2"/>
+<text x="178" y="180" font-size="7.8" font-weight="bold" text-anchor="middle" fill="#dd963d">快路等慢路缺口至 9.33 μs (单路 1.66)</text>
+<rect x="354" y="34" width="332" height="154" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.45"/>
+<text x="520" y="51" font-size="9.0" font-weight="bold" text-anchor="middle" fill="#259b72">2. 首包丢失：SACK 节省 87.5% 重传</text>
+<text x="368" y="84" font-size="8.0" font-weight="bold" fill="#d1495b">Go-Back-N（重发全窗 32 KiB）：</text>
+<rect x="368" y="92" width="34" height="18" rx="2" fill="#d1495b" fill-opacity="0.24" stroke="#d1495b"/><text x="385" y="104" font-size="7.6" font-weight="bold" text-anchor="middle">重#0</text>
+<rect x="405" y="92" width="34" height="18" rx="2" fill="#d1495b" fill-opacity="0.24" stroke="#d1495b"/><text x="422" y="104" font-size="7.6" font-weight="bold" text-anchor="middle">重#1</text>
+<rect x="442" y="92" width="34" height="18" rx="2" fill="#d1495b" fill-opacity="0.24" stroke="#d1495b"/><text x="459" y="104" font-size="7.6" font-weight="bold" text-anchor="middle">重#2</text>
+<rect x="479" y="92" width="34" height="18" rx="2" fill="#d1495b" fill-opacity="0.24" stroke="#d1495b"/><text x="496" y="104" font-size="7.6" font-weight="bold" text-anchor="middle">重#3</text>
+<rect x="516" y="92" width="34" height="18" rx="2" fill="#d1495b" fill-opacity="0.24" stroke="#d1495b"/><text x="533" y="104" font-size="7.6" font-weight="bold" text-anchor="middle">重#4</text>
+<rect x="553" y="92" width="34" height="18" rx="2" fill="#d1495b" fill-opacity="0.24" stroke="#d1495b"/><text x="570" y="104" font-size="7.6" font-weight="bold" text-anchor="middle">重#5</text>
+<rect x="590" y="92" width="34" height="18" rx="2" fill="#d1495b" fill-opacity="0.24" stroke="#d1495b"/><text x="607" y="104" font-size="7.6" font-weight="bold" text-anchor="middle">重#6</text>
+<rect x="627" y="92" width="34" height="18" rx="2" fill="#d1495b" fill-opacity="0.24" stroke="#d1495b"/><text x="644" y="104" font-size="7.6" font-weight="bold" text-anchor="middle">重#7</text>
+<text x="368" y="134" font-size="8.0" font-weight="bold" fill="#259b72">SACK（仅补发缺失 4 KiB）：</text>
+<rect x="368" y="142" width="34" height="18" rx="2" fill="#dd963d" fill-opacity="0.38" stroke="#dd963d" stroke-width="1.2"/><text x="385" y="154" font-size="7.6" font-weight="bold" text-anchor="middle">补#0</text>
+<rect x="405" y="142" width="34" height="18" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72"/><text x="422" y="154" font-size="7.6" text-anchor="middle" fill="#259b72">已存</text>
+<rect x="442" y="142" width="34" height="18" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72"/><text x="459" y="154" font-size="7.6" text-anchor="middle" fill="#259b72">已存</text>
+<rect x="479" y="142" width="34" height="18" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72"/><text x="496" y="154" font-size="7.6" text-anchor="middle" fill="#259b72">已存</text>
+<rect x="516" y="142" width="34" height="18" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72"/><text x="533" y="154" font-size="7.6" text-anchor="middle" fill="#259b72">已存</text>
+<rect x="553" y="142" width="34" height="18" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72"/><text x="570" y="154" font-size="7.6" text-anchor="middle" fill="#259b72">已存</text>
+<rect x="590" y="142" width="34" height="18" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72"/><text x="607" y="154" font-size="7.6" text-anchor="middle" fill="#259b72">已存</text>
+<rect x="627" y="142" width="34" height="18" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72"/><text x="644" y="154" font-size="7.6" text-anchor="middle" fill="#259b72">已存</text>
+<rect x="14" y="196" width="672" height="130" rx="7" fill="#ffffff" stroke="#7f8c98" stroke-opacity="0.45"/>
+<text x="350" y="214" font-size="9.2" font-weight="bold" text-anchor="middle" fill="#152a39">3. ECMP 哈希冲突（最忙上联流数倍率）vs 逐包熵喷洒</text>
+<line x1="60" y1="292" x2="368" y2="292" stroke="#152a39" stroke-width="1"/>
+<line x1="60" y1="274" x2="368" y2="274" stroke="#7f8c98" stroke-dasharray="2 2"/><text x="56" y="277" font-size="7.6" text-anchor="end" fill="#64748b">1.0x</text>
+<rect x="74" y="263" width="22" height="29" fill="#4385d2" fill-opacity="0.78"/><text x="85" y="258" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#4385d2">1.66</text>
+<rect x="102" y="256" width="22" height="36" fill="#dd963d" fill-opacity="0.78"/><text x="113" y="251" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#dd963d">2.06</text>
+<text x="99" y="304" font-size="7.6" font-weight="bold" text-anchor="middle">8 流</text>
+<rect x="174" y="230" width="22" height="62" fill="#d1495b" fill-opacity="0.78"/><text x="185" y="225" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#d1495b">3.53</text>
+<rect x="202" y="250" width="22" height="42" fill="#dd963d" fill-opacity="0.78"/><text x="213" y="245" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#dd963d">2.42</text>
+<text x="199" y="304" font-size="7.6" font-weight="bold" text-anchor="middle">32 流</text>
+<rect x="293" y="263" width="22" height="29" fill="#dd963d" fill-opacity="0.78"/><text x="304" y="258" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#dd963d">1.67</text>
+<text x="304" y="304" font-size="7.6" font-weight="bold" text-anchor="middle">128 流</text>
+<text x="214" y="318" font-size="7.6" text-anchor="middle" fill="#d1495b">蓝：32 上联 (n=m 时速度仅 28.3%) · 橙：16 上联</text>
+<rect x="394" y="226" width="276" height="86" rx="5" fill="#259b72" fill-opacity="0.06" stroke="#259b72" stroke-opacity="0.45"/>
+<text x="532" y="242" font-size="8.4" font-weight="bold" text-anchor="middle" fill="#259b72">8 MiB 逐包喷洒 (8 路 1~8 μs)</text>
+<text x="448" y="266" font-size="7.8" font-weight="bold" text-anchor="end">单流哈希:</text>
+<rect x="454" y="254" width="150" height="16" rx="2" fill="#d1495b" fill-opacity="0.75"/><text x="529" y="265" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#ffffff">168.8 μs (受限单链路)</text>
+<text x="448" y="288" font-size="7.8" font-weight="bold" text-anchor="end">逐包喷洒:</text>
+<rect x="454" y="276" width="28" height="16" rx="2" fill="#259b72"/><text x="488" y="287" font-size="7.6" font-weight="bold" fill="#259b72">29.0 μs (缓存 1.39 MB / 339包)</text>
+<text x="532" y="304" font-size="7.6" text-anchor="middle" fill="#64748b">UEC：64~256 熵标签分流 + SACK</text>
+</g></svg>

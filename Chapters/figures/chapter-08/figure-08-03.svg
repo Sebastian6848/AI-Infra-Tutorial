@@ -1,0 +1,116 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 614" width="1140" height="614">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340" y="19" font-size="11.5" font-weight="700" text-anchor="middle">四请求精准调度甘特图：固定批处理 vs 连续批处理 vs 分块 Prefill</text>
+<rect x="14" y="30" width="652" height="98" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="340.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">1. 固定批处理 (Fixed Batch)：完工 870.5 ms</text>
+
+<text x="76" y="66" font-size="7.8" font-weight="600" text-anchor="end">r0(2K/8)</text>
+<rect x="82.0" y="56" width="101.2" height="12" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="183.9" y="56" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="200.4" y="56" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="216.7" y="56" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="233.1" y="56" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="249.5" y="56" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="265.8" y="56" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="282.2" y="56" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<text x="76" y="82" font-size="7.8" font-weight="600" text-anchor="end">r1(2K/2)</text>
+<rect x="82.0" y="72" width="101.2" height="12" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="183.9" y="72" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<text x="76" y="98" font-size="7.8" font-weight="600" text-anchor="end">r2(8K/2)</text>
+<rect x="298.6" y="88" width="276.8" height="12" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="576.1" y="88" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<text x="190.5" y="98" font-size="7.6" text-anchor="middle" fill="#dd963d">队列等待至 347.2 ms</text>
+<text x="76" y="114" font-size="7.8" font-weight="600" text-anchor="end">r3(2K/4)</text>
+<rect x="298.6" y="104" width="276.8" height="12" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="576.1" y="104" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="592.5" y="104" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="608.9" y="104" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="14" y="136" width="652" height="98" rx="6" fill="#d1495b" fill-opacity="0.03" stroke="#d1495b" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="340.0" y="153" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">2. 连续批处理 (Continuous)：完工 765.6 ms，但 max ITL 恶化至 376.0 ms</text>
+
+<rect x="200.4" y="160" width="234.0" height="64" rx="2" fill="#d1495b" fill-opacity="0.09" stroke="#d1495b" stroke-opacity="0.35" stroke-dasharray="3 2"/>
+<text x="76" y="172" font-size="7.8" font-weight="600" text-anchor="end">r0(2K/8)</text>
+<rect x="82.0" y="162" width="101.2" height="12" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="183.9" y="162" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="200.4" y="162" width="234.0" height="12" rx="1.5" fill="#d1495b" fill-opacity="0.28" stroke="#d1495b" stroke-width="0.9"/>
+<rect x="435.1" y="162" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="451.5" y="162" width="58.5" height="12" rx="1.5" fill="#d1495b" fill-opacity="0.28" stroke="#d1495b" stroke-width="0.9"/>
+<rect x="510.7" y="162" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="527.1" y="162" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="543.5" y="162" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<text x="317.0" y="171.5" font-size="7.6" font-weight="700" text-anchor="middle" fill="#d1495b">max ITL = 376 ms</text>
+<text x="76" y="188" font-size="7.8" font-weight="600" text-anchor="end">r1(2K/2)</text>
+<rect x="82.0" y="178" width="101.2" height="12" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="183.9" y="178" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<text x="76" y="204" font-size="7.8" font-weight="600" text-anchor="end">r2(8K/2)</text>
+<rect x="200.4" y="194" width="234.0" height="12" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="435.1" y="194" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<text x="76" y="220" font-size="7.8" font-weight="600" text-anchor="end">r3(2K/4)</text>
+<rect x="451.5" y="210" width="58.5" height="12" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="510.7" y="210" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="527.1" y="210" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="543.5" y="210" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="14" y="242" width="652" height="98" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="340.0" y="259" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">3. 分块预填充 (Chunk=2048)：完工 844.2 ms，max ITL 压低至 132.6 ms</text>
+
+<text x="76" y="278" font-size="7.8" font-weight="600" text-anchor="end">r0(2K/8)</text>
+<rect x="82.0" y="268" width="101.2" height="12" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="183.9" y="268" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="200.4" y="268" width="58.5" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="259.6" y="268" width="66.4" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="326.7" y="268" width="74.2" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="401.5" y="268" width="82.1" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="484.3" y="268" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<text x="76" y="294" font-size="7.8" font-weight="600" text-anchor="end">r1(2K/2)</text>
+<rect x="82.0" y="284" width="101.2" height="12" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="183.9" y="284" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<text x="76" y="310" font-size="7.8" font-weight="600" text-anchor="end">r2(8K/2)</text>
+<rect x="200.4" y="300" width="58.5" height="12" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="259.6" y="300" width="66.4" height="12" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="326.7" y="300" width="74.2" height="12" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="401.5" y="300" width="82.1" height="12" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="484.3" y="300" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<text x="506.7" y="310" font-size="7.8" font-weight="700" fill="#259b72">max ITL = 132.6 ms</text>
+<text x="76" y="326" font-size="7.8" font-weight="600" text-anchor="end">r3(2K/4)</text>
+<rect x="500.7" y="316" width="58.5" height="12" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="559.8" y="316" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="576.2" y="316" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<rect x="592.6" y="316" width="15.7" height="12" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="0.9"/>
+<line x1="82.0" y1="345" x2="646" y2="345" stroke="#152a39" stroke-width="1.1"/>
+<line x1="82.0" y1="345" x2="82.0" y2="348" stroke="#152a39"/>
+<text x="82.0" y="357" font-size="7.6" text-anchor="middle" fill="#64748b">0</text>
+<line x1="144.0" y1="345" x2="144.0" y2="348" stroke="#152a39"/>
+<text x="144.0" y="357" font-size="7.6" text-anchor="middle" fill="#64748b">100</text>
+<line x1="206.0" y1="345" x2="206.0" y2="348" stroke="#152a39"/>
+<text x="206.0" y="357" font-size="7.6" text-anchor="middle" fill="#64748b">200</text>
+<line x1="268.0" y1="345" x2="268.0" y2="348" stroke="#152a39"/>
+<text x="268.0" y="357" font-size="7.6" text-anchor="middle" fill="#64748b">300</text>
+<line x1="330.0" y1="345" x2="330.0" y2="348" stroke="#152a39"/>
+<text x="330.0" y="357" font-size="7.6" text-anchor="middle" fill="#64748b">400</text>
+<line x1="392.0" y1="345" x2="392.0" y2="348" stroke="#152a39"/>
+<text x="392.0" y="357" font-size="7.6" text-anchor="middle" fill="#64748b">500</text>
+<line x1="454.0" y1="345" x2="454.0" y2="348" stroke="#152a39"/>
+<text x="454.0" y="357" font-size="7.6" text-anchor="middle" fill="#64748b">600</text>
+<line x1="516.0" y1="345" x2="516.0" y2="348" stroke="#152a39"/>
+<text x="516.0" y="357" font-size="7.6" text-anchor="middle" fill="#64748b">700</text>
+<line x1="578.0" y1="345" x2="578.0" y2="348" stroke="#152a39"/>
+<text x="578.0" y="357" font-size="7.6" text-anchor="middle" fill="#64748b">800</text>
+<line x1="640.0" y1="345" x2="640.0" y2="348" stroke="#152a39"/>
+<text x="640.0" y="357" font-size="7.6" text-anchor="middle" fill="#64748b">900</text>
+<text x="652" y="357" font-size="7.6" fill="#64748b">ms</text>
+<rect x="18" y="343" width="10" height="8" rx="1.5" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2"/>
+<text x="31" y="350" font-size="7.6">Prefill</text>
+<rect x="18" y="355" width="10" height="8" rx="1.5" fill="#259b72" fill-opacity="0.26" stroke="#259b72"/>
+<text x="31" y="362" font-size="7.6">Decode</text>
+</g>
+</svg>

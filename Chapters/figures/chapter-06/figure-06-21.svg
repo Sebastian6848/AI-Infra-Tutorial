@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 530" width="1140" height="530">
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39" fill-opacity="0.78"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+</defs><g transform="scale(1.6764705882352942)">
+<text x="340" y="21" font-size="11.6" font-weight="bold" text-anchor="middle" fill="#152a39">DeepSeek V4.1 Flash：权重固化后的瓶颈转移与 203.1 GB Engram 放置权衡</text>
+<rect x="14" y="34" width="652" height="122" rx="7" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.4"/>
+<text x="28" y="52" font-size="9.4" font-weight="bold" fill="#4385d2">1. 极限步耗占比：权重固化出 HBM 后，集合通信占比由 3% 飙升至 65% ~ 76%</text>
+<text x="168" y="78" font-size="8.4" font-weight="bold" text-anchor="end" fill="#152a39">8×H100（全放 HBM）</text>
+<rect x="176" y="64" width="252.2" height="20" rx="2" fill="#4385d2" fill-opacity="0.65"/>
+<rect x="428.2" y="64" width="7.8" height="20" rx="2" fill="#d1495b" fill-opacity="0.72"/>
+<text x="302.1" y="77.5" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#ffffff">存储+计算 2,689 μs</text>
+<text x="444" y="77.5" font-size="7.5" font-weight="bold" fill="#d1495b">通信 76 μs (3%)</text>
+<text x="654" y="78" font-size="8.2" font-weight="bold" text-anchor="end" fill="#7f8c98">362 tok/s</text>
+<text x="168" y="108" font-size="8.4" font-weight="bold" text-anchor="end" fill="#152a39">58×B200（TP 权重在HBM）</text>
+<rect x="176" y="94" width="62.4" height="20" rx="2" fill="#4385d2" fill-opacity="0.65"/>
+<rect x="238.4" y="94" width="197.6" height="20" rx="2" fill="#d1495b" fill-opacity="0.72"/>
+<text x="207.2" y="107.5" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#ffffff">165 μs</text>
+<text x="337.2" y="107.5" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#ffffff">通信 562 μs (76%)</text>
+<text x="654" y="108" font-size="8.2" font-weight="bold" text-anchor="end" fill="#d1495b">1,357 tok/s</text>
+<text x="168" y="138" font-size="8.4" font-weight="bold" text-anchor="end" fill="#152a39">2×N5 ROM + HBM KV</text>
+<rect x="176" y="124" width="91.0" height="20" rx="2" fill="#4385d2" fill-opacity="0.65"/>
+<rect x="267.0" y="124" width="169.0" height="20" rx="2" fill="#d1495b" fill-opacity="0.72"/>
+<text x="221.5" y="137.5" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#ffffff">77 μs</text>
+<text x="351.5" y="137.5" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#ffffff">通信 159 μs (65%)</text>
+<text x="654" y="138" font-size="8.2" font-weight="bold" text-anchor="end" fill="#259b72">4,070 tok/s (9,637并发)</text>
+<rect x="14" y="166" width="332" height="142" rx="7" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.4"/>
+<text x="180" y="184" font-size="9.6" font-weight="bold" text-anchor="middle" fill="#259b72">2. 主机 DDR 预取（1.05 μs）能否藏进第 0 块？</text>
+<text x="28" y="206" font-size="8.4" font-weight="bold" fill="#259b72">H100 超节点：Block 0 = 69 μs（完全掩盖）</text>
+<rect x="28" y="212" width="290" height="16" rx="2" fill="#259b72" fill-opacity="0.32" stroke="#259b72"/>
+<text x="173" y="223.5" font-size="7.8" font-weight="bold" text-anchor="middle">第 0 个 Transformer 块计算窗口</text>
+<rect x="28" y="230" width="16" height="12" rx="1.5" fill="#4385d2"/>
+<text x="50" y="239.5" font-size="7.6" font-weight="bold" fill="#4385d2">RDMA 读 12.7 KB（1.05 μs）→ 8 卡并发 37→178</text>
+<text x="28" y="262" font-size="8.4" font-weight="bold" fill="#d1495b">ROM 晶圆：Block 0 仅 6.1 μs（暴露约 1/6 延迟）</text>
+<rect x="28" y="268" width="84" height="14" rx="2" fill="#dd963d" fill-opacity="0.35" stroke="#dd963d"/>
+<text x="70" y="278" font-size="7.5" font-weight="bold" text-anchor="middle">6.1 μs</text>
+<rect x="28" y="284" width="16" height="10" rx="1.5" fill="#d1495b"/>
+<text x="50" y="292.5" font-size="7.6" font-weight="bold" fill="#d1495b">步长压至 &lt;42 μs 后主机往返再难隐藏</text>
+<rect x="358" y="166" width="308" height="142" rx="7" fill="#9174c4" fill-opacity="0.03" stroke="#9174c4" stroke-opacity="0.4"/>
+<text x="512" y="184" font-size="9.6" font-weight="bold" text-anchor="middle" fill="#9174c4">3. 203.1 GB Engram 放晶圆内 vs 边缘 HBM</text>
+<circle cx="424" cy="233" r="39" fill="#d1495b" fill-opacity="0.14" stroke="#d1495b" stroke-width="1.3"/>
+<path d="M 424 194 A 39 39 0 0 1 424 272 Z" fill="#d1495b" fill-opacity="0.38"/>
+<text x="404" y="236" font-size="7.5" font-weight="bold" text-anchor="middle">主模型</text>
+<text x="443" y="229" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">Engram</text>
+<text x="443" y="241" font-size="7.5" text-anchor="middle">50%晶圆</text>
+<text x="424" y="286" font-size="7.8" font-weight="bold" text-anchor="middle" fill="#d1495b">刻入 ROM：占 21,651 mm^2</text>
+<text x="424" y="298" font-size="7.5" text-anchor="middle" fill="#64748b">需 2 片晶圆才装得下</text>
+<circle cx="570" cy="233" r="38" fill="#259b72" fill-opacity="0.24" stroke="#259b72" stroke-width="1.4"/>
+<text x="570" y="231" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#152a39">主模型独占</text>
+<text x="570" y="243" font-size="7.5" text-anchor="middle" fill="#259b72">1 片晶圆</text>
+<rect x="616" y="215" width="34" height="36" rx="3" fill="#4385d2" fill-opacity="0.25" stroke="#4385d2" stroke-width="1.2"/>
+<text x="633" y="231" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#4385d2">边缘</text>
+<text x="633" y="242" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#4385d2">HBM</text>
+<line x1="608" y1="233" x2="616" y2="233" stroke="#4385d2" stroke-width="2"/>
+<text x="586" y="286" font-size="7.8" font-weight="bold" text-anchor="middle" fill="#259b72">移至边缘 HBM → 单片装下</text>
+<text x="586" y="298" font-size="7.8" font-weight="bold" text-anchor="middle" fill="#259b72">单用户反升至 5,037 tok/s</text>
+</g></svg>

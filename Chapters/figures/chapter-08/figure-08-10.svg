@@ -1,0 +1,178 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 443" width="1140" height="443">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340" y="19" font-size="11.5" font-weight="700" text-anchor="middle">KV 与查询 Q 精度对检索准确率的影响及重试成本</text>
+<rect x="14" y="30" width="208" height="198" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="118.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">BF16 KV 基线 (28/32)</text>
+
+<text x="94" y="58" font-size="7.6" text-anchor="middle" fill="#64748b">1/1</text>
+<text x="126" y="58" font-size="7.6" text-anchor="middle" fill="#64748b">1/2</text>
+<text x="158" y="58" font-size="7.6" text-anchor="middle" fill="#64748b">4/1</text>
+<text x="190" y="58" font-size="7.6" text-anchor="middle" fill="#64748b">4/2</text>
+<text x="28" y="78" font-size="7.6" fill="#64748b">T1(128)</text>
+<circle cx="94" cy="74" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="126" cy="74" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="158" cy="74" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="190" cy="74" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<text x="28" y="96" font-size="7.6" fill="#64748b">T2(128)</text>
+<circle cx="94" cy="92" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="126" cy="92" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="158" cy="92" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="190" cy="92" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<text x="28" y="114" font-size="7.6" fill="#64748b">T3(128)</text>
+<circle cx="94" cy="110" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="126" cy="110" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="158" cy="110" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="190" cy="110" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<text x="28" y="132" font-size="7.6" fill="#64748b">T4(128)</text>
+<circle cx="94" cy="128" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="126" cy="128" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="158" cy="128" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="190" cy="128" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<rect x="24" y="138" width="188" height="16" rx="2" fill="#dd963d" fill-opacity="0.09"/>
+<text x="28" y="150" font-size="7.6" font-weight="700" fill="#152a39">T5(512)</text>
+<line x1="90" y1="142" x2="98" y2="150" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="98" y1="142" x2="90" y2="150" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="122" y1="142" x2="130" y2="150" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="130" y1="142" x2="122" y2="150" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="154" y1="142" x2="162" y2="150" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="162" y1="142" x2="154" y2="150" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="186" y1="142" x2="194" y2="150" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="194" y1="142" x2="186" y2="150" stroke="#d1495b" stroke-width="1.8"/>
+<rect x="24" y="156" width="188" height="16" rx="2" fill="#dd963d" fill-opacity="0.09"/>
+<text x="28" y="168" font-size="7.6" font-weight="700" fill="#152a39">T6(512)</text>
+<circle cx="94" cy="164" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="126" cy="164" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="158" cy="164" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="190" cy="164" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<text x="28" y="186" font-size="7.6" fill="#64748b">T7(512)</text>
+<circle cx="94" cy="182" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="126" cy="182" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="158" cy="182" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="190" cy="182" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<text x="28" y="204" font-size="7.6" fill="#64748b">T8(512)</text>
+<circle cx="94" cy="200" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="126" cy="200" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="158" cy="200" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="190" cy="200" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<rect x="236" y="30" width="208" height="198" rx="6" fill="#d1495b" fill-opacity="0.03" stroke="#d1495b" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="340.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">默认 FP8 (26/32)</text>
+
+<text x="316" y="58" font-size="7.6" text-anchor="middle" fill="#64748b">1/1</text>
+<text x="348" y="58" font-size="7.6" text-anchor="middle" fill="#64748b">1/2</text>
+<text x="380" y="58" font-size="7.6" text-anchor="middle" fill="#64748b">4/1</text>
+<text x="412" y="58" font-size="7.6" text-anchor="middle" fill="#64748b">4/2</text>
+<text x="250" y="78" font-size="7.6" fill="#64748b">T1(128)</text>
+<circle cx="316" cy="74" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="348" cy="74" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="380" cy="74" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="412" cy="74" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<text x="250" y="96" font-size="7.6" fill="#64748b">T2(128)</text>
+<circle cx="316" cy="92" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="348" cy="92" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="380" cy="92" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="412" cy="92" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<text x="250" y="114" font-size="7.6" fill="#64748b">T3(128)</text>
+<circle cx="316" cy="110" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="348" cy="110" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="380" cy="110" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="412" cy="110" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<text x="250" y="132" font-size="7.6" fill="#64748b">T4(128)</text>
+<circle cx="316" cy="128" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="348" cy="128" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="380" cy="128" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="412" cy="128" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<rect x="246" y="138" width="188" height="16" rx="2" fill="#dd963d" fill-opacity="0.09"/>
+<text x="250" y="150" font-size="7.6" font-weight="700" fill="#152a39">T5(512)</text>
+<circle cx="316" cy="146" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="348" cy="146" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<line x1="376" y1="142" x2="384" y2="150" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="384" y1="142" x2="376" y2="150" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="408" y1="142" x2="416" y2="150" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="416" y1="142" x2="408" y2="150" stroke="#d1495b" stroke-width="1.8"/>
+<rect x="246" y="156" width="188" height="16" rx="2" fill="#dd963d" fill-opacity="0.09"/>
+<text x="250" y="168" font-size="7.6" font-weight="700" fill="#152a39">T6(512)</text>
+<line x1="312" y1="160" x2="320" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="320" y1="160" x2="312" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="344" y1="160" x2="352" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="352" y1="160" x2="344" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="376" y1="160" x2="384" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="384" y1="160" x2="376" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="408" y1="160" x2="416" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="416" y1="160" x2="408" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<text x="250" y="186" font-size="7.6" fill="#64748b">T7(512)</text>
+<circle cx="316" cy="182" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="348" cy="182" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="380" cy="182" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="412" cy="182" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<text x="250" y="204" font-size="7.6" fill="#64748b">T8(512)</text>
+<circle cx="316" cy="200" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="348" cy="200" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="380" cy="200" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="412" cy="200" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<rect x="458" y="30" width="208" height="198" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="562.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">FP8 KV + BF16 Q (28/32)</text>
+
+<text x="538" y="58" font-size="7.6" text-anchor="middle" fill="#64748b">1/1</text>
+<text x="570" y="58" font-size="7.6" text-anchor="middle" fill="#64748b">1/2</text>
+<text x="602" y="58" font-size="7.6" text-anchor="middle" fill="#64748b">4/1</text>
+<text x="634" y="58" font-size="7.6" text-anchor="middle" fill="#64748b">4/2</text>
+<text x="472" y="78" font-size="7.6" fill="#64748b">T1(128)</text>
+<circle cx="538" cy="74" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="570" cy="74" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="602" cy="74" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="634" cy="74" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<text x="472" y="96" font-size="7.6" fill="#64748b">T2(128)</text>
+<circle cx="538" cy="92" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="570" cy="92" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="602" cy="92" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="634" cy="92" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<text x="472" y="114" font-size="7.6" fill="#64748b">T3(128)</text>
+<circle cx="538" cy="110" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="570" cy="110" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="602" cy="110" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="634" cy="110" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<text x="472" y="132" font-size="7.6" fill="#64748b">T4(128)</text>
+<circle cx="538" cy="128" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="570" cy="128" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="602" cy="128" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="634" cy="128" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<rect x="468" y="138" width="188" height="16" rx="2" fill="#dd963d" fill-opacity="0.09"/>
+<text x="472" y="150" font-size="7.6" font-weight="700" fill="#152a39">T5(512)</text>
+<circle cx="538" cy="146" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="570" cy="146" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="602" cy="146" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="634" cy="146" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<rect x="468" y="156" width="188" height="16" rx="2" fill="#dd963d" fill-opacity="0.09"/>
+<text x="472" y="168" font-size="7.6" font-weight="700" fill="#152a39">T6(512)</text>
+<line x1="534" y1="160" x2="542" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="542" y1="160" x2="534" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="566" y1="160" x2="574" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="574" y1="160" x2="566" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="598" y1="160" x2="606" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="606" y1="160" x2="598" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="630" y1="160" x2="638" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="638" y1="160" x2="630" y2="168" stroke="#d1495b" stroke-width="1.8"/>
+<text x="472" y="186" font-size="7.6" fill="#64748b">T7(512)</text>
+<circle cx="538" cy="182" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="570" cy="182" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="602" cy="182" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="634" cy="182" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<text x="472" y="204" font-size="7.6" fill="#64748b">T8(512)</text>
+<circle cx="538" cy="200" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="570" cy="200" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="602" cy="200" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<circle cx="634" cy="200" r="5.5" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.4"/>
+<rect x="14" y="236" width="652" height="22" rx="4" fill="#d1495b" fill-opacity="0.06" stroke="#d1495b" stroke-opacity="0.4"/>
+<text x="340" y="250" font-size="8.0" font-weight="700" text-anchor="middle" fill="#d1495b">代价尺度对比：单轮量化省时 (&lt;0.5 ms) vs 两次纠偏重试开销 (+2.0 s, +92 无效 token)</text>
+</g>
+</svg>

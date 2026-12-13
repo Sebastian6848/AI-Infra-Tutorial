@@ -1,0 +1,575 @@
+\chapter[当一个推理实例撑破单机，计算与状态该摆在哪里？揭秘分布式推理]{当一个推理实例撑破单机，计算与状态该摆在哪里？\\揭秘分布式推理}\label{chapter:09}
+第 8 章聚焦于单个推理实例内部如何调度请求与管理显存：通过连续批处理消除计算槽空闲、以分页和前缀树管理 KV 缓存、借助量化与权重卸载突破显存瓶颈，并利用推测解码降低单步生成延迟，最终将单实例产能刻画为三条标尺，即显存容量红线、Prefill 与 Decode 阶段速率 $r_P$ 和 $r_D$，以及有效吞吐（Goodput）拐点。只要模型权重、上下文状态与并发队列能够装入同一实例之内，优化工作就只需围绕本地调度器和本地显存展开。
+
+当模型规模或业务并发超出单卡乃至单台服务器的承载边界时，系统面临新的结构性矛盾：一方面，千亿级稀疏模型权重超越单机显存上限；另一方面，长上下文高并发下的动态键值缓存（KV Cache）往往比模型权重更大。以后文第 9.2.3 节的推算为例，在 \BookCode{batch = 32} 稳态运行下，\BookCode{Qwen3-8B} 积累的上下文 KV 总量高达 \BookCode{43.5 GB}，约为模型自身权重（\BookCode{15.3 GiB} / \BookCode{16.4 GB}）的 \BookCode{2.7} 倍；同时计算密集型的Prefill与带宽密集型的Decode在同一张加速卡上竞争资源，或者同一集群内部混配了算力型与高带宽型两代异构加速卡。由此引出第 9 章的核心问题：\textbf{当推理服务跨越单卡与单机边界时，模型权重、注意力 KV 状态与中间激活应当存放在哪一级设备上，不同推理阶段与层内算子应当如何解耦分工与跨节点交接，才能在显存容量、链路带宽、尾延迟时限与故障恢复约束下，将单位合格请求的综合成本降至最低？}
+
+\begin{BookGuide}{本章导读}
+\GuideRow{9.1}{分布式推理系统的组织形态与单请求生命周期}{硬件进程、推理实例与服务副本的边界划分}
+\GuideRow{9.2}{Prefill-Decode 分离架构与异构池化配比}{两阶段计算密度对立与独立队列的价值}
+\GuideRow{9.3}{Attention-FFN 分离与异构协同计算}{层内算子边界与两条数据迁移物理路径}
+\GuideRow{9.4}{专家放置、冗余副本与负载均衡}{大 EP 专家并行的偏斜放大效应与多维度通信下界}
+\GuideRow{9.5}{分布式 KV 缓存层级、预加载与亲和路由}{缓存标识的精确边界与元数据目录数据解耦}
+\GuideRow{9.6}{冷启动、动态扩缩容与故障恢复}{冷启动耗时链条、图捕获摊还规则与积压排空公式}
+\GuideRow{9.7}{全局综合权衡与成本决策框架}{通信中继路径权衡与多模态混合重用收益}
+\end{BookGuide}
+为了保证全章推导、算例与实测分析采用统一的数据标尺，本章围绕一套贯穿全章的异构集群基准场景展开，并在第 9.3 与 9.4 节探讨层内分离和专家均衡时引入稀疏混合专家（MoE）对照负载：
+
+\begin{BookTable}\begin{longtable}{B{0.11162} B{0.63482} B{0.25356}}\toprule
+基准类别 & 核心配置参数（全章统一基准） & 本章分析用途与计算边界 \\\midrule\endhead
+异构推理集群与互联 & 两台服务器经单张 \BookCode{200 Gbit/s} RDMA 网卡相连（单向有效载荷 \BookCode{25 GB/s}，跨机无 NVLink）：服务器 1 配 \BookCode{4 × NVIDIA A100 80GB SXM}（BF16 峰值 \BookCode{312 TFLOP/s}，显存带宽 \BookCode{2,039 GB/s}）；服务器 2 配 \BookCode{4 × NVIDIA H20 SXM5 96GB}（BF16 峰值 \BookCode{148 TFLOP/s}，显存带宽 \BookCode{4,096 GB/s}，规格引自 MegaScale-Infer 表 3）；另设 \BookCode{8 × A100} 同构集群与 \BookCode{400 Gbit/s}（\BookCode{50 GB/s}）网卡作对照 & 检验同构共置、分块捎带与异构 PD 分离在吞吐、显存与冷启动排空上的量化差异 \\
+效率校准与稠密业务流 & 所有加速卡统一取 \BookCode{MFU = MBU = 50\%} 校准有效值（\BookCode{A100} 取 \BookCode{156 TFLOP/s} 与 \BookCode{1,020 GB/s}；\BookCode{H20} 取 \BookCode{74 TFLOP/s} 与 \BookCode{2,048 GB/s}）。运行 BF16 \BookCode{Qwen3-8B}（权重 \BookCode{15.3 GiB} / \BookCode{16.4 GB}），单条请求输入 \BookCode{8,192} token、输出 \BookCode{1,025} token，稳态到达率 \BookCode{3.5 请求/s} & 提供阶段耗时 $d_P$、$d_D$ 的一阶 Roofline 推导基准与排队守恒边界 \\
+稀疏 MoE 与超节点对照 & \BookCode{Qwen3-235B-A22B}（\BookCode{94} 层，每层 \BookCode{128} 专家，Top-\BookCode{8} 激活，单 BF16 专家 \BookCode{3 × 4,096 × 1,536 = 18,874,368} 参数即 \BookCode{36 MiB}，整层 \BookCode{4.5 GiB}）；\BookCode{DeepSeek-V3} 紧凑 MLA（\BookCode{61} 层，$d_c = 512, d_r = 64$）；\BookCode{HGX H100}（\BookCode{50\%} 有效算力 \BookCode{494.7 TFLOP/s}，带宽 \BookCode{1,675 GB/s}，NVLink \BookCode{450 GB/s}） & 分析 CPU/GPU 协同计算、大 EP 负载倾斜、副本复制回本阈值及紧凑状态交接 \\
+\bottomrule\end{longtable}\end{BookTable}
+\section{分布式推理系统的组织形态与单请求生命周期}\label{sec:9.1}
+将单机推理扩展至多卡和多机集群时，必须首先厘清底层通信进程、计算实例与上层服务副本之间的边界。若混淆一次层内算子通信与一次跨实例状态交接，就会在扩容配比、显存规划与故障域评估中出现根本误判。
+
+\subsection{硬件进程、推理实例与服务副本的边界划分}
+在底层执行环境中，GPU、NPU 等加速器以及主机 CPU 提供计算核心与对应存储空间。推理框架在这些设备上拉起运行进程，同一集合通信组（Communicator，用于协调多卡张量同步的通信域）内的每个进程被分配一个唯一编号（\textbf{rank}）。当单个模型超出单卡显存或需要降低单发延迟时，多个进程协作构成一个\textbf{推理实例（Inference Instance）}。相对地，\textbf{完整服务副本（Complete Replica）}是指能够独立接收用户请求并独立完成从输入编码到末词输出全流程的逻辑单元：对于 \BookCode{Qwen3-8B}，单卡即可装下全部权重并成为一个独立工作单元（Worker）；而对于千亿级模型，一个完整副本往往需要由 \BookCode{8} 卡或跨多机进程共同组成。
+
+围绕计算与状态在集群中的摆放位置，分布式推理主要形成四种组织模式（下表与图 9-1 上半部分）。本章统一以 \BookCode{P} 代表输入预填充（Prefill）阶段，以 \BookCode{D} 代表自回归解码（Decode）阶段。
+
+\begin{BookTable}\begin{longtable}{B{0.08805} B{0.19789} B{0.21003} B{0.23964} B{0.26440}}\toprule
+组织范式 & 协作单元与并行域 & 调度边界与队列组织 & 跨边界常规传输载荷 & 核心收益与新增系统约束 \\\midrule\endhead
+多卡共置实例 & 多卡通过张量并行（TP）或专家并行（EP）运行同一模型 & 单个全局调度器统一组批并同步推进每层计算 & 每层内部触发 \BookCode{All-Reduce}（全局规约汇总）与 \BookCode{All-to-All}（多对多均匀互换） & 支持超大模型并降低单发延迟；但组内状态可能多份复制，且单卡故障波及全组 \\
+多独立完整副本 & 每个副本持有完整模型权重与全流程执行能力 & 路由器按负载分发请求，各副本维护独立队列 & 仅分发输入文本与回传输出，副本间不高频传激活与 KV & 请求相互隔离且故障范围局限于单副本；但副本内存在 P/D 互相阻塞与权重/缓存冗余 \\
+PD 阶段分离 & P 服务池专注输入预填充，D 服务池专注逐步解码 & P 池与 D 池独立设置调度队列、并行度、批大小与硬件选型 & 每条请求完成 P 后向 D 交接 \BookCode{1} 次完整上下文 KV & 解除阶段排队干扰，支持异构硬件分工；增加 KV 网络传输、交接等待与双端缓存占位 \\
+AF 层内算子分离 & 注意力组负责 KV 与投影，FFN/专家组专注前馈或 MoE 计算 & 按每层算子边界逐层接力，依赖严密的微批（Micro-batch）同步 & 每层、每步都需要经总线或网络双向传递隐状态向量 & 使不同算术强度的算子匹配适配存储与算力器件；对通信启动延迟与负载倾斜高度敏感 \\
+\bottomrule\end{longtable}\end{BookTable}
+\BookFigure{figure-09-01}{分布式推理四种组织边界与单请求跨阶段状态驻留时间线}
+对比图 9-1 上半部分的四种通信边界：方案 A 由单个调度器统领 \BookCode{0..7} 号卡在每一层内部执行集体同步；方案 B 中各副本独立接管不同请求，副本之间不交换中间计算状态；方案 C 沿请求生命轴拆分前后两段，同一条请求先经过 P 池再移交整份 KV 给 D 池继续生成；方案 D 则把切分边界推进至 Transformer 层内部，注意力输出的小尺寸隐状态在每层往返穿越设备接口。
+
+多卡协同构建副本所伴随的状态复制开销可以通过 \BookCode{Qwen3-235B-A22B} 的 \BookCode{TP2×EP4} 部署实例具体说明：在该 \BookCode{8} 卡部署方案中，张量并行（TP=2）将专家权重矩阵切分至 \BookCode{2} 张卡，专家并行（EP=4）将每层 \BookCode{128} 个路由专家分为 \BookCode{4} 组各自驻留；为避免在每步注意力计算时跨 \BookCode{EP} 组高频同步 KV 状态，注意力权重与上下文 KV 在 \BookCode{4} 个 \BookCode{EP} 组之间各保有一份完整拷贝。已知该模型单份逻辑 KV 约为每 token \BookCode{188 KiB}（处理 \BookCode{8,192} token 占 \BookCode{1.46875 GiB}），在这组 \BookCode{8} 卡实例内部，单条请求的物理 KV 总占位即放大为 \BookCode{4} 倍，达到 \BookCode{5.875 GiB}。同时，这 \BookCode{8} 张卡作为一个整体只算作 \BookCode{1} 个独立服务副本，横向扩展独立并发能力仍需按整组规模成建制复制。
+
+展开产能核算之前，先明确全章通用的自回归调用计数约定：设输入长度为 $L$，请求共向客户端返回 $G$ 个输出 token。Prefill 阶段并行处理全部 $L$ 个输入 token，并从最后一个输入位置直接采样输出第 \BookCode{1} 个词；此后的自回归解码每次将上一个输出 token 送回模型预测下一个词，直到第 $G$ 个输出 token 生成并结束请求。由于最后一个输出 token 不会再次输入模型参与推理，一次返回 $G$ 个输出 token 的推理包含 \BookCode{1} 次 Prefill 调用和严格 $G - 1$ 次 Decode 调用。在本章基准负载（$L = 8,192$，$G = 1,025$）下，即对应 \BookCode{1} 次 \BookCode{8,192} token 的 Prefill 与 \BookCode{1,024} 步 Decode。
+
+\subsection{资源占用时间与稳态容量的量化守恒条件}
+判断一套多机部署能否持续承接给定的请求流，可以从单位时间资源供需守恒出发。对于某类硬件或链路资源 $r$，记单条请求平均消耗该资源的时间为 $d_r$（对于 GPU 计算资源，按卡数与占用时间的乘积计量，单位为 GPU 秒）；设集群中可独立工作的同类单元共有 $n_r$ 个，稳态到达率为 $\lambda$（请求/s）。为避免请求队列发生无界积压，单位时间到达负载消耗的资源必须严格小于可用供给：
+
+\[ \lambda d_r < n_r \]
+核算时须区分资源是否被多个阶段共用：若多个阶段在同一批设备（如共置副本）上交替占用同一块计算芯片，必须先将各阶段的服务时间 $d_P + d_D$ 相加，再与总卡数比较；若各阶段已拆分至互不干扰的独立资源池（如 P 池、D 池与交接网卡），则须为每一类独立资源单独列出不等式，全局吞吐受限于其中的最小一项。例如到达率 $\lambda = 4\text{ 请求/s}$、每请求耗时 \BookCode{0.5} GPU 秒时，至少需要 \BookCode{2} 张卡；但若供给恰等于临界值 \BookCode{2}，任何短暂的流量波动都会使队列滞留且无法消退，生产部署必须留出稳态余量。
+
+在尚未拆分阶段的 $N$ 个同构共置副本上，每条请求依次占用同一副本的 $d_P + d_D$ 秒，因此饱和请求处理率上限 $\mu_{\text{co}}$ 为：
+
+\[ \mu_{\text{co}} = \frac{N}{d_P + d_D} \]
+将第 9.2.3 节按硬件手册推导出的基准耗时提前代入验证：在稳态批大小 \BookCode{batch = 32} 下，单张 \BookCode{A100 80GB SXM} 处理一条 \BookCode{8,192 / 1,025} 请求耗费 \BookCode{0.856} 秒 Prefill 与 \BookCode{1.764} GPU 秒 Decode（合计 \BookCode{2.620} GPU 秒）；单张 \BookCode{H20 SXM5 96GB} 则分别耗费 \BookCode{1.805} 秒与 \BookCode{0.878} GPU 秒（合计 \BookCode{2.683} GPU 秒）。如果直接以完整共置副本运行这 \BookCode{8} 张异构卡，\BookCode{4} 张 A100 提供 $4 / 2.620 \approx 1.527\text{ 请求/s}$，\BookCode{4} 张 H20 提供 $4 / 2.683 \approx 1.491\text{ 请求/s}$，全集群合计仅 \BookCode{3.02 请求/s}。面对每秒 \BookCode{3.5} 个请求的稳态输入，共置方案每秒净亏空 \BookCode{0.48} 个请求的处理能力，队列将持续积压。这确立了后续几节的核心目标：不增加任何一张物理加速卡，如何依靠重新分工使这 \BookCode{8} 张卡的反超产能突破 \BookCode{3.5 请求/s} 并留出安全余量。
+
+\subsection{多轮智能体请求的跨阶段路径与容量时长乘积}
+仅核对计算时长不足以刻画多轮对话与智能体（Agent）工作流的内存压力，因为暂停计算时内存状态仍被占用。图 9-1 下半部分沿着多模态多轮请求的时间线对比了算力窗口与三类状态（模型权重 \BookCode{W}、视觉特征缓存 \BookCode{EC} 与上下文 \BookCode{KV}）的驻留范围。
+
+当携带图像的智能体请求启动时，视觉编码阶段 \BookCode{E} 将图像变换为视觉特征 \BookCode{EC}；随后 \BookCode{P} 阶段将其与文本一起编码写入 \BookCode{KV} 缓存，\BookCode{D} 阶段生成首轮工具调用指令。如果外部工具（如代码沙箱或网页检索）阻塞了 \BookCode{10 s}，在这段 \BookCode{Tool Wait} 期间 GPU 可以转向服务其他请求，但为了等待下一轮续算而原地留存的 \BookCode{KV} 与 \BookCode{EC} 会继续占据显存。系统工程用状态的字节体积 $V$ 与驻留时间 $\tau$ 的乘积，即\textbf{容量-时长乘积（Capacity-Time Product）} $V\tau$（单位为 \BookCode{GiB·s}）衡量这一代价：
+
+\noindent\textbullet\quad 以 \BookCode{Qwen3-8B} BF16 配置为例，初始 \BookCode{8,192} token 的 KV 占用 \BookCode{1.125 GiB}。工具等待 \BookCode{10 s} 期间，单会话即消耗 $1.125 \times 10 = 11.25\text{ GiB}\cdot\text{s}$（若改用紧凑 MLA 表示则降至 \BookCode{5.36 GiB·s}）；若同时有 \BookCode{10} 个此类会话挂起等待，即便没有任何算子在运行，也已有 \BookCode{11.25 GiB} 显存被静态锁定。
+
+\noindent\textbullet\quad 此外，多轮续算必须严格遵守第 9.1.1 节末尾的计数边界：若本轮工具调用前输出了 \BookCode{1,025} 个 token，仅前 \BookCode{1,024} 个被送回模型并写入 KV（总长度覆盖 $8,192 + 1,024 = 9,216$ token，体积增至约 \BookCode{1.27 GiB}），第 \BookCode{1,025} 个输出词尚未写入 KV。当工具返回结果开启下一轮 Prefill 时，调度器必须把第 \BookCode{1,025} 个词与工具新增文本一同拼接进入本轮 Prefill 计算，才能保持上下文序列完整无缺。反观若某请求总输出极短（$G = 1$），则 Prefill 产出的首词即完成全部输出，后续 Decode 调用数为 $G - 1 = 0$，无需消耗任何 D 池算力。
+
+\section{Prefill-Decode 分离架构与异构池化配比}\label{sec:9.2}
+既然共置模式会让性质对立的两个阶段在同一设备队列内互相阻塞，且无法发挥异构卡的硬件特长，将输入编码与自回归生成拆入独立服务池的 PD 分离架构便成为大规模在线推理的主流范式。
+
+\subsection{两阶段计算密度对立与独立队列的价值}
+同一条请求在生命期内依次经历特征截然不同的两个阶段：Prefill 一次性并行计算数千个输入 token 的矩阵乘，权重读取一次即可由大量激活向量复用，算术强度高，适合 \BookCode{A100} 等稠密算力占优的加速卡；而 Decode 每步每请求只计算 \BookCode{1} 个新 token，必须重新读取数十吉字节的权重和日益增长的历史 KV 缓存，受限于显存带宽，从而高度契合 \BookCode{H20} 这类高显存带宽加速卡。
+
+当两个阶段混跑在同一批调度器上时，即便芯片同构也会互相干扰：一条长输入 Prefill 独占计算核数百毫秒，会使同卡正在生成的所有对话发生明显的字间停顿（ITL / TPOT 尖峰）；若片面偏袒 Decode，新请求的首字延迟（TTFT）又会拉长。虽然第 8.2 节讨论的分块 Prefill（Chunked Prefill）可以通过切片减缓卡顿，但它仍无法打破两个阶段共绑同一套并行切分度、相同批大小和同一芯片型号的制约。以 \BookCode{DistServe}、\BookCode{Splitwise} 与 \BookCode{Mooncake} 为代表的 PD 分离架构彻底隔离了两池的调度边界与硬件选型，两阶段仅在完成输入计算时通过一次跨节点状态交接完成衔接。
+
+\subsection{KV 交接物理体积、格式对比与双缓冲生命周期}
+评估 PD 分离的网络链路是否成为瓶颈，首先需要依据注意力结构精确计算单次交接的上下文状态体积 $V_{\text{KV}}$。
+
+在标准的分组查询注意力（GQA）架构中，每层存储全部键值对供多个查询头共享读取。设网络共 $n_{\text{layer}}$ 层、上下文含 $L$ 个 token、每层包含 $n_{\text{kv\_head}}$ 个独立 KV 头、单头维度 $d_{\text{head}}$、每元素占 $b_{\text{kv}}$ 字节，则逻辑 KV 字节数为：
+
+\[ V_{\text{KV}}(L) = 2 \cdot n_{\text{layer}} \cdot n_{\text{kv\_head}} \cdot d_{\text{head}} \cdot b_{\text{kv}} \cdot L \]
+代入 \BookCode{Qwen3-8B} 参数（$36$ 层、$8$ 个 KV 头、每头 $128$ 维、BF16 精度 $b_{\text{kv}} = 2$ B）：
+
+\noindent\textbullet\quad 单 token 占用 $2 \times 36 \times 8 \times 128 \times 2 = 147,456\text{ B} = 144\text{ KiB}$；
+
+\noindent\textbullet\quad 当 $L = 8,192$ 时，完整交接载荷为 $8,192 \times 147,456 = 1,207,959,552\text{ B} = 1.125\text{ GiB}$（十进制换算约为 $1,207,959,552 / 10^9 \approx 1.208\text{ GB}$）。按 \BookCode{25 GB/s}（\BookCode{200 Gbit/s} RDMA）单向有效载荷带宽传输，纯传输耗时约为 $1.208 / 25 \approx 48.3\text{ ms}$（加上 $5\text{ }\mu\text{s}$ 启动开销仍为 \BookCode{48.3 ms}）。
+
+若模型采用第 2.3.2 节的多头潜在注意力（MLA），引擎无需传输展开后体积庞大的多头 K、V 张量，而是只传输上投影变换之前的压缩潜变量与解耦位置向量。遵循矩阵乘法结合律，在注意力计算 $Q \cdot (K_{\text{latent}} W_{UK}^T) = (Q W_{UK}) \cdot K_{\text{latent}}^T$ 中，上投影矩阵 $W_{UK}$ 可以吸收至查询端运算，从而只需持久化与交接压缩向量。设潜向量维度为 $d_c$、位置分支维度为 $d_r$，则紧凑 MLA 的状态字节数为：
+
+\[ V_{\text{KV,MLA}}(L) = n_{\text{layer}} \cdot L \cdot (d_c + d_r) \cdot b_{\text{kv}} \]
+以 \BookCode{DeepSeek-V3} 参数（$61$ 层、$d_c = 512$、$d_r = 64$、BF16 $b_{\text{kv}} = 2$ B）核算：每 token 仅占 $61 \times (512 + 64) \times 2 = 70,272\text{ B} \approx 68.6\text{ KiB}$；整段 \BookCode{8,192} token 载荷为 $8,192 \times 70,272 = 575,668,224\text{ B} = 549\text{ MiB}$（约 \BookCode{0.576 GB}）。若不采用紧凑表示而将 \BookCode{128} 个注意力头完全展开存储（单 token 占 $61 \times 128 \times (192 + 128) \times 2\text{ B} \approx 4.77\text{ MiB}$），字节量会扩大到紧凑格式的 \BookCode{71} 倍；即使与 \BookCode{Qwen3-8B} 仅有 \BookCode{8} 个 KV 头的 GQA 相比，紧凑 MLA 的网络载荷也只有其 \BookCode{0.48} 倍。
+
+\begin{BookTable}\begin{longtable}{B{0.15878} B{0.23743} B{0.13305} B{0.17318} B{0.14878} B{0.14878}}\toprule
+上下文状态表示 & 模型与精度规格 & 每 token 体积 & \BookCode{8,192} token 总体积 & \BookCode{25 GB/s} 链路耗 & \BookCode{50 GB/s} 链路耗 \\\midrule\endhead
+标准展开 GQA & \BookCode{Qwen3-8B}, BF16 (\BookCode{8} KV 头) & \BookCode{144 KiB} & \BookCode{1.125 GiB} (\BookCode{1.208 GB}) & \BookCode{48.3 ms} & \BookCode{24.2 ms} \\
+紧凑潜在态 MLA & \BookCode{DeepSeek-V3}, BF16 (\BookCode{d\_c=512, d\_r=64}) & \BookCode{68.6 KiB} & \BookCode{549 MiB} (\BookCode{0.576 GB}) & \BookCode{23.0 ms} & \BookCode{11.5 ms} \\
+\bottomrule\end{longtable}\end{BookTable}
+\BookFigure{figure-09-02}{Prefill 到 Decode 的双缓冲交接槽位演化与 GQA vs MLA 链路负载}
+图 9-2 左侧展示了在支持 \textbf{GPUDirect RDMA}（允许远端网卡绕过主机 CPU 直接读写 GPU 显存的零拷贝硬件通道，如 \BookCode{Mooncake Transfer Engine} 与 \BookCode{NVIDIA NIXL} 传输库）上的状态交接生命周期：
+
+1. 传输窗口双端同时占位（$t_0$）：传输完成前，P 池不可提前覆写源状态，D 池必须提前分配同等接收缓冲区，双方合计占用 \BookCode{2.25 GiB}（GQA）或 \BookCode{1.07 GiB}（MLA）。工程中常用逐层或分块（Chunked）流式交接，确认收完一块即解锁释放源端对应块，以压低双倍占位峰值；若缺乏直接 RDMA 而经由主机内存（Host DRAM）中转，则新增“源显存 -> 主存 -> 目的显存”串行路径。
+
+2. 完成标记同步（$t_1$）：数据落地后，P 端向 D 端发出一枚轻量完成标记（Completion Signal），建立“先写毕、后计算”的硬件内存定序（Memory Ordering）。
+
+3. 源端释放与移交（$t_2$）：D 端接管缓冲开始解码，P 端回收槽位继续接收下一输入。
+
+高并发场景下，状态体积大小会直接逆转物理端口的排队稳定性。在图 9-2 右下角基于单端口 \BookCode{100 GbE}（有效载荷 \BookCode{12.5 GB/s}）的实测边界中：每秒 \BookCode{8} 次 GQA 交接需要 \BookCode{9.7 GB/s}（低于 \BookCode{12.5 GB/s}，约 \BookCode{96.6 ms} 传完）；若升至每秒 \BookCode{16} 次，带宽需求达到 \BookCode{19.3 GB/s}，即便计算池完全空闲，网卡队列仍会以每秒净积压 \BookCode{6.8 GB} 数据的速度失控。将同一链路负载更换为紧凑 MLA 状态后，每秒 \BookCode{8} 次与 \BookCode{16} 次仅耗 \BookCode{4.6 GB/s} 与 \BookCode{9.2 GB/s}，高并发负载也可在 \BookCode{46.1 ms} 内稳态消化。
+
+但需要留意的是，节省通信字节并不意味着消除了底层运算量。以下例题 9-1 定量核算紧凑 MLA 向 D 池转移的计算代价。
+
+\begin{BookExample}{例 9-1：采用紧凑 MLA 节省交接带宽之后，Decode 阶段新增的上投影计算如何影响 D 池容量？}
+已知：PD 分离服务运行 BF16 \BookCode{DeepSeek-V3}（\BookCode{61} 层、$n_h = 128$ 头、单头维 $d_h = 128$、$d_c = 512$），采用紧凑路径传输 \BookCode{549 MiB} 上下文。遵循矩阵乘法结合律，D 池将上投影矩阵吸收至查询输入与注意力输出端实时计算。基准请求含 \BookCode{8,192} 输入与 \BookCode{1,025} 输出（\BookCode{1,024} 次 Decode 调用），D 池由 \BookCode{4} 张有效算力 \BookCode{74 TFLOP/s} 的 \BookCode{H20} 构成，原本 \BookCode{GQA} 下单请求在 D 池耗 $d_D = 0.878\text{ s}$（4 卡上限 \BookCode{4.55 请求/s}）。评估上投影计算增量及是否需要扩充第 \BookCode{5} 张 H20。
+
+分步推演如下：
+
+1. 核定单层与整模型单步新增算力：吸收上投影后，每个请求每步在每层需新增两项 $128 \times 128 \times 512$ 矩阵变换（一次变换查询投影，一次还原输出特征），因此每层每 token 增加 $2 \times (2 \times 128 \times 128 \times 512) = 33,554,432\text{ FLOPs}$；\BookCode{61} 层合计每步增加：
+
+\[ \Delta F_{\text{step}} = 61 \times 33,554,432 = 2,046,820,352\text{ FLOPs} \approx 2.047\text{ GFLOPs/请求/步} \]
+2. 换算单步纯算力耗时：各请求按私有上下文独立计算，随批大小 $B$ 线性叠加（共 $2.047 B\text{ GFLOPs}$）。按单张 H20 有效算力 \BookCode{74 TFLOP/s} 计算，单请求每步新增算力时间下界为：
+
+\[ \Delta t_{\text{step}} = \frac{2.04682 \times 10^9}{74 \times 10^{12}} \approx 27.66\text{ }\mu\text{s/请求/步} \]
+3. 汇总全序列并校验 D 池产能：累计 \BookCode{1,024} 步共增耗 $1,024 \times 27.66\text{ }\mu\text{s} \approx 0.0283\text{ s}$。在最保守假设下（该增量未能被访存窗口掩盖而直接叠加），单请求 D 池耗时由 \BookCode{0.878 s} 微升至 \BookCode{0.907 s}，4 卡 D 池峰值吞吐由 \BookCode{4.55} 降至 $4 / 0.907 \approx 4.41\text{ 请求/s}$，仍高出 \BookCode{3.5 请求/s} 的稳态需求，无需增设第 \BookCode{5} 张 H20。
+
+4. 识别加卡与瓶颈转折本质：当且仅当新增耗时使 $d_D + \Delta T > 4 / 3.5 = 1.143\text{ s}$（即每步新增超过 $(1.143 - 0.878) / 1024 \approx 258\text{ }\mu\text{s}$）时，才触发补充第 \BookCode{5} 张卡的硬门槛。紧缩 MLA 虽然将单 token 读取量从 \BookCode{4.77 MiB} 压低到 \BookCode{68.6 KiB}，却把一部分随 \BookCode{batch size} 线性攀升的计算转嫁给 Decode，使实例在更小批大小下更快触及算力受限区，更改状态格式后必须重新校准 $r_D$。
+
+\end{BookExample}
+\subsection{从硬件峰值校准阶段速率：同构拆卡劣势与异构配比优势}
+为了严谨核验共置能力与配比收益，需要从硬件物理规格书与第 8.6.3 节实测效率出发，遵循第 4 章 Roofline 模型推导出各阶段有效速率 $r_P$（新输入 token/s）与 $r_D$（全批累计输出 token/s）。当某类加速卡服务含 $L_{\text{new}}$ 个未缓存输入 token 与 $G - 1$ 次 Decode 步的请求时，单请求消耗资源时间为：
+
+\[ d_P = \frac{L_{\text{new}}}{r_P}, \qquad d_D = \frac{G - 1}{r_D} \]
+特别需要注意 $r_D$ 的定义：批内 \BookCode{batch = 32} 条请求同步完成 \BookCode{1} 步硬件推理时，消耗 \BookCode{1} 次卡时却合计生成了 \BookCode{32} 个输出 token，故 $r_D$ 衡量整批总输出 token/s，而不是“每秒批量步数”。两款芯片的峰值参数与 \BookCode{50\%} 校准指标如下：
+
+\begin{BookTable}\begin{longtable}{B{0.18669} B{0.15788} B{0.16386} B{0.16386} B{0.16386} B{0.16386}}\toprule
+加速卡型号 & BF16 稠密峰值 & \BookCode{50\%} 有效算力 & 显存物理带宽 & \BookCode{50\%} 有效带宽 & 物理显存容量 \\\midrule\endhead
+\BookCode{NVIDIA A100 80GB SXM} & \BookCode{312 TFLOP/s} & \BookCode{156 TFLOP/s} & \BookCode{2,039 GB/s} & \BookCode{1,020 GB/s} & \BookCode{80 GB} \\
+\BookCode{NVIDIA H20 SXM5 96GB} & \BookCode{148 TFLOP/s} & \BookCode{74 TFLOP/s} & \BookCode{4,096 GB/s} & \BookCode{2,048 GB/s} & \BookCode{96 GB} \\
+\bottomrule\end{longtable}\end{BookTable}
+此处 \BookCode{MFU = MBU = 0.5} 一阶近似有明确实验依据：第 8.6.3 节校准表明 Decode 带宽效率随 \BookCode{batch} 增长在 \BookCode{batch = 32} 时插值约 \BookCode{49\%}，Prefill 算力效率稳定处于 \BookCode{58\%–62\%}。预留一半标称规格用于吸收一阶模型尚未展开的内核补齐填充、未隐藏通信及主机发射开销（第 9.4.3 节与 9.6.2 节展开拆解）。
+
+结合第 2–3 章算子账本，分步推算 \BookCode{Qwen3-8B}（\BookCode{8,192} 输入 / \BookCode{1,025} 输出、\BookCode{batch = 32}）的阶段速度：
+
+1. Prefill 阶段（算力受限）：一次性处理 \BookCode{8,192} 个输入 token 需要执行约 \BookCode{133.6 TFLOPs} 矩阵乘（约 \BookCode{16.3 GFLOP/token}），同时仅需读取一次约 \BookCode{15 GB} 权重。在 \BookCode{156 TFLOP/s} 有效算力的 \BookCode{A100} 上耗时 $133.6 / 156 \approx 0.856\text{ s}$，折合 $r_P = 8,192 / 0.856 \approx 9,566\text{ token/s}$（单卡对应 \BookCode{1.17 请求/s}）；而在 \BookCode{74 TFLOP/s} 的 \BookCode{H20} 上耗时增至 $133.6 / 74 \approx 1.805\text{ s}$，折合 $r_P \approx 4,538\text{ token/s}$（\BookCode{0.55 请求/s}）。
+
+2. Decode 阶段（带宽受限）：在全部 \BookCode{1,024} 步生成期内，单条请求平均上下文深度为 $8,192 + 512 = 8,704$ token。每推进一步，引擎须读取模型共有权重约 \BookCode{15.1 GB}，外加 \BookCode{32} 条请求的实时平均上下文 KV：
+
+\[ V_{\text{step,KV}} = 32 \times 8,704 \times 147,456\text{ B} \approx 41,071,624,192\text{ B} \approx 41.1\text{ GB} \]
+两者相加单步访存总量达 $15.1 + 41.1 = 56.2\text{ GB}$，而计算量仅约 \BookCode{0.65 TFLOPs}。代入 \BookCode{2,048 GB/s} 有效带宽的 \BookCode{H20}，单步耗时为 $56.2 / 2,048 \approx 27.4\text{ ms}$，全批输出速率 $r_D \approx 32 / 0.02744 \approx 1,166\text{ token/s}$（即约 \BookCode{36.5} 步/s），走完 \BookCode{1,024} 步占 $d_D(\text{H20}) = 1,024 / 1,166 \approx 0.878\text{ s}$。同理，带宽减半的 \BookCode{A100}（\BookCode{1,020 GB/s}）单步需 \BookCode{55.1 ms}（$r_D \approx 580\text{ token/s}$），每请求消耗 $d_D(\text{A100}) = 1,024 / 580 \approx 1.764\text{ s}$。至末步 \BookCode{9,216} token 时 \BookCode{32} 条 KV 合计 $32 \times 9,216 \times 147,456 \approx 43.5\text{ GB}$，加上权重总占约 \BookCode{59.9 GB}，两种显存规格均足以容纳。
+
+\begin{BookTable}\begin{longtable}{B{0.12429} B{0.15447} B{0.15447} B{0.19707} B{0.18485} B{0.18485}}\toprule
+加速卡型号 & P 阶段能力 ($r_P$) & D 阶段能力 ($r_D$) & 每请求 $d_P$ (\BookCode{8,192} 输入) & 每请求 $d_D$ (\BookCode{1,024} 步) & 共置单请求合占 GPU 秒 \\\midrule\endhead
+\BookCode{A100 80GB SXM} & \BookCode{9,566 token/s} & \BookCode{580 token/s} & \BookCode{0.856 s} & \BookCode{1.764 s} & \BookCode{2.620 s} \\
+\BookCode{H20 SXM5 96GB} & \BookCode{4,538 token/s} & \BookCode{1,166 token/s} & \BookCode{1.805 s} & \BookCode{0.878 s} & \BookCode{2.683 s} \\
+\bottomrule\end{longtable}\end{BookTable}
+利用上表先检验一个常见对照：如果集群全部由 \BookCode{8} 张同型 \BookCode{A100} 组成，单纯拆分为 PD 池能否凭空增加总吞吐？
+
+\noindent\textbullet\quad 同构全部共置（无分块）：单卡合占 \BookCode{2.620} GPU 秒，\BookCode{8} 卡总吞吐上限为 $8 / 2.620 = 3.05\text{ 请求/s}$。
+
+\noindent\textbullet\quad 同构整卡拆分 PD：物理总工作量并未减少，且每张卡只能整卡划归某一池，无法按比例划分成 \BookCode{2.61} 张 P 卡与 \BookCode{5.39} 张 D 卡，只能取最接近的 \BookCode{3P + 5D}。其中 P 池产能 \BookCode{3 / 0.856 = 3.50 请求/s}，受短板制约的 D 池仅能产出 $5 / 1.764 = 2.83\text{ 请求/s}$。可见\textbf{同构整卡拆分不仅未提升总吞吐，反而因整数取整闲置倒退约 \BookCode{7\%}}；其核心价值在于使 P 池与 D 池独立成队，消除单条 \BookCode{0.86 s} 长输入 Prefill 独占芯片令同卡在途请求错过 \BookCode{16} 个 \BookCode{55 ms} 生成步造成的字间抖动。
+
+\noindent\textbullet\quad 同构开启分块混跑（Chunked Prefill）：\BookCode{A100} 执行单步 Decode 耗时 \BookCode{55.1 ms}，矩阵单元自身仅忙于 $0.65 / 156 \approx 4.2\text{ ms}$，其余约 \BookCode{50.9 ms} 算力空闲期可利用 $50.9\text{ ms} \times 156\text{ TFLOP/s} \approx 7.94\text{ TFLOPs}$ 算力捎带计算约 $7.94\text{ TFLOPs} / 16.3\text{ GFLOP/tok} \approx 490$ 个输入 token。将 \BookCode{8,192} token 切分为 \BookCode{17} 块嵌入解码间隙，不仅首字延迟（约 \BookCode{0.94 s}）和输出间隔（\BookCode{55 ms}）都保持稳定，理想状态下 \BookCode{8} 卡吞吐可达 \BookCode{4.50 请求/s}。尽管工程实际会受混合算子带宽争用扣减，同构机群上依然应当优先采用分块混跑策略，而非盲目整卡切分。
+
+下面通过例题 9-2 将该推导代入开篇的异构 \BookCode{4 A100 + 4 H20} 集群，定量对比 \BookCode{25} 种整数卡配比方案。
+
+\begin{BookExample}{例 9-2：异构 8 卡集群阶段配比优化与 25 种整数切分枚举对比}
+已知：\BookCode{4} 张 \BookCode{A100} 与 \BookCode{4} 张 \BookCode{H20} 运行 \BookCode{Qwen3-8B} BF16 服务 \BookCode{8,192 / 1,025} 请求流，跨机经 \BookCode{25 GB/s} 链路交接 KV。设分给 P 池的 A100 与 H20 数量分别为 $n_A^P \in \{0..4\}$ 与 $n_H^P \in \{0..4\}$，其余分归 D 池。评估全局稳态上限并与共置及分块对照。
+
+分步推演如下：
+
+1. 列出由 P 池产能、D 池产能与跨机交接链路共同限定的瓶颈方程：
+
+\[ \mu_{PD} = \min\!\left( \frac{n_A^P}{0.856} + \frac{n_H^P}{1.805}, \quad \frac{4 - n_A^P}{1.764} + \frac{4 - n_H^P}{0.878}, \quad \frac{B_{\text{net}}}{V_{\text{KV}}} \right) \]
+在 $B_{\text{net}} = 25\text{ GB/s}$ 下，GQA（\BookCode{1.208 GB}）链路容量上界为 $25 / 1.208 \approx 20.7\text{ 请求/s}$（紧凑 MLA 下进一步升至 \BookCode{43.4 请求/s}），在当前卡数下均不构成全局短板。
+
+2. 枚举核心配比结果（全 \BookCode{25} 格矩阵见图 9-3 左栏）：
+
+\noindent\textbullet\quad 全共置基线：$4 / 2.620 + 4 / 2.683 = 1.527 + 1.491 = 3.02\text{ 请求/s}$，低于 \BookCode{3.5/s} 稳态到达率，队列发生持续积压。
+
+\noindent\textbullet\quad 最优专业异构分工（\BookCode{4 A100 P + 4 H20 D}）：P 池算力供给 $4 / 0.856 \approx 4.67\text{ 请求/s}$，D 池带宽供给 $4 / 0.878 \approx 4.55\text{ 请求/s}$，整体上限达到 \BookCode{4.55 请求/s}，为共置的 \BookCode{1.51} 倍，相比 \BookCode{3.5/s} 需求建立起 \BookCode{30\%} 富余量，此时网络仅占 $4.55 \times 1.208 \approx 5.5\text{ GB/s}$ 带宽。
+
+\noindent\textbullet\quad 角色倒置（\BookCode{4 H20 P + 4 A100 D}）：两池各自落入硬件弱项，P 池仅余 \BookCode{2.22 请求/s}，全局上限滑落至 \BookCode{2.22 请求/s}。
+
+\noindent\textbullet\quad 单卡偏离配比：调动 \BookCode{1} 张 A100 赴 D 池使 P 池降至 \BookCode{3.50 请求/s}；调动 \BookCode{1} 张 H20 赴 P 池使 D 池降至 \BookCode{3.42 请求/s}，富余池算力无法跨池相助，吞吐随即受限。
+
+\noindent\textbullet\quad 异构分块共置对照组：在 \BookCode{H20} 仅 \BookCode{27.4 ms} 的单步解码窗口内，算力期仅占约 \BookCode{8.8 ms}（\BookCode{0.65 / 74}），空余算力单步仅够无阻塞捎带处理 $(27.4 - 8.8)\text{ ms} \times 74\text{ TFLOP/s} \div 16.3 \approx 85$ 个新输入 token。因此异构分块共置的理想极值止步于 \BookCode{4.17 请求/s}，仍低于专业分离后的 \BookCode{4.55 请求/s}：硬件特性互补带来的结构红利无法依靠同卡分块替代。
+
+3. 链路与效率敏感度边界：仅当跨池链路收窄至使 $B_{\text{net}} < 5.5\text{ GB/s}$（MLA 下 \BookCode{2.6 GB/s}），例如极端压至仅 \BookCode{1.21 GB/s}（\BookCode{1 请求/s}）时，矩阵上方所有超限格点都会被链路压平至 \BookCode{1.0 请求/s}。而若硬件效率从 \BookCode{50\%} 微降为 \BookCode{40\%}，\BookCode{4P + 4D} 上限也会按比例收紧至 \BookCode{3.64 请求/s}。
+
+\end{BookExample}
+\BookFigure{figure-09-03}{异构 8 卡集群（4 A100 + 4 H20）配比矩阵与负载自适应重排}
+\subsection{请求组成变化触发的动态重排与双时间尺度控制}
+例 9-2 的最优配比取决于“长输入与长输出相近”这一工作量比例。业务组成一旦发生结构漂移，静态配比立即会有一池陷入闲置、另一池持续排队的失衡（图 9-3 右栏对比同一套 \BookCode{8} 卡在三类请求形态下的最优重排）：
+
+1. 长输入重输出（\BookCode{8,192 in / 1,025 out}，无前缀复用）：两阶段需时近乎相等，维持 \BookCode{4 A100 P + 4 H20 D}，上限 \BookCode{4.55 请求/s}。
+
+2. 高比例前缀命中（\BookCode{6,144} token 在 P 池复用，仅新算 \BookCode{2,048} token，输出保持 \BookCode{1,025}）：单张 A100 的 P 耗时从 \BookCode{0.856 s} 降至 \BookCode{0.238 s}（单卡可处理 \BookCode{4.20 请求/s}）。若僵守 \BookCode{4} 卡跑 P，P 池空出 \BookCode{16.8/s} 能力而 D 池仍卡在 \BookCode{4.55/s}。将 \BookCode{2} 张 A100 划回 D 池构成 \BookCode{2 A100 P + (2 A100 + 4 H20) D} 后，P 池维持充裕的 \BookCode{8.41/s}，D 池总产能跃升至 $4/0.878 + 2/1.764 \approx 5.69\text{ 请求/s}$（假设 D 端仍需经链路接手全套 \BookCode{1.125 GiB} 状态）。
+
+3. 短输出普通对话（\BookCode{8,192 in / 129 out}，仅 \BookCode{128} 步 Decode）：H20 单请求的 D 耗时骤降至 \BookCode{0.106 s}（单卡处理 \BookCode{9.46/s}）。此时仅需留 \BookCode{1} 张 H20 承担全部 D 工作，其余 \BookCode{3} 张 H20 转入协助 P 池，构成 \BookCode{7P + 1D}，全集群能力随之推升至 $4 \times 1.168 + 3 \times 0.554 \approx 6.33\text{ 请求/s}$（该情景下共置也已达到 \BookCode{5.84/s}，分离增幅收敛为 \BookCode{8.5\%}）。
+
+归纳上述漂移规律可见：长思考链等重输出业务会不断推高 \BookCode{H20} 这类高带宽卡的边际价值，而短输出或高缓存命中业务则将资源重心推回另一端。生产系统由此自然形成双时间尺度控制体系：毫秒级快周期负责在既定实例内为到达请求选择负载较轻的队列；分钟级慢周期监测队列深度与长度分布趋势，确认持久偏移后再触发低频卡池重排与权重重载，避免在毫秒尺度上盲目切换实例角色。
+
+\section{Attention-FFN 分离与异构协同计算}\label{sec:9.3}
+PD 分离按时间线拆开了模型的前后计算阶段，但无论是 P 池还是 D 池，每个服务单元仍须各自完整装下并执行整套网络层。当千亿参数级别稀疏专家（MoE）模型的路由权重远超单卡显存容量、而主机内存或专门算力节点拥有富余存储空间时，优化边界就会下探到单层算子内部，形成 \textbf{Attention-FFN（AF）层内分离架构}。
+
+\subsection{层内算子边界与两条数据迁移物理路径}
+AF 分离将边界置于每一层 Transformer 模块的内部接口处：第 $l$ 层注意力（Attention）负责维护 KV 缓存并经门控路由器（Router）选出 Top-$k$ 活跃专家编号；随后的前馈与专家计算落在另一侧物理设备上执行，完成后再传回注意力侧进行残差连接与层归一化，方能进入第 $l+1$ 层前向计算。
+
+在 MoE 模型“总权重巨大但单 token 激活高度稀疏”的特性下，大部分专家必须驻留在主机 DDR5 大内存或独立专家服务器中。针对层内被激活的特定专家，硬件协同在总线界面临两条流向截然相反的数据路径（图 9-4 上半部分）：
+
+\noindent\textbullet\quad 路径 A（权重卸载搬运路线，CPU -> GPU 搬静态权重）：将当前层选中的专家矩阵从主存通过 PCIe 拷贝入 GPU 显存，借用 GPU 高算力张量核执行。单专家每次搬运固定代价达数十兆字节（\BookCode{Qwen3-235B} BF16 专家重 \BookCode{36 MiB}），属于“用总线带宽换 GPU 高算力”。
+
+\noindent\textbullet\quad 路径 B（就地协同计算路线，GPU <-> CPU 传隐状态，即 \BookCode{KTransformers} 路径）：海量专家权重原地驻留在主机 DDR5 内存，GPU 注意力算毕后仅将选中该专家的 $m$ 个 token 隐状态特征经 PCIe 送至 CPU（单 BF16 token 宽度 \BookCode{4,096} 仅重 \BookCode{8 KiB}，往返总计仅 \BookCode{16 KiB}），CPU 直接读本地内存算完专家输出再回传 GPU。属于“用 CPU 算力换取总线通信量数量级下降”。
+
+两条路径优劣的分水岭在于单个活跃专家收集到的输入行数 $m$（即复用度）：每个 token 在矩阵乘法中占 \BookCode{1} 行，输入行数越多，跨总线搬运一次静态权重就能在 GPU 上被摊薄复用更多次。
+
+\subsection{单机 CPU/GPU 协同计算模型、微架构代数与 NUMA 衰减}
+在对比 CPU 与 GPU 协同代价之前，先为初学者区分服务器 CPU 两代矩阵扩展指令集的微架构差异，以及双路服务器上的内存访问效应：
+
+\noindent\textbullet\quad \BookCode{AVX-512} vs \BookCode{AMX} 指令微架构：传统 \BookCode{AVX-512} 是面向一维长向量的 SIMD 寄存器扩展，执行 16-bit 浮点内积时吞吐受限于矢量指令流水线宽度，在本节测试的双路 \BookCode{Intel Xeon 8452Y} 上实测有效算力仅约 \BookCode{1.8 TFLOP/s}；而较新的 \textbf{\BookCode{AMX}（Advanced Matrix Extensions）}在每个 CPU 物理核心内部引入了二维 Tile 寄存器与专用二维矩阵乘计算阵列，可直接加速 BF16/INT8 块级矩阵乘，使同颗物理 CPU 的 MoE 实测有效算力提升近 \BookCode{12} 倍，达到 \BookCode{21.3 TFLOP/s}。
+
+\noindent\textbullet\quad 同插槽本地访存 vs 跨 \textbf{\BookCode{NUMA}} 衰减：多路服务器将 CPU 与各自直连的内存条划分为独立的 \BookCode{NUMA}（Non-Uniform Memory Access，非统一内存访问）节点。若计算线程恰好访问本插槽直连 DDR5 内存，可用聚合带宽可达 \BookCode{220 GB/s}；若调度器将线程与内存绑定在了两颗不同的物理 CPU 之间，数据必须借道片间互连总线（\BookCode{UPI}）绕行取数，有效带宽会大幅滑落至 \BookCode{125 GB/s}。
+
+\BookFigure{figure-09-04}{MoE 异构协同两条数据路径与专家批大小/NUMA 瓶颈交点}
+下面通过例题 9-3，基于清华大学开源的 \BookCode{KTransformers} 单机异构协同实测平台模板，推导出两条路径随复用度 $m$ 与 NUMA 变化的定量交点。
+
+\begin{BookExample}{例 9-3：权重复用度与指令架构如何翻转 CPU vs GPU 异构执行优劣？}
+硬件条件：主机配备两颗 \BookCode{Xeon Platinum 8452Y}（本地内存带宽 $B_D = 220\text{ GB/s}$，跨 NUMA 降至 \BookCode{125 GB/s}；\BookCode{AVX-512} 算力 \BookCode{1.8 TFLOP/s}，\BookCode{AMX} 算力 \BookCode{21.3 TFLOP/s}）。PCIe 4.0×16 链路有效单向带宽 $B_L = 25\text{ GB/s}$（固定启动费 $\alpha = 5\text{ }\mu\text{s}$），连接一张 \BookCode{A100 40GB PCIe}（取 \BookCode{50\%} 校准值：$C_G = 156\text{ TFLOP/s}$，$B_H = 778\text{ GB/s}$）。负载为 \BookCode{Qwen3-235B-A22B} 中 \BookCode{8} 个不同活跃 BF16 专家（单专家 $P_e = 18,874,368$ 参数、体积 $W_e = 36\text{ MiB}$，共 \BookCode{288 MiB}；隐状态宽 $h = 4,096$ 即单 token \BookCode{8 KiB}）。设每个专家收到的输入 token 数为 $m$，对比两种路径累计耗时。
+
+分步推演如下：
+
+1. 建立单专家解析耗时方程（串行搬移与本地 Roofline 取大值）：CPU 就地路包含双向传激活（往返各 \BookCode{1} 次启动）；GPU 卸载路包含单向搬权重及在 GPU 显存读计算：
+
+\[ T_C(m) = 2\alpha + \frac{2 m h b}{B_L} + \max\!\left(\frac{2 m P_e}{C_C}, \; \frac{W_e}{B_D}\right), \qquad T_G(m) = \alpha + \frac{W_e}{B_L} + \max\!\left(\frac{2 m P_e}{C_G}, \; \frac{W_e}{B_H}\right) \]
+2. 情形一（极低复用，单请求孤立解码 $m = 1$）：
+
+\noindent\textbullet\quad 路径 A（搬权重进 GPU）：仅搬运 \BookCode{288 MiB} 权重跨过 \BookCode{25 GB/s} 总线就需要 \BookCode{12.08 ms}，叠加 \BookCode{8} 次启动与片内运算后合计 \BookCode{12.5 ms}。
+
+\noindent\textbullet\quad 路径 B（CPU 就地 \BookCode{AMX} 计算）：传输 \BookCode{8 × 2 = 16} 个小激活包仅耗 \BookCode{0.085 ms}，本地 DDR5 读入 \BookCode{288 MiB} 权重耗时 $8 \times 37.75\text{ MB} / 220\text{ GB/s} \approx 1.37\text{ ms}$（\BookCode{0.3 GFLOPs} 算力被完全掩盖），全程仅需 \BookCode{1.46 ms}，比搬权重进 GPU 快 \BookCode{8.5} 倍。
+
+3. 情形二（中等批复用 $m = 128$ 与跨路径切换拐点）：此时 \BookCode{8} 个专家的总乘加计算量扩增至 \BookCode{38.65 GFLOPs}。
+
+\noindent\textbullet\quad 路径 A 耗时仍维持在约 \BookCode{12.5 ms} 平坦线上（读入的权重已被 \BookCode{128} 行复用）；
+
+\noindent\textbullet\quad 路径 B 若退用 \BookCode{AVX-512}（\BookCode{1.8 TFLOP/s}），纯计算升至 $38.65 / 1.8 \approx 21.47\text{ ms}$，全程达 \BookCode{22.2 ms} 从而落后于 GPU 搬运（图 9-4 左下交叉点落在 \BookCode{m = 71 -> 72}）；
+
+\noindent\textbullet\quad 启用 \BookCode{AMX}（\BookCode{21.3 TFLOP/s}）后，纯计算仅耗 \BookCode{1.81 ms}，全程收缩至 \BookCode{2.57 ms}，直到 $m$ 扩大至 \BookCode{688 -> 689} 个 token 时 GPU 卸载路径才会实现反超。
+
+4. 情形三（澄清两条不同物理含义的转折界线）：切勿把 CPU 自身“访存转算力受限”拐点与上述“CPU 败给 GPU”的系统切换线混为一谈。令 $T_C(m)$ 内部主存读取与计算时间相等，可得 CPU 自身的算术密度平衡批大小：
+
+\[ \frac{2 m P_e}{C_C} = \frac{W_e}{B_D} = \frac{2 P_e}{B_D} \quad \Longrightarrow \quad m_{\text{flip}} = \frac{C_C}{B_D} \]
+在本地 \BookCode{220 GB/s} 下，AVX-512 与 AMX 各自的 CPU 内部转折点为 \BookCode{8.2} 与 \BookCode{97} token（若将权重降至 \BookCode{1 B} 精度如 INT8，算术强度加倍，$m_{\text{flip}}$ 减半至 \BookCode{4.1} 与 \BookCode{48} token）。而跨 NUMA 降至 \BookCode{125 GB/s} 时，权重读入由 \BookCode{1.37 ms} 拉长至 \BookCode{2.42 ms}（图 9-4 右下 $m=128$ 柱状图），导致 AMX 从微弱计算受限转为内存带宽受限，且内部拐点推迟至 \BookCode{14} 与 \BookCode{170} token。即便超过了内部转折点 $m_{\text{flip}}$，只要 CPU 算力多出的耗时尚未抵消掉 GPU 搬运权重的固定 \BookCode{12.1 ms} 门票，系统级仍旧由 CPU 路径占优。
+
+\end{BookExample}
+\subsection{主机内存物理容量、多请求分散效应与主机瓶颈墙}
+即便采用 GPU 上保留热点专家的混部方案，容量限制也常促使主体权重大规模下沉主机内存。按 \BookCode{Qwen3-235B} 全 \BookCode{94} 层计，即便每层仅挑选最热的 \BookCode{32} 个专家（\BookCode{1.125 GiB/层}）常驻 GPU，总体积已达 \BookCode{106 GiB}，超出单张 \BookCode{80 GB A100}（可用约 \BookCode{74.5 GiB}）上限；实际单卡只能保留极少数热点层与共享干网，其余冷/路由专家全数压在数百吉字节主机内存中（这也是社区实测单卡 \BookCode{RTX 5090} 运行 \BookCode{DeepSeek V4-Flash} 至少要求 \BookCode{200 GB} 主存、而 \BookCode{Kimi K2 Q4\_K\_M} 逼近 \BookCode{600 GB} 主存的原因）。
+
+当系统从单请求推向高并发批处理时，还会遇到专家访存分散放大效应：设一批含 $M$ 个独立请求的 token，每个 token 均匀随机激活总计 $E$ 个专家中的 $K$ 个不同专家（如 $E = 128, K = 8$）。任意一位专家在本批全部 $M$ 个请求中均未被命中的概率为 $(1 - K/E)^M$，由此可得整批期待独立读入的活跃专家总数公式：
+
+\[ \mathbb{E}[U] = E \left[ 1 - \left( 1 - \frac{K}{E} \right)^M \right] \]
+代入 $M = 64$ 对比两种极限场景：若全部 \BookCode{64} 个 token 集中访问完全相同的 \BookCode{8} 个热门专家，总算力需求 \BookCode{19.3 GFLOPs} 只需从 DDR5 顺序读入 \BookCode{288 MiB} 权重，耗 \BookCode{1.37 ms}；一旦 \BookCode{64} 个 token 均匀分散，$128 \times [1 - (1 - 8/128)^{64}] \approx 126.0$ 个专家被悉数唤醒，有效计算量依然为 \BookCode{19.3 GFLOPs}，但必须顺序读取的主存权重体积扩增为 \BookCode{4.43 GiB}（约 \BookCode{16} 倍），主存读取时间跃升至 \BookCode{20.6–22.0 ms}。只有当 $M$ 继续增长突破百行、所有 \BookCode{128} 个专家悉数读毕且不再扩张之后，新增输入才重新摊薄读取成本并使系统进入 CPU 算力受限区间。因此主存托管架构最契合低至中并发、搭配低位量化压缩访存量的端侧或工作站推理服务。
+
+\subsection{跨服务器专家分离、微批交错流水与稠密模型高频交接边界}
+当稀疏权重体量必须由另一组专用多卡服务器集群独立承接时，便形成了面向云端集群的跨机专家分离架构（如 \BookCode{MegaScale-Infer}，注：此处以“专家分离”表示系统模块拆分边界，用 \BookCode{EP} 表示专家并行度）。图 9-5 左上角展示了节点组 \BookCode{A0..A3}（注意力与 KV）与节点组 \BookCode{B0..B3}（路由专家）在单层内执行的四步接力流程（实际部署须同步确定共享专家与门控层的放置位置）：
+
+1. A 池并行完成自注意力运算与门控路由，确定每个 token 去往的 \BookCode{8} 个专家位置；
+
+2. 输入分发（Dispatch，\BookCode{4×4 All-to-All}）：A 组将各自 \BookCode{8 KiB} 隐状态通过高速网络按归属路由至对应 B 卡；
+
+3. 专家计算（Expert GEMM）：每张 B 卡须等齐来自所有 A 卡的输入（第一道同步屏障）后启动分组矩阵乘；
+
+4. 结果合并（Combine，\BookCode{4×4 All-to-All}）：算毕后原路返回，每张 A 卡同样须等齐某 token 分发出的全部 \BookCode{8} 路输出并加权求和（第二道同步屏障），才允许继续下一层运算。
+
+由于上述两道全局屏障的存在，任意一张最慢的 B 卡都将直接推迟全部 A 卡进入下一层的时间。现实生产配置如 \BookCode{DeepSeek-V3/R1} 在线上部署了 \BookCode{Prefill EP32} 与 \BookCode{Decode EP144 + 32 冗余专家槽位}：扩大专家并行度 \BookCode{EP} 的主要价值在于摊薄单卡静态专家权重并聚合更多路注意力实例凑出更厚的专家 Batch；若总批次 $n$（如 \BookCode{1024}）、每词选 \BookCode{8} 专家不变而盲目把 \BookCode{256} 专家打散至 \BookCode{128} 卡，单专家平均收到的行数 $nk/E = 32$ 丝毫不增，反而会成倍放大后文 9.4.1 节分析同步卡数与长尾倾斜；同时，只有额外追加含有完整权重与注意力能力的整套并行组，才是可并行分担请求的服务副本，单纯向既有池添加几张孤立卡片无法化解单专家拥堵。
+
+\BookFigure{figure-09-05}{跨机 MoE 四步通信流、双阶段交错流水与 AF vs PD 启动拐点}
+为消除跨机执行时 A 池与 B 池轮流等待的空闲间隔，跨机 AF 架构引入\textbf{双微批交错流水（Micro-batch Pipelining）}（图 9-5 左下部分）：将完整批次划分为 $q$ 个互不依赖的微批，在 B 组算微批 \BookCode{1} 的同时，A 组立即算微批 \BookCode{2} 的注意力。忽略微批切换损耗，总耗时表达式为：
+
+\[ T_{\text{pipe}}(q) = t_A + t_F + (q - 1)\max(t_A, t_F) \]
+在 $t_A = 2\text{ ms}, t_F = 3\text{ ms}, q = 4$ 下，串行耗费 \BookCode{20 ms}，改为交替流水则缩减至 $2 + 3 + 3 \times 3 = 14\text{ ms}$（省 \BookCode{6 ms}，降幅 \BookCode{30\%}）。这也是 \BookCode{MegaScale-Infer} 在 \BookCode{8} 节点（\BookCode{64} 卡 80 GB GPU）服务 \BookCode{Mixtral-8×22B} 与 \BookCode{317B Scaled-MoE} 时取得相对基线 \BookCode{1.90} 倍卡均 Decode 吞吐的系统基础。需要警惕的是，微批切得过细会压低单个算子利用率，当效率损失与未掩盖通信开销相加超过 \BookCode{6 ms} 盈利空间时，微批调度就会退化为负收益。
+
+尽管 AF 分离在大规模稀疏 MoE 上收益明显，但将其直接套用于千步长输出的常规稠密模型（如 \BookCode{Qwen3-8B}）时，会在累计启动开销下发生系统性反转。例题 9-4 从全流程累算与单步启动斜率两个方面给出定量检验。
+
+\begin{BookExample}{例 9-4：面向 \BookCode{Qwen3-8B} 稠密模型，为何高频往返传小激活的 AF 分离总耗时显著高出一次整传 KV 的 PD 分离？}
+已知：将 \BookCode{Qwen3-8B}（\BookCode{36} 层，BF16 隐状态宽 \BookCode{4,096}）的注意力与稠密 FFN 分置两台 \BookCode{25 GB/s} RDMA 互联服务器，单次消息固定启动同步耗时 $\alpha = 5\text{ }\mu\text{s}$。对比全序列 \BookCode{1,024} 步解码开销及单步临界启动门槛。
+
+分步推演如下：
+
+1. 核算单步与全序列累算耗费：每步 Decode 穿过 \BookCode{36} 层，每层须往返发送与取回共 \BookCode{2} 条 \BookCode{8 KiB} 向量，故单步触发 \BookCode{72} 次串行通信，累计净载荷为 $V_{\text{AF}} = 72 \times 8\text{ KiB} = 576\text{ KiB} = 589,824\text{ B}$。在 \BookCode{25 GB/s} 链路与 $\alpha = 5\text{ }\mu\text{s}$ 下，单步仅通信便耗费：
+
+\[ T_{\text{AF,step}} = 72 \alpha + \frac{V_{\text{AF}}}{B} = 360\text{ }\mu\text{s} + 23.6\text{ }\mu\text{s} \approx 0.384\text{ ms/步} \]
+同时若 \BookCode{8,192} 输入 Prefill 也经此按层全交接，总激活载荷高达 \BookCode{4.5 GiB}（约耗 \BookCode{193 ms}）。而在整段生成 \BookCode{1,025} token 的请求中，PD 分离全程只在阶段切换处交接 \BookCode{1} 次完整 KV（\BookCode{48.3 ms}），而 AF 历时 \BookCode{1,024} 步累计触发 $72 \times 1,024 = 73,728$ 次独立通信，仅解码通信累计耗费 $1,024 \times 0.3836\text{ ms} \approx 393\text{ ms}$，为 GQA PD 交接的 \BookCode{8.1} 倍。若使用不省激活却省 KV 的 \BookCode{DeepSeek-V3} 紧凑 MLA 状态（PD 仅需 \BookCode{23.0 ms}），该差距拉大至 \BookCode{17} 倍（生成至 \BookCode{4,097} token 时可达 \BookCode{32} 至 \BookCode{68} 倍）。
+
+2. 推导“单步 AF vs 单次 PD”启动时间临界点（图 9-5 右栏）：比较单步 AF（斜率 \BookCode{72}）与整次 PD（斜率 \BookCode{1}）：
+
+\[ \alpha + \frac{V_{\text{KV}}}{B} = 72\alpha + \frac{V_{\text{AF}}}{B} \quad \Longrightarrow \quad \alpha^* = \frac{V_{\text{KV}} - V_{\text{AF}}}{71 B} \]
+代入计算：在 \BookCode{25 GB/s}（及 \BookCode{50 GB/s}）链路上，GQA 下的临界单次启动耗时为 $\alpha^* = 680\text{ }\mu\text{s}$（\BookCode{50 GB/s} 下 \BookCode{340 us}），紧凑 MLA 下更紧缩至 \BookCode{324 us}（\BookCode{50 GB/s} 下 \BookCode{162 us}）。只要启动超限，哪怕仅看 \BookCode{1} 步 AF 通信都慢过一次性搬完整段上下文。即便使用极优 \BookCode{5 us} RDMA 在单步比较中占优，面对千步级连续解码且缺乏超大稀疏卸载动因的稠密模型，跨机 AF 仍不可避免地落入高频小包传输开销陷阱。
+
+\end{BookExample}
+\section{专家放置、冗余副本与负载均衡}\label{sec:9.4}
+把 MoE 模型推进到跨卡甚至上百卡的大规模专家并行（EP）后，集群在总计算量与总量带宽均未触及硬件上限时，端到端吞吐却常显著落后于理论值。根源就在第 9.3.4 节所述两道同步屏障：只要各卡领到的负载存在不均，全组进度便被最繁忙的那一张卡片锁定。
+
+\subsection{大 EP 专家并行的偏斜放大效应与多维度通信下界}
+专家分配不均称为\textbf{负载倾斜（Skew）}。以图 9-6 左侧在 \BookCode{8} 张 \BookCode{H100}（单卡有效 \BookCode{494.7 TFLOP/s}）上的 \BookCode{64} token 并发（共 \BookCode{512} 次专家分派、\BookCode{19.3 GFLOPs}）试验对比：当每卡均匀承载 \BookCode{64} 次任务时，全组 \BookCode{8} 卡均于 \BookCode{4.9 us} 同时抵达同步屏障；若 \BookCode{8} 个最热专家集中落在同一张 \BookCode{GPU 0} 上，\BookCode{GPU 0} 独揽全部 \BookCode{512} 次任务而耗时长达 \BookCode{39.1 us}（\BookCode{8} 倍），\BookCode{GPU 1..7} 虽无任务却必须等待至 \BookCode{39.1 us} 后才可开启下一层。这也印证了一对基本矛盾：集中热点有利于降低权重读取开销（由全层 \BookCode{4.5 GiB} 收敛至 \BookCode{288 MiB}），适合访存受限小批；但在算力受限批规模下会成倍推高最忙卡延迟。
+
+\BookFigure{figure-09-06}{MoE 同步屏障等待与大 EP 专家并行的热点放大效应}
+更值得重视的是大集群规模对倾斜效应的放大作用（图 9-6 右侧曲线）：保持 \BookCode{256} 专家、批次 \BookCode{1,024} 行 × Top-\BookCode{8}（全批 \BookCode{8,192} 次分派，专家均值 \BookCode{32} 行）不变，仅设定 \BookCode{1} 个热点专家吸附均值的 \BookCode{4} 倍任务（\BookCode{128} 行，其余 \BookCode{255} 个专家平分剩余 \BookCode{8,064} 行即约 \BookCode{31.6} 行/专家），然后把所有专家顺次分摊到不同规模的 \BookCode{EP} 组中：
+
+\noindent\textbullet\quad 在 \BookCode{EP8} 下（每卡托管 \BookCode{32} 个专家）：同卡其余 \BookCode{31} 个温冷专家形成厚实的均化缓冲层，使热点所在卡汇总仅 \BookCode{1,108} 行，卡间峰均比仅 \BookCode{1.08} 倍（\BookCode{+8\%}）。
+
+\noindent\textbullet\quad 扩至 \BookCode{EP32}（每卡 \BookCode{8} 个专家）：缓冲减薄，峰均比升至 \BookCode{1.36} 倍（\BookCode{349} 行）。
+
+\noindent\textbullet\quad 扩至 \BookCode{EP256}（每卡仅有 \BookCode{1} 个专家）：卡内均化能力彻底清零，单个热点专家的 \BookCode{4} 倍波动直接等比放大为整张卡 \BookCode{128} 行对均值 \BookCode{32} 行的 \BookCode{4.00} 倍卡间长尾，每张平均卡有四分之三周期处于同步等待中（按每行 \BookCode{8 KiB}、\BookCode{50 GB/s} 网卡计，热点卡须接收 \BookCode{1 MiB} 数据耗约 \BookCode{21 us}，而平均卡仅收 \BookCode{256 KiB} 耗约 \BookCode{5.2 us}）。
+
+\noindent\textbullet\quad 甚至在无任何热点偏好、完全独立均匀随机路由的 \BookCode{1,000} 批仿真中（蓝线），同步卡基数越大、样本均值在单卡聚集的平滑效应越弱，极值峰均比也会从 \BookCode{EP8} 的 \BookCode{1.04} 倍攀升至 \BookCode{EP256} 的 \BookCode{1.53} 倍。这正是 \BookCode{DeepSeek-V3/R1} 在 \BookCode{Decode EP144}（每卡不到 \BookCode{2} 个专家）部署中必须配设额外 \BookCode{32} 个冗余物理槽位以实现跨轮动态配平的统计学原因。
+
+为了清晰区分延迟来源是热点集中、物理放置不当还是网络物理割集窄小，需建立专家倾斜度 $s_{\text{expert}}$ 与三道跨卡通信（Dispatch 与 Combine，记作 $X \in \{\text{disp}, \text{comb}\}$）物理时间下界公式。设来源 $i$ 发给物理组 $j$ 的分派数 $a_{ij}$，单份去程/回程字节数为 $d_D, d_C$，共 $R$ 个物理专家组，槽位总负载 $\sum_j m_j = nk$：
+
+\[ s_{\text{expert}} = \frac{\max_j m_j}{nk / R}, \qquad T_X \ge \max\!\left( \max_i \frac{\sum_j V_{ij}^X}{B_i^{\text{send}}}, \quad \max_j \frac{\sum_i V_{ij}^X}{B_j^{\text{recv}}}, \quad \max_{\mathcal{C}} \frac{V_{\mathcal{C}}^X}{B_{\mathcal{C}}} \right) \]
+其中 $V_{ij}^D = a_{ij} d_D$、$V_{ji}^C = a_{ij} d_C$，后三项依次对应最忙发送端、最忙接收端（多对一同时向同一端口注入造成的 \textbf{Incast 汇聚拥堵}）以及跨越任一物理链路割集 $\mathcal{C}$ 的总收敛瓶颈。例题 9-5 具体量化了仅 \BookCode{2.5} 倍热点对三道边界的对称放大。
+
+\begin{BookExample}{例 9-5：总工作量一模一样，为何 \BookCode{2.5} 倍路由倾斜导致跨机三阶段开销全体同比放大？}
+已知：沿用图 9-5 双服务器分离拓扑，从服务器 A（\BookCode{A0..A3}）发送 \BookCode{1,024} token（共 \BookCode{8,192} 份 \BookCode{8 KiB} 向量，双向单程载荷皆 \BookCode{64 MiB}）到服务器 B（\BookCode{B0..B3}，H100 有效 \BookCode{494.7 TFLOP/s}，每份算力 \BookCode{6 × 4,096 × 1,536} FLOPs，各配 \BookCode{1} 张 \BookCode{50 GB/s} 网卡合计双向 \BookCode{200 GB/s}）。暂不计 Tile 补齐、权重读与启动费用，对比绝对均衡（每组 \BookCode{2,048} 份，$s_{\text{expert}} = 1.0$）与热点倾斜（组 0 收 \BookCode{5,120} 份即 \BookCode{40 MiB}，其余三组各 \BookCode{1,024} 份即 \BookCode{8 MiB}，$s_{\text{expert}} = 2.5$）在五种条件下的阶段下界。
+
+\begin{BookTable}\begin{longtable}{B{0.34743} B{0.14108} B{0.17011} B{0.14108} B{0.20030}}\toprule
+负载分布与网络互连配置 & Dispatch 下界 & 最忙卡计算下界 & Combine 下界 & 整批阶段屏障总下界 \\\midrule\endhead
+1. 四组均衡，跨服务器双机 \BookCode{200 GB/s} 互联 & \BookCode{0.336 ms} & \BookCode{0.156 ms} & \BookCode{0.336 ms} & \BookCode{0.827 ms} \\
+2. 热点组 (\BookCode{s=2.5})，跨服务器多卡并发互联 & \BookCode{0.839 ms} & \BookCode{0.391 ms} & \BookCode{0.839 ms} & \BookCode{2.068 ms} \\
+3. 四组均衡，仅余单条 \BookCode{400 Gbit/s} 跨机链路 & \BookCode{1.342 ms} & \BookCode{0.156 ms} & \BookCode{1.342 ms} & \BookCode{2.841 ms} \\
+4. 热点组 (\BookCode{s=2.5})，Dispatch 降精采用 \BookCode{FP8} & \BookCode{0.419 ms} & \BookCode{0.391 ms} & \BookCode{0.839 ms} & \BookCode{1.649 ms} \\
+5. 热点组 (\BookCode{s=2.5})，同在一台 \BookCode{HGX} 经 \BookCode{NVLink} 互连 & \BookCode{0.093 ms} & \BookCode{0.391 ms} & \BookCode{0.093 ms} & \BookCode{0.577 ms} \\
+\bottomrule\end{longtable}\end{BookTable}
+定量解析如下：
+
+1. 跨机通信占主与对称放大：单份载荷 H100 计算仅约 \BookCode{76 ns}，经网卡发送却需 \BookCode{164 ns}，使跨机条件下通信合计占阶段时间下界的 \BookCode{80\%}。进入 \BookCode{2.5} 倍热点时，全局载荷虽仍为 \BookCode{64 MiB}，但 \BookCode{40 MiB} 集中冲击 \BookCode{B0} 唯一一条 \BookCode{50 GB/s} 端口（Incast 瓶颈）并在回程经同一端口汇出，导致去程、算力与回程三项下界同步放大 \BookCode{2.5} 倍，总时长从 \BookCode{0.827 ms} 攀升至 \BookCode{2.068 ms}。
+
+2. 割集限制与单向降精：方案 3 表明计算再均衡也无法越过单条 \BookCode{400G} 割集链路；方案 4 把去程改作 \BookCode{FP8} 虽使 Dispatch 减半，但在回程仍保 BF16 精度下总时长依然达 \BookCode{1.649 ms}。
+
+3. 超节点内的瓶颈转移：搬入单机 \BookCode{450 GB/s NVLink} 超节点（方案 5）后，去回程网络瞬间缩至各 \BookCode{0.093 ms}，而 \BookCode{B0} 的 \BookCode{0.391 ms} 最忙计算时间纹丝不动并反转成为占整期（\BookCode{0.577 ms}）近 \BookCode{70\%} 的主矛盾，由此导出第 9.4.2 节在节点内部署冗余副本的意义。
+
+\end{BookExample}
+\BookFigure{figure-09-07}{热点分布倾斜对三阶段下界的放大效应与专家副本回本曲线}
+\subsection{专家物理副本、显存预算与动态复制回本阈值}
+在极高同机互连带宽消除通信瓶颈后，消除最忙计算卡拥堵的有效方法是为热点逻辑专家配置多个完全一致的物理副本并放置于相邻空闲卡。只要严格遵守原始 Top-$k$ 路由权重与加权合并语义，\textbf{基于物理副本重映射的负载均衡具有数学等价无损性}（不同于强行丢弃超额 token 或改写逻辑选择的近似负载均衡，后者会直接干扰生成质量）。
+
+开源模块如 \BookCode{EPLB}（集成于 vLLM、SGLang 等引擎）与学术框架 \BookCode{CRAFT} 围绕统计热度动态复制热点。但副本需耗用宝贵显存空间：在 \BookCode{94} 层 \BookCode{Qwen3-235B} 模型上若逐层无差别额外配置 \BookCode{1} 套 \BookCode{36 MiB} 副本，累计消耗 $94 \times 36 = 3,384\text{ MiB} \approx 3.30\text{ GiB}$；若按 \BookCode{CRAFT} 思路仅挑出倾斜最严重的 \BookCode{8} 个瓶颈层配发副本，显存占用随即收窄近 \BookCode{12} 倍至 \BookCode{288 MiB}。
+
+进一步判定是否值得在运行时动态复制权重的门槛在于回本批数：将副本通过总线送入目标卡须支付一次性拷贝耗时 $T_{\text{copy}}$，仅当热点连续存活足够批数、累加收益超过该成本时才获净盈余。例题 9-6 对同机复制与跨机复制做出精确测算。
+
+\begin{BookExample}{例 9-6：动态复制 \BookCode{7} 份热点专家权重（共 \BookCode{252 MiB}）需要热点持续几批方能回本？}
+已知：\BookCode{8} 卡 \BookCode{HGX H100}（同机 NVLink \BookCode{450 GB/s}，跨机 ConnectX-7 \BookCode{50 GB/s}，单次启动 \BookCode{5 us}）上出现 \BookCode{1} 批 \BookCode{128} 个 token 集中落入 \BookCode{GPU 0} 上 \BookCode{8} 个热门专家，产生 \BookCode{1,024} 次分派（按显存读写受限耗时 \BookCode{0.550 ms}）。将其中 \BookCode{7} 个热门专家各复制 \BookCode{1} 份至空闲卡 \BookCode{GPU 1..7}（串行拷贝共 \BookCode{252 MiB}）后，\BookCode{GPU 0} 负载降至 \BookCode{576} 次，每批关键路径由 \BookCode{0.550 ms} 缩短至 \BookCode{0.309 ms}，每批净省 $\Delta t \approx 0.240\text{ ms}$（\BookCode{0.24047 ms}）。求最低回本持续批数 $N_{\min}$。
+
+分步推演如下：
+
+要求 $N \cdot \Delta t > T_{\text{copy}}$，回本批数计算公式为：
+
+\[ N_{\min} = \left\lfloor \frac{T_{\text{copy}}}{\Delta t} \right\rfloor + 1 \]
+1. 同机节点内经 NVLink 复制（\BookCode{450 GB/s}）：传输 \BookCode{252 MiB} 加启动费用总计耗时仅约 \BookCode{0.622 ms}。由此算得 $N_{\min} = \lfloor 0.6222 / 0.24047 \rfloor + 1 = 3$ 批（图 9-7 右侧绿色线）。热点仅仅维持 \BookCode{3} 个连续批次即实现盈亏逆转；若持续 \BookCode{16} 批净赚 \BookCode{3.2 ms}，持续 \BookCode{64} 批净赚 \BookCode{14.8 ms}（这也解释了 \BookCode{CRAFT} 实测 \BookCode{DeepSeek-R1} 与 \BookCode{Kimi K2} 可稳定取得均速 \BookCode{1.14} 倍、最高 \BookCode{1.2} 倍的吞吐提升）。
+
+2. 跨服务器经 NIC 复制（\BookCode{50 GB/s}）：若须跨外网网卡复制该 \BookCode{252 MiB}，拷贝耗跃升至 \BookCode{5.32 ms}，回本门槛暴跳至 $N_{\min} = \lfloor 5.3198 / 0.24047 \rfloor + 1 = 23$ 个连续批次。一旦真实热点仅持续 \BookCode{16} 批便偏移消散，跨机同步反而净亏损 \BookCode{-1.5 ms}。
+
+3. 硬件显存硬门限与在线流控：若接收卡仅剩 \BookCode{32 MiB} 裕度而连 \BookCode{1} 份 \BookCode{36 MiB} 专家也无法容纳，任何高收益估算下都应立即排除拷贝。此外，Dispatch 每条报文体量（BF16 \BookCode{8 KiB}、FP8 \BookCode{4 KiB}）远超第 7.2.4 节在 \BookCode{50 GB/s} 网卡上的约 \BookCode{0.93 KB} 小包频次拐点，瓶颈主要在带宽总量而非发射速率，但动态热替换仍须等待在途微批彻底排空并经流控背压保护后方能回收旧副本地址。
+
+\end{BookExample}
+\subsection{算子层实施陷阱：分块补齐膨胀、微批带宽争用与通信库演进}
+对照一阶 Roofline 模型与实测性能（例如论文《Demystifying the Mixture of Experts Serving Tax》指出，Prefill 往往被长尾卡拖慢而 Decode 受益于稀疏集中带来的权重复用），以下四类底层实现细节最易拉大账面与实测性能的差距：
+
+\BookFigure{figure-09-08}{Grouped GEMM 分块补齐膨胀、双微批带宽争用与异步汇聚屏障}
+1. \textbf{Grouped GEMM 分块补齐膨胀（Tile Padding）}：GPU Tensor Core 计算引擎要求打包进入分组矩阵乘（Grouped GEMM）的每个专家输入矩阵行高对齐到硬件分块步长（如 \BookCode{block\_M = 32}）。考察图 9-8 左栏真实长尾输入 \BookCode{[32, 16, 8, 4, 2, 1, 1, 0]}（共含 \BookCode{64} 行有效计算）：即便跳过空专家 \BookCode{E7}，其余 \BookCode{7} 个非空专家均须向上对齐 \BookCode{32} 行（仅有 \BookCode{1} 行的 \BookCode{E5、E6} 被强制填入 \BookCode{31} 行全零填充），实际送入乘加阵的矩阵总行高膨胀至 $7 \times 32 = 224$ 行（无效运算膨胀 \BookCode{3.5} 倍）；若内核将含空专家在内的 \BookCode{8} 个专家全组补齐，行高进一步升至 \BookCode{256} 行（\BookCode{4.0} 倍算力消耗）。有效 FLOPs 完全一致时，分块步长贴近度决定了实际耗时差距。
+
+2. 微批流水下 DMA 与计算的 HBM 带宽争用：沿用图 9-8 右上角对比例 9-5 均衡组（串行合计 \BookCode{0.827 ms}）：若将全批一分为二切作双微批三阶段流水（图 9-8 右中），理想净期缩短为首半批三步加上最慢一段 $0.168 + 0.078 + 0.168 + 0.168 = 0.581\text{ ms}$（收益 \BookCode{0.246 ms}）。然而在单张 GPU 上，数据搬运引擎（DMA / RDMA）与矩阵核心（SM）共用同一块物理 HBM 显存接口。一旦并发运行引发的访存争用使两段通信平均放慢 \BookCode{49\%} 或使算子慢至 \BookCode{3.1} 倍，双微批流水就会跌回甚至慢过 \BookCode{0.827 ms} 串行基线，出现形式上重叠而实质零收益的现象。
+
+3. 细粒度单 Token 异步分支长尾律：对支持细粒度异步汇聚而非全局大屏障的系统，任意 token $t$ 在经过激活专家集合 $\mathcal{E}(t)$ 时，各支路总延时记为 $L_{t,e}$，则完成本层汇聚的时间满足极大值律（图 9-8 右下）：
+
+\[ T_t = \max_{e \in \mathcal{E}(t)} L_{t,e} + T_{\text{merge},t} \]
+若快支路已于 \BookCode{0.5 ms} 返回而慢支路阻塞至 \BookCode{1.4 ms} 才到达（中间形成 \BookCode{0.90 ms} 纯等待空白），单纯将快支路压至 \BookCode{0.3 ms} 对总延时 $T_t$ 毫无改善。系统调优必须首先核实下游队列是否允许独立跳过慢支路请求。
+
+4. 底层通信库版本差异审计（\BookCode{DeepEP V1} vs \BookCode{V2}）：\BookCode{DeepEP V1} 版本曾专设不占用流处理器（SM）直接驱动硬件的低延迟旁路通道；而升级至 \BookCode{DeepEP V2} 后架构转为基于 \BookCode{ElasticBuffer} 模型的 \BookCode{NCCL Gin}（设备端直接发起原语）并移除了原先那条旁路接口。开展归因排障时严禁混用跨版本基准，应锁定软件栈与硬件拓扑，按“先变分布热点 $\to$ 再变链路带宽与量化格式 $\to$ 对照分段耗时 \BookCode{p50/p99} 与行补齐率”的三步隔离法精准定位瓶颈。
+
+\section{分布式 KV 缓存层级、预加载与亲和路由}\label{sec:9.5}
+第 9.2 至 9.4 节解决了算力分配与权重放置问题。然而面对高并发长文档系统指令和多轮 Agent 对话，跨物理节点复用已计算出的上下文历史缓存（如 \BookCode{Mooncake}、\BookCode{LMCache}、\BookCode{SGLang HiCache} 与 \BookCode{CachedAttention} 架构），往往比单纯堆叠更多算力卡更直接地降低成本。
+
+\subsection{缓存标识的精确边界与元数据目录数据解耦}
+跨实例复用他处计算结果之前，必须解决等价性校验与全局寻址隔离两大工程基础问题：
+
+\noindent\textbullet\quad 精确缓存键（Cache Key）边界：切忌仅凭原始文本字符串哈希充当缓存键。同一段文字对应的 KV 状态还严密依赖于：从首 token 开始连续无分叉的前缀链哈希、模型权重的精确版本与挂接 \BookCode{LoRA} 适配器标识、Token 绝对或相对位置索引（在局部滑动窗口 SWA 与线性递推模型下尤为敏感），以及张量切分排布方式和数值量化精度元数据。任意一项差异都会令直接取回的 KV 张量引入隐蔽数值错误。
+
+\noindent\textbullet\quad \textbf{元数据目录与数据平面解耦（Metadata-Data Plane Decoupling）}（图 9-9 左上）：若让每台机器孤立独占 \BookCode{4 GiB} 主机内存，一份 \BookCode{1.125 GiB} 常用前缀就会在各机间重复存储并无法互访。分布式缓存池把检索路由与数据读写完全剥离：轻量级目录服务只记录并广播“某前缀链条存在于节点 B 的 DRAM/SSD 中”；占上吉字节的 KV 数据对象原地留在所属存储介质内，待路由器指引目标实例发出正式请求后，才经由 RDMA 或 PCIe 按地址直接取回并在使用前复核版本锁定，防备目标页在此瞬间恰好被本地淘汰算法覆写。
+
+\subsection{四级存储物理阶梯、容量守恒律（\texorpdfstring{$C \ge rT$}{C ≥ rT}）与 SSD 写入寿命约束}
+将 KV 缓存从高带宽显存向下沉至更便宜海量的外存分级，每低一级容量扩增数十倍而取回耗时阶梯递增。下面以标准 \BookCode{DGX A100}（8 卡配置：\BookCode{2 TiB} 主存均分予每卡 \BookCode{256 GiB}，\BookCode{8} 块 \BookCode{Solidigm D7-P5520 3.84 TB NVMe SSD} 顺读 \BookCode{7.1 GB/s} / 顺写 \BookCode{4.2 GB/s}，\BookCode{25 GB/s} RDMA 网卡）为坐标，核算单卡取回 \BookCode{Qwen3-8B} \BookCode{8K} 状态（\BookCode{1.125 GiB}）的四级性能账：
+
+\begin{BookTable}\begin{longtable}{B{0.16954} B{0.26603} B{0.23244} B{0.15903} B{0.17296}}\toprule
+存储层级 & 单卡可用配额上限 & 数据到 GPU 的物理路径 & 取回 \BookCode{8K} 状态耗时 & 持续 \BookCode{r=1.41 GB/s} 留存时长 \\\midrule\endhead
+一级 HBM 显存 & $\le 63.6\text{ GB}$（扣除 \BookCode{16.4 GB} 权重，未扣缓冲） & 片内即刻读取 & \BookCode{0 ms} & 约 \BookCode{45 s} \\
+二级主机 DRAM & \BookCode{256 GiB}（全机 \BookCode{2 TiB} 按 \BookCode{8} 卡均分） & \BookCode{PCIe 4.0 x16} (\BookCode{25 GB/s}) & \BookCode{48.3 ms} & 约 \BookCode{195 s}（\BookCode{3.25 min}） \\
+三级远端存储/内存池 & 按集群空闲池规模弹性扩展 & 经 \BookCode{25 GB/s} 网卡至主存，再经 \BookCode{PCIe} 串行 & \BookCode{96.6 ms} & 取决于集群配额 \\
+四级本地 NVMe SSD & \BookCode{3.84 TB}（\BookCode{D7-P5520}） & \BookCode{NVMe} 顺序读（\BookCode{7.1 GB/s}） & \BookCode{170 ms}（写需 \BookCode{288 ms}） & 约 \BookCode{2,722 s}（\BookCode{45 min}） \\
+对照基准：A100 原地重算 & 无须缓存占用 & \BookCode{50\%} 有效算力重算 \BookCode{8K} 输入 & \BookCode{856 ms} & 无适用 \\
+\bottomrule\end{longtable}\end{BookTable}
+\BookFigure{figure-09-09}{分布式 KV 目录定位与四级存储阶梯、容积律 (C >= rT) 及命中饱和}
+单从延迟看，最慢的 SSD 取回（\BookCode{170 ms}）也快于原地重算的 \BookCode{856 ms}。决定各层配置比例的是图 9-9 右侧呈现的容量律、饱和规律与寿命约束：
+
+1. \textbf{容量时间守恒律（\texorpdfstring{$C \ge rT$}{C ≥ rT}）}：单张 A100 连续运行无缓存 \BookCode{8K} Prefill，每 \BookCode{0.856 s} 产出 \BookCode{1.125 GiB} 状态，对应等效 KV 产出速率 $r \approx 1.208 / 0.856 \approx 1.41\text{ GB/s}$。若希望平均等待间隔 $T$ 秒后再访的会话大概率留存于缓存层，介质容积必须满足：
+
+\[ C \ge r T \]
+据阿里云真实业务 Trace 实测（\BookCode{USENIX ATC 2025}）：高频调用的企业 API 场景 \BookCode{80\%} 复用间隔处于 $T = 10\text{ s}$ 以内，仅需 $1.41 \times 10 = 14.1\text{ GB}$，依靠 HBM 剩余空间即可承接；而面向人类多轮思考对话时 \BookCode{80\%} 间隔延展至 $T = 10\text{ min} = 600\text{ s}$，需求跳增至 $1.41 \times 600 = 846\text{ GB}$，超越了每卡 \BookCode{256 GiB} DRAM 配额，必须下沉至本地 SSD 或跨机内存池（注意在真实对话到达率较低或启用高缓存命中/MLA 时，$r$ 会随之走低，所需 DRAM 亦会同步收窄）。
+
+2. 早期命中率饱和律（\BookCode{Mooncake} 实测特征）：工程上常见误区是认为堆高容积便可无限推高命中率。在 \BookCode{Mooncake} 公开的 1 小时真实 \BookCode{23,608} 条长会话 Trace 上，LRU 命中率在缓存扩充到约 \BookCode{50,000} 块（对应 \BookCode{Qwen3-8B} 达 \BookCode{3.77 TB}）时自 \BookCode{30\%} 升至 \BookCode{50\%}；此后哪怕假设容量无限大，命中率也封顶于 \BookCode{51\%}。原因在于真实前缀分布高度偏斜：逾半数前缀终身仅访问 \BookCode{1} 次，而占全部缓存块数仅 \BookCode{10\%} 的系统说明与热门文档却贡献了 \BookCode{77\%} 的总复用命中。跨实例共享测试中，将共享 CPU 内存从 \BookCode{4 GiB} 扩至 \BookCode{8 GiB}，虽仅多加 \BookCode{4 GiB} 却帮助 \BookCode{12} 次跨引擎查找的命中次数从 \BookCode{5} 次跃升为 \BookCode{12} 次，恰因刚好跨过了保存完整热前缀的最小工作集窗口。
+
+3. 一次整拉到本地驻留与写回回本条件：跨多步生成时切忌每推算 \BookCode{1} 步向远端重拉静态前缀（每秒 \BookCode{100} 步将索要高达 \BookCode{121 GB/s} 跨网带宽）。正确做法是在会话开启时整份一次拉入 HBM 原地驻留，直至会话挂起再视需要写回分级存储。写回再被后续复用 $k$ 次的总收益条件为：
+
+\[ T_{\text{write}} + k T_{\text{read}} < k T_{\text{recompute}} \]
+以 \BookCode{25 GB/s} 写与读（合计 \BookCode{96.6 ms}）或 SSD 写读（\BookCode{288 + 170 = 458 ms}）对照 \BookCode{856 ms} 原地重算，即使只被后续复用 \BookCode{k = 1} 次即具净收益；而一旦通道带宽跌破临界值（恰好等于上文产速 $r \approx 1.41\text{ GB/s}$），例如退至 \BookCode{10 GbE}（\BookCode{1.25 GB/s}），单趟取回已耗时 \BookCode{966 ms} 长过重算的 \BookCode{856 ms}，系统必须直行重算。
+
+4. 物理 SSD 写入耐久上限（\BookCode{1 DWPD} 准入闸门）：企业级固态盘的寿命瓶颈不在峰值顺序写带宽，而在每日全盘写入次数极限（Drive Writes Per Day, DWPD）。\BookCode{D7-P5520 3.84 TB} 标称 \BookCode{5} 年期耐受度为每日 \BookCode{1 DWPD}，将整盘 \BookCode{3.84 TB} 分摊至全天 \BookCode{86,400} 秒，对应长期持续允许的平均安全写入速率仅为 $3.84 \times 10^{12} / 86,400 \approx 44.4\text{ MB/s}$。倘若把上游产生的 \BookCode{1.41 GB/s} 新建 KV 不加筛选全部落盘持久化，实际磨损速率达到了寿命定额的 \BookCode{31.7} 倍，两个月内即耗尽闪存擦写寿限。由此约束长期均值至多仅允许将 \BookCode{44.4 / 1,410 \ensuremath{\approx} 3.2\%} 的高复现价值新建前缀写入 SSD 长期沉淀（当高命中率将新产速压半时该比例可放宽至 \BookCode{6.4\%}）。
+
+\subsection{\BookCode{CachedAttention} 逐层预加载、队列引导淘汰与分页恢复边界}
+为避免从主机 DRAM（\BookCode{48.3 ms}）或 SSD（\BookCode{170 ms}）整份读取时拖慢新请求首字延迟，\BookCode{CachedAttention} 与 \BookCode{SGLang HiCache} 引入了三项微调度机制（图 9-10）：
+
+\BookFigure{figure-09-10}{CachedAttention 逐层预加载掩盖、队列感知换出与微页边界}
+1. 算前预置缓冲与逐层流水掩盖（图 9-10 左）：假设某请求命中 \BookCode{8K} 前缀后跟入 \BookCode{256} 个新 token，A100 算完这 \BookCode{256} 新词总耗时 \BookCode{30.9 ms}（平均每层 $T_{\text{new}} = 0.857\text{ ms}$），而从 DRAM 拉回 \BookCode{36} 层共计 \BookCode{1.125 GiB} 状态需要 \BookCode{48.3 ms}（每层读取 $T_{\text{read}} = 1.34\text{ ms}$）。策略 A 全串行读取后再算耗时 \BookCode{79.2 ms}；策略 B 算第 $i$ 层时预加载第 $i+1$ 层，仍因读慢于算耗时 \BookCode{49.2 ms}。唯有策略 C 在正式上卡计算前提前将超额时差预读入专用 HBM 异步缓冲槽内，所需缓冲空间为：
+
+\[ S_{\text{buf}} = B_{\text{load}} \left( T_{\text{read\_total}} - T_{\text{new\_total}} \right) = 25\text{ GB/s} \times (48.3 - 30.9)\text{ ms} \approx 437\text{ MB} \]
+按单层 \BookCode{32 MiB} 向上取整预先加载前 \BookCode{14} 层（\BookCode{448 MiB}），即可在开始计算后把剩余 \BookCode{22} 层读取（\BookCode{29.5 ms}）完全隐藏在 \BookCode{30.9 ms} 计算窗内，达成 \BookCode{30.9 ms} 理论极限。在新输入长过 \BookCode{400} token（对应 DRAM；远端池约 \BookCode{800}、SSD 约 \BookCode{1,400} token）时自然满足 $T_{\text{new}} \ge T_{\text{read}}$，无须缓冲即可自动隐藏（实测在 \BookCode{LLaMA-13B} 上结合预缓冲可将 Prefill 缩短 \BookCode{61\%}）。
+
+2. 排队队列引导的预取与精确换出（图 9-10 右上）：鉴于 SSD 单层读耗时高达 \BookCode{4.73 ms}，仅靠计算期预加载无法掩盖 \BookCode{170 ms} 延迟，须在请求处于调度等待队列、排队时长超过 \BookCode{170 ms} 时，在背景预先将其由 SSD 迁入 DRAM。更关键的是用显式队列序号（如 \BookCode{J1 -> J2 -> J3} 即将运行，\BookCode{J6} 尚在长队尾部）取代仅依赖历史访问统计的 \BookCode{LRU/FIFO} 淘汰。\BookCode{4 × A100} 回放 \BookCode{ShareGPT} 多轮 Trace 测试证实：队列引导机制取得 \BookCode{86\%} 总命中率且其中 \BookCode{99.6\%} 以上由高速 DRAM 直接命中，而传统 \BookCode{LRU} 与 \BookCode{FIFO} 总命中跌破 \BookCode{58\%} 与 \BookCode{48\%} 且超过 \BookCode{99\%} 命中仍迫使进程从慢速 SSD 取数。
+
+3. 物理微页边界截断与失效超时断路（图 9-10 右下）：工程上将连续序列按微页对齐（如 \BookCode{Qwen3-8B} 以 \BookCode{16} token 为一逻辑页 \BookCode{2.25 MiB}，物理上须权衡拆分为 \BookCode{72} 份 \BookCode{32 KiB} 小 IO 还是整取整存）。在某重启或跨节点恢复案例中，系统共从持久池拉回了 \BookCode{64} 页（\BookCode{1,024} token / \BookCode{144 MiB}），但前缀哈希链逐页校验发现末页（第 \BookCode{64} 页）末尾处存在内容不一致或失效，允许连续安全复用的边界只能停在第 \BookCode{63} 页（\BookCode{1,008} token / \BookCode{141.75 MiB}），第 \BookCode{64} 页的剩余 \BookCode{16} token 必须经精准下标对齐补算以严守结果一致性。同时，面对异常挂起的远端拉取节点须强制配置超时回退：实测对丢失数据页无限期等待会让请求在 \BookCode{60 s} 观察窗口内彻底阻塞无输出，而超过门限主动改行本地 \BookCode{0.856 s} 全重算并异步隔离失效对象后，全部请求稳定恢复响应。
+
+\subsection{缓存亲和性与排队拥挤的调度博弈}
+网关路由器面对每一条新请求时，必须在缓存亲和性（送往带有本地热缓存但队列较长的实例）与排队规避（送往队列空闲但无缓存储备、需要远端取数或重算的实例）之间实时评分权衡，这正是 \BookCode{NVIDIA Dynamo} 与 \BookCode{llm-d} 等现代框架的调度内核核心。设实例最早可执行时刻（已排队预计等待）为 $Q$，本地就绪或远端取数耗时为 $R$，剩余新输入计算耗 $C$；在支持排队期异步拉取状态的重叠架构下，首字返回时刻为：
+
+\[ T_{\text{first}} = \max(Q, R) + C \]
+若引擎不支持异步并行拉取而须排完队后再读数，则退化为串行之和 $Q + R + C$。例题 9-7 演示了该模型下的路由边界、目录一致准确率 \BookCode{p99} 骤升现象以及跨机迁移的临界排队线。
+
+\begin{BookExample}{例 9-7：宁愿在已命中缓存节点上排长队 \BookCode{250 ms}，还是转投仅有 \BookCode{20 ms} 短队的空闲实例并远端拉取？}
+已知：\BookCode{A} 与 \BookCode{B} 为两台同构 \BookCode{A100} 实例，请求带有已计算的 \BookCode{8,192} token 前缀及 \BookCode{256} 个新输入 token（仅计算新词耗 $C = 30.9\text{ ms}$，推倒全文重算 \BookCode{8,448} token 耗 \BookCode{887 ms}）。实例 \BookCode{A} 本地 HBM 直接命中该前缀（$R_A = 0$），但面前排有 $Q_A = 250\text{ ms}$ 长队；实例 \BookCode{B} 队短（$Q_B = 20\text{ ms}$）但无缓存，若跨机拉取该 \BookCode{1.125 GiB} 状态须经 \BookCode{10 ms} 目录查址、网络传至主存、再经 \BookCode{25 GB/s PCIe} 读入显卡（\BookCode{48.3 ms}）。
+
+\begin{BookTable}\begin{longtable}{B{0.29364} B{0.12573} B{0.22809} B{0.13573} B{0.21681}}\toprule
+路由目标与执行路径 & 排队等待 $Q$ & 状态准备 $R$（查找/网络/PCIe） & 剩余计算时间 & 首字返回时刻 $T_{\text{first}}$ \\\midrule\endhead
+1. 路由给实例 \BookCode{A}（本地 HBM 直接命中） & \BookCode{250 ms} & \BookCode{0 ms} & \BookCode{30.9 ms} & 约 \BookCode{281 ms} \\
+2. 路由给实例 \BookCode{B} 并原地全文重算 & \BookCode{20 ms} & \BookCode{0 ms} & \BookCode{887 ms} & 约 \BookCode{907 ms} \\
+3. 路由给实例 \BookCode{B} 并经 \BookCode{50 GbE} (\BookCode{6.25 GB/s}) 取回 & \BookCode{20 ms} & \BookCode{10 + 193.3 + 48.3 = 251.6 ms} & \BookCode{30.9 ms} & 约 \BookCode{282 ms}（反慢于 A） \\
+4. 路由给实例 \BookCode{B} 并经 \BookCode{200 GbE} (\BookCode{25 GB/s}) 取回 & \BookCode{20 ms} & \BookCode{10 + 48.3 + 48.3 = 106.6 ms} & \BookCode{30.9 ms} & 约 \BookCode{137 ms} \\
+\bottomrule\end{longtable}\end{BookTable}
+定量解析如下：
+
+1. 临界网络带宽阈值：B 若要追上 A 的 \BookCode{281 ms}，准备期 $R_B$ 不得高于 \BookCode{250 ms}。扣除固定 \BookCode{10 ms} 检索与 \BookCode{48.3 ms} PCIe，留给跨机网线的有效窗口为 \BookCode{191.7 ms}，折算打平门槛带宽为 $1,207,959,552 / 0.1917 \approx 6.30\text{ GB/s}$。故 \BookCode{50 GbE}（\BookCode{6.25 GB/s}）以 \BookCode{1.6 ms} 之差略慢于在 A 等待，而 \BookCode{200 GbE}（\BookCode{25 GB/s}）以 \BookCode{137 ms} 大幅胜出。不过若并发向 B 转发 \BookCode{16} 条拉取流，瞬间占用 \BookCode{19.3 GB/s} 将立即打满链路引发新拥堵。
+
+2. 目录失准引发的均值假象与 \BookCode{p99} 阶跃（图 9-11 右上）：所谓 \BookCode{99} 分位尾延迟（\BookCode{p99}），指将统计窗内全部请求的耗时从小到大排序后第 \BookCode{99\%} 位置的值，代表有 \BookCode{99\%} 的请求能满足的响应上限（超出者即最差的前 \BookCode{1\%} 长尾）。将场景调回 \BookCode{A} 排队仅 \BookCode{Q\_A = 80 ms}，若本地真命中则在 \BookCode{110.9 ms} 返回；倘若目录通知滞后或该页刚刚被淘汰而被迫重算全文，则延迟陡升至 \BookCode{967.2 ms}。设目录真实一致率为 $p$，两点分布均值为 $\mathbb{E}[T_A] = 110.9 p + 967.2 (1 - p) = 967.2 - 856.3 p\text{ ms}$。从均值看只要 $p = 0.90$，期望延迟便已是相当不错的 \BookCode{196.5 ms}；但审视 \BookCode{p99} 尾延迟指标时，那 \BookCode{10\%} 落空请求落入最慢区间的惩罚直接把 \BookCode{p99} 锁定在 \BookCode{967 ms} 这一不可接受的高位。在此两点模型下欲达成 \BookCode{p99 <= 220 ms} 的在线服务目标，目录实际一致率必须严守至 $p \ge 99\%$ 以上，或依托同机主机 DRAM 二级缓冲将两点跳变平滑为中间梯度。
+
+3. 个体最优 vs 全局完工，及混合状态迁移界线（图 9-11 右下）：在双请求共存压测中，盲目把某请求移向空闲卡虽使其自身从 \BookCode{1.38 s} 提前到 \BookCode{0.33 s}，却因占用了共享算力拖延全局总完工期达 \BookCode{0.16 s}（至 \BookCode{1.54 s}）。此外，对 \BookCode{DeepSeek V4.1} 类混合状态迁移，若目标卡 \BookCode{B} 须耗 \BookCode{4.666 ms} 读取全局核心态外加 \BookCode{8.0 ms} 计算重构局部编码器 SWA，则形成精准 \BookCode{12.666 ms} 翻转阈值：老实例 \BookCode{A} 排队仅 \BookCode{10 ms} 时留在原处执行；超出 \BookCode{12.666 ms}（如攀升到 \BookCode{20 ms}）方才启动跨机迁移。
+
+\end{BookExample}
+\BookFigure{figure-09-11}{缓存亲和与排队延迟决策、目录失准 p99 跳变及跨实例迁移阈值}
+\section{冷启动、动态扩缩容与故障恢复}\label{sec:9.6}
+生产级服务不能仅在静态稳定态运行，还须承受流量脉冲时的从零冷启动、在线不停机改变集群规模或切分并行度，以及突发故障后的零偏差确定性恢复。
+
+\subsection{冷启动耗时链条、图捕获摊还规则与积压排空公式}
+弹性扩容节点或故障重启实例从进程创建到能够接收首批用户请求，须依次穿过一条初始化长链（基于 \BookCode{Breaking the Ice} 论文对 \BookCode{vLLM v0.10.1.1} 的实测分解）：进程加载与分词器（Tokenizer，负责文本转整数词元序列）初始化、读取并切分模型权重入显存、触发 JIT 即时算子编译、探测空闲 KV 空间池、以及捕捉批处理静态执行图（\BookCode{CUDA Graph}）。
+
+是否要在启动期开启全规格 \BookCode{CUDA Graph} 或重型算子预编译，可以通过启动摊还条件判定：设提前增加编译或图捕捉令启动延长 $T_s$ 秒，随后每步稳定收益 $\delta$ 秒延迟缩减，则运行 $N > T_s / \delta$ 步后方产生正净收益。若多耗 \BookCode{10 s} 启动换回每步省 \BookCode{0.2 ms}，节点必须平稳走完至少 \BookCode{50,000} 个生成步（\BookCode{batch = 32} 下共出 \BookCode{160} 万词）才可收回预热耗时，因此面向短时突发扩缩的轻量实例不宜开启漫长的图录制阶段。
+
+启动窗口内的积压排空则是判断扩容是否成功的硬期限模型：设新实例耗费 $T_s$ 秒冷启动期间，请求仍以到达率 $\lambda$ 在队列外累积（就绪时刻共堆积了 $\lambda T_s$ 条等待请求）。一旦上线服务能力为 $\mu$（须严格满足 $\mu > \lambda$），由于处理能力先要消化持续进来的 $\lambda$ 流，净消减积压的速度为 $\mu - \lambda$，故自启机伊始至彻底清零队列的总持续排空时长为：
+
+\[ T_{\text{drain}} = T_s + \frac{\lambda T_s}{\mu - \lambda} \]
+\BookFigure{figure-09-12}{冷启动 10 秒积压排空、在线状态追赶与并行重构瓶颈比例}
+将 \BookCode{10 s} 启动窗与 $\lambda = 3.5\text{ 请求/s}$（初始积压 \BookCode{35} 条）代入异构集群方案对照（图 9-12 左图，要求在启动后 \BookCode{60 s} 内彻底清零）：
+
+\noindent\textbullet\quad 8 卡共置基线（$\mu = 3.02 < 3.5$）：净消解率为负，队列每秒反而多积约 \BookCode{0.48} 条，第 \BookCode{60 s} 时积压增至约 \BookCode{59} 条。
+
+\noindent\textbullet\quad 异构分块共置理论极值（$\mu = 4.17$）：净排空率为 \BookCode{0.67 请求/s}，需再跑 $35 / 0.67 \approx 52.2\text{ s}$，清盘总耗时约 \BookCode{62.2–63 s}，微幅越过 \BookCode{60 s} 期限红线。
+
+\noindent\textbullet\quad \BookCode{4 A100 P + 4 H20 D} 直接分离（$\mu = 4.55$）：净排空率达 \BookCode{1.05 请求/s}，仅耗时 \BookCode{33.3 s} 消去积压，于第 \BookCode{43.3 s} 全部归零恢复低延迟服务。
+
+此外在启动放开、积压齐头涌入且设有全局预取并发配额限制的瞬间，引擎还会发生队列次序反转（\BookCode{HiCache} 分支排队实验证实）：设同批 \BookCode{8} 条请求各带 \BookCode{1,024} token（可命中复用 \BookCode{1,008} token）同时入队，而全局并发预取配额仅够约 \BookCode{4} 条（\BookCode{3,289} 至 \BookCode{4,096} token 额度）。前 \BookCode{4} 条占满配额进入远端搬移等待，后续请求检测到配额已满，反而直接放弃等待缓存而推上 GPU 快速现场重算完毕并返回，在局部场景下表现为“零缓存重算反超缓存预取”的乱序逆转。
+
+\subsection{在线后台状态追赶与并行重构时的软件准备瓶颈}
+针对计划内的热迁移与在线重配置，无需强行切断源端服务。\textbf{在线预拷贝（Live Migration Pre-copy）}策略一边容许源节点持续输出，一边将稳定不变的历史上下文块复制到新节点，仅在追平至毫厘之际短暂暂停并完成最后增量移交。沿图 9-12 右上角双直线追及几何分析例 9-2 中 \BookCode{H20} D 卡实例（初始 \BookCode{32} 条请求累计存量 \BookCode{41.1 GB}，每秒全批产出 \BookCode{1,166} 个新 token 使 KV 以 \BookCode{0.172 GB/s} 慢坡上升）：
+
+\noindent\textbullet\quad 借道 \BookCode{25 GB/s} 网卡追赶：净逼近速度为 $25 - 0.172 = 24.828\text{ GB/s}$，仅 \BookCode{1.65 s} 追平源端（累计传输 \BookCode{41.38 GB}）；
+
+\noindent\textbullet\quad 换用 \BookCode{50 GbE}（\BookCode{6.25 GB/s}）端口：净速度 \BookCode{6.078 GB/s}，约 \BookCode{6.76 s} 完成追赶（传 \BookCode{42.26 GB}）。唯有链路带宽跌至等于或小于状态增量流速时，追赶才无法收敛。
+
+与纯数据拷贝相对的是在运行期重切并行拓扑（例如 \BookCode{TP4 -> TP8}，或在 \BookCode{ArcticInference} 中切换计算段 \BookCode{SP×TP} 与 \BookCode{Elastic EP} 扩容）：除了需跨机发送 \BookCode{16.4 GB} 参数/状态并做 \BookCode{4.7 GB} 本地布局重整之外，进程创建、重新拉起 \BookCode{NCCL} 通信句柄与重新串行录制新规格 \BookCode{CUDA Graph} 通常会锁死约 \BookCode{9} 秒的固定软件准备开销（图 9-12 右下分解）。此时纵使把互连速度从 \BookCode{50 GbE}（总耗时 \BookCode{11.6 s}）升级到 \BookCode{200 GbE}（\BookCode{9.7 s}）乃至单向 \BookCode{300 GB/s} 同机 NVLink（传 \BookCode{4.7 GB} 仅耗 \BookCode{15.7 ms}，总耗时仍高达 \BookCode{9.0 s}），升级物理网络也难以打破软件控制平面的 \BookCode{9 秒} 硬下界。工程上应通过常驻预先抓好静态图的热备集群组、提前预建通信域等软件解耦设计消除秒级切换黑窗。
+
+\subsection{故障爆炸半径对比、Token 级 WAL 与检查点无重采样恢复}
+硬件掉线后的波及半径直接由集群并行组织方式决定（图 9-13 下栏）：独立服务副本单卡故障仅局限停摆寄居在该实例上的少数流；而在同步组网的大 \BookCode{TP} 或大 \BookCode{EP} 实例内，任一张加速卡离线都会导致每层必经的集体同步阻塞，从而暂停整大组全部机柜的所有在途请求。
+
+更为核心的恢复红线在于：\textbf{绝不允许通过“从断点重跑并再次随机采样”来修补已中断的输出流。} 在用户已看到流式前文的多轮工具交互，以及高度依赖确定性生成概率轨的强化学习在线采样（RL Rollout，指策略模型在环境中收集轨迹样本用于后续梯度更新的过程）中，随机重采样哪怕改变了一个标点或数字，都会造成前文语义断裂并引发严重的策略外样本污染。
+
+\BookFigure{figure-09-13}{实例故障恢复：Token 级预写日志 (WAL) 序列与检查点补算边界}
+为达成 \BookCode{100\%} 确定性无重采样恢复（以 \BookCode{DeepSeek V4} 的容错服务机制为典范），系统须分设两份协同账本（图 9-13 上栏）：
+
+1. \textbf{Token 级预写日志（Write-Ahead Log, WAL）}：借鉴传统数据库“先写崩溃恢复日志、再确认对外提交”的设计机制，系统每生成一个正式响应 token 且在对外发包或下发工具指令前，必须不可逆持久化记录该词元（本例为输入 \BookCode{1..8,192} + 已发输出 \BookCode{1..1,024} + 末词 \BookCode{1,025}）。WAL 锁定恢复后“必须顺着哪一条确定序列续写”。
+
+2. 周期性 KV 检查点（Checkpoint）：决定恢复阶段须重做多少算力重构显存上下文：
+
+\noindent\textbullet\quad 路径 A（仅输入 \BookCode{8,192} 末尾落盘）：接管卡取回 \BookCode{8,192} KV 检查点后，读取 WAL 中记录的 \BookCode{1..1,024} 确定输出词序，一次性以高效批处理 Prefill 补算重建至 \BookCode{9,216} token 的连续状态，随即接入尚未写入 KV 的第 \BookCode{1,025} 词平滑继续自回归生成；
+
+\noindent\textbullet\quad 路径 B（含 \BookCode{9,216} 全段检查点）：跳过 \BookCode{1,024} token 补算，读回完整 \BookCode{9,216} KV 后直接从第 \BookCode{1,025} 词接续。
+
+接替恢复前须严格校验权重版本、Token 绝对位置索引及位置编码结构参数一致（后续第 10 章与第 11 章将进一步展开该机制在长周期强化学习闭环及工具环境任务恢复中的协同保障）。
+
+\section{全局综合权衡与成本决策框架}\label{sec:9.7}
+行至本书推理系统优化卷的收官一节，我们将前文建立的各项单机效率校准、PD/AF 解耦分工、专家平衡、多级缓存预取与容灾排空公式全部汇总到同一个部署控制台，对全局方案给出基于有效服务成本的定量裁决。
+
+\subsection{通信中继路径权衡与多模态混合重用收益}
+在确定总装拓扑前，需厘清“直接 \BookCode{P -> D} 交接”与“经 \BookCode{64 GiB} 共享 KV 池中转（\BookCode{P -> Pool -> D}）”在传输与时延上的本质差异。采用第 9.2.2 节的 \BookCode{8,192} token GQA 状态（\BookCode{1.125 GiB}，\BookCode{25 GB/s} 链路耗 \BookCode{48.3 ms}）：
+
+\noindent\textbullet\quad 若后续请求不会再度命中该前缀，直接由 P 池经高速网传给 D 池是最优路径：总计仅传输 \BookCode{1} 次、耗时 \BookCode{48.3 ms}。若强行先完整写入共享池并发布完成通知、再由 D 池取回读取，同一份状态将在公共通道上往返两次（合计净载荷 \BookCode{2.25 GiB}），单次交接耗等翻倍至 \BookCode{96.6 ms}，无端多出 \BookCode{48.3 ms} 延迟并使通道容量上限减半。
+
+\noindent\textbullet\quad 反之，一旦有另外的独立请求后续哪怕仅复用池中留存的这份对象 \BookCode{1} 次，该后续请求即可直接耗 \BookCode{48.3 ms} 拉回状态而避开 \BookCode{856 ms} 的 A100 Prefill 全量重算，综合扣除前期中转付出的 \BookCode{48.3 ms} 后，单次跨实例复用仍净节省约 \BookCode{760 ms}。注意两类机制所处的维度分工：共享 KV 池面向多请求跨越时间复用算力成果，AF 分离则是改变单个请求各算子内部的实时计算位置；面向含图像输入的 \BookCode{E -> P -> D} 流水线时，\BookCode{EC} 视觉缓存命中仅缩减 \BookCode{E} 池算力负荷而不省去后端语言网络的 \BookCode{P} 阶段，文本前缀命中亦仅压缩 \BookCode{P} 负荷而须分别动态分配算力配比。
+
+\subsection{同资源与 60 秒排空死线约束下的方案对比及有效服务成本}
+下面围绕开篇既定的 \BookCode{4 × A100 + 4 × H20} 异构集群与基准负载完成例题 9-8 的综合选型核算。
+
+\begin{BookExample}{例 9-8：在容量边界、\BookCode{60 s} 排空底线与单位有效请求成本约束下的全局架构决策}
+已知：集群由 \BookCode{4 A100 80GB + 4 H20 96GB} 经共享 \BookCode{25 GB/s} 通道组成，无前缀复用的推理流到达率 \BookCode{3.5 请求/s}（\BookCode{8,192 in / 1,025 out}）。所有候选方案均经历 \BookCode{10 s} 冷启动窗口（累积 \BookCode{35} 条请求），目标是在启动起第 \BookCode{60 s} 内彻底清零积压并将单位合格成本降至最低。
+
+严密校验与决策如下：
+
+1. 第一关：显存安全裕度核算（\BookCode{batch = 32}）：每条请求走完 \BookCode{1,024} 步包含 \BookCode{9,216} token（GQA 占 \BookCode{1.27 GiB}，紧凑 MLA 约 \BookCode{618 MiB}）。H20 D 卡（可用约 \BookCode{89.4 GiB}）容纳 \BookCode{32} 条活跃请求（\BookCode{40.5 GiB}）、异步收接槽（\BookCode{1.125 GiB}）及模型权重（\BookCode{15.3 GiB}）共计 \BookCode{56.9 GiB}（MLA 更收窄至 \BookCode{19.8 GiB}），P 卡只须持有算毕待发与当前在算共两份状态（\BookCode{2.25 GiB}），全组显存余裕充足。共享中转配置外设 \BookCode{64 GiB} 池可容 \BookCode{56} 份 GQA 或 \BookCode{119} 份 MLA。
+
+2. 第二关：五类备选架构定量对比与 \BookCode{60 s} 期限筛选：
+
+\begin{BookTable}\begin{longtable}{B{0.13363} B{0.15631} B{0.10864} B{0.08261} B{0.10864} B{0.09961} B{0.13098} B{0.17958}}\toprule
+部署架构模式 & P / D 物理卡配比与交接路径 & 单请求通道净载荷 & 计算池能力 & 公共通道能力上限 & 启动后全局吞吐 & \BookCode{3.5/s} 占用通道带宽 & 启后 \BookCode{60 s} 排空判定 \\\midrule\endhead
+1. 八个完整副本共置 & 每卡均跑 P 与 D，无跨卡 KV 交接 & \BookCode{0} & \BookCode{3.02 /s} & 无适用 & \BookCode{3.02 /s} & \BookCode{0} & 持续积压不收敛（\BookCode{60 s} 积压约 \BookCode{59} 条） \\
+2. 直接 PD 分离 (\BookCode{GQA}) & \BookCode{4 A100 P + 4 H20 D}, \BookCode{P -> D} 直传 & \BookCode{1.125 GiB} & \BookCode{4.55 /s} & \BookCode{20.7 /s} & \BookCode{4.55 /s} & \BookCode{4.2 GB/s}（排空峰 \BookCode{5.5}） & 第 \BookCode{43 s} 彻底排空（达标） \\
+3. PD 加共享池中转 (\BookCode{GQA}) & 同上配比, \BookCode{P -> 64G Pool -> D} & \BookCode{2.25 GiB} & \BookCode{4.55 /s} & \BookCode{10.3 /s} & \BookCode{4.55 /s} & \BookCode{8.5 GB/s}（排空峰 \BookCode{11.0}） & 同上但平添 \BookCode{48.3 ms} 等延与倍增耗宽 \\
+4. 直接 PD (\BookCode{紧凑 MLA}) & \BookCode{4 A100 P + 4 H20 D}, \BookCode{P -> D} 直传 & \BookCode{549 MiB} & \BookCode{4.55 /s} & \BookCode{43.4 /s} & \BookCode{4.55 /s} & \BookCode{2.0 GB/s}（排空峰 \BookCode{2.6}） & 通道余量翻倍（未计 \BookCode{D} 新增上投影） \\
+5. PD 加共享池 (\BookCode{紧凑 MLA}) & 同上配比, \BookCode{P -> 64G Pool -> D} & \BookCode{1.07 GiB} & \BookCode{4.55 /s} & \BookCode{21.7 /s} & \BookCode{4.55 /s} & \BookCode{4.0 GB/s}（排空峰 \BookCode{5.2}） & 同上，可驻留多一倍可复用前景 \\
+\bottomrule\end{longtable}\end{BookTable}
+3. 第三关：锁定最优决策与效率滑坡预警：首先淘汰无法匹配稳态到达的共置基线（\BookCode{3.02/s}）及 \BookCode{63 s} 才清空的超期理想分块共置（\BookCode{4.17/s}）；在无复用假设下，共享池中转平白倍增带宽压力并拉长每请求延迟 \BookCode{48.3 ms}，因此当前唯一合理最优解为方案 2（\BookCode{4 A100 P + 4 H20 D} 直接 \BookCode{P -> D} 交接）。不过仍须防范边缘风险：满足 \BookCode{60 s} 排空底线要求服务率 $\mu \ge 3.5 + 35 / 50 = 4.2\text{ 请求/s}$，当前 \BookCode{4.55/s} 仅保留约 \BookCode{8\%} 安全裕度；一旦实际内核效率仅为预设 \BookCode{50\%} 的九成（$\mu = 4.10\text{ 请求/s}$），尽管稳态依然成立，积压却会在第 \BookCode{68.5 s} 方才消退并判定违约。
+
+4. 第四关：按有效产出核算单位服务成本：假设整套 8 卡系统小时租金计 \BookCode{8 元/小时}（涵盖池化主存、链路及热备实例开支）。按稳态 \BookCode{3.5/s}（每小时 \BookCode{12,600} 请求）计单位成本为 \BookCode{0.63 元/千请求}（满载极限 \BookCode{4.55/s} 下 \BookCode{0.49 元/千请求} 对照共置 \BookCode{3.02/s} 的 \BookCode{0.74 元}）。真正的商业经济核算标尺必须扣去错误与超时无效结果：
+
+\[ C_{\text{effective}} = \frac{\text{统计期间集群总固定成本}}{\text{同时满足质量要求与时限的合格请求数}} \]
+若因过度堆积批处理令 \BookCode{3/4} 请求超期或异常退出（有效产出缩为 \BookCode{1.14 请求/s}），实际单位成本立即恶化四倍至 \BookCode{1.95 元/千请求}；注意中途异常退出的 Agent 请求虽消耗较少计算周期，但未交付合格答案，在分母中计为零。
+
+\end{BookExample}
+\subsection{负载漂移重构、混合并发峰值效应与局部加速的系统杠杆}
+在掌握综合表之后，变更任意外部业务假设，即可预测整套集群的最优重构路径：
+
+1. 增加 \BookCode{1} 次跨实例前缀复用：绕走共享池写入并经另一实例读出虽需写 \BookCode{1} 次加读 \BookCode{2} 次共搬运 \BookCode{3.375 GiB}（\BookCode{3.5 对/s} 占用 \BookCode{12.7 GB/s}，链路容许上限收敛至 \BookCode{6.9 对/s}；换紧凑 MLA 仅占 \BookCode{6.0 GB/s}，上限 \BookCode{14.5 对/s}），但仅 \BookCode{1} 次后续复用即省出 \BookCode{760 ms} 响应时间，使中转变得极具价值。
+
+2. 高比例前缀局部命中（\BookCode{P} 池命中 \BookCode{6,144} token，\BookCode{D} 端无缓存）：沿第 9.2.4 节计算，此时共置副本能力也升至 \BookCode{4.90/s}（\BookCode{35.1 s} 排空），反而领先僵化坚守 \BookCode{4P+4D} 的分离配置（\BookCode{4.55/s}，\BookCode{43.2 s} 排空）；唯及时将配比重排为 \BookCode{2 A100 P + 6 D}（\BookCode{5.69/s}），才能在第 \BookCode{26.0 s} 率先完成清零重夺最优。
+
+3. 长输出（\BookCode{4,097} token）及突发长短混合波：即便全部配比为 \BookCode{2P + 6D}，单组 \BookCode{8} 卡能力亦收缩为 \BookCode{1.26 请求/s}；承接 \BookCode{3.5/s} 到达率需复制 \BookCode{3} 组共 \BookCode{24} 张卡（\BookCode{3.78/s}），而要保住冷启动 \BookCode{60 s} 排空底线（$\ge 4.2/s$），必须部署 \BookCode{4} 组共 \BookCode{32} 张卡（\BookCode{5.04/s}）。此外对集中于窗口前数秒到达的突发长请求波，须以局部峰值窗口而非长期均速配置最小安全容量。
+
+4. 单点局部加速的系统配比杠杆：设信道宽裕下单台 P 实例处理 \BookCode{20 请求/s}、单台 D 实例处理 \BookCode{5 请求/s}，初始以 \BookCode{1P : 4D} 配平。若靠算子量化或投机解码把单台 D 实例速率提速 \BookCode{4} 倍至 \BookCode{20/s}，却不裁剪 D 实例比例，整组仍被前侧唯一的 P 卡卡在 \BookCode{20/s} 毫无增益；只有将阵列配比调整为 \BookCode{1P : 1D} 并释放或转向剩余 \BookCode{3} 台 D 实例，局部算子优化方能真正兑现为全局硬件成本削减。
+
+\BookUnnumberedSection{常见误区与排雷}
+1. \textbf{误区一：认为跨节点切开模型就能减少网络通信，直接对稠密大模型应用层内 AF 分离。}
+
+例题 9-4 表明，AF 分离只有在权重极其庞大必须原地存放（如千亿 MoE 稀疏专家）且单步隐状态轻量时才具有优势。面向需要执行上千轮自回归的 \BookCode{Qwen3-8B} 稠密模型，每步双向穿越 \BookCode{72} 次跨节点启动在 \BookCode{1,024} 步内累计的纯通信成本高达 \BookCode{393 ms}，已经反超仅在阶段切换处传 \BookCode{1} 次整份 KV 的 PD 分离（\BookCode{48.3 ms} / \BookCode{23.0 ms}）达 \BookCode{8.1} 到 \BookCode{17} 倍。
+
+2. \textbf{误区二：在同构硬件机群内部一律按整卡切分 PD 池即可提高总吞吐。}
+
+同构拆分不会凭空增加芯片自身的算力与显存带宽。例 9-2 同构对照证实在 \BookCode{8} 张 \BookCode{A100} 上取整划分为 \BookCode{3P + 5D} 时，因无法精准平分而受短板限制，总吞吐反而较全共置倒退 \BookCode{7\%}（\BookCode{2.83 vs 3.05 请求/s}）。同构机群下若允许轻微延迟协调，应优先采用分块预填充（Chunked Prefill）利用解码间隙隐藏输入算力，仅在严格隔离双阶段尾延迟或面对算力/带宽互补异构芯片时，整卡阶段分离才展现结构红利。
+
+3. \textbf{误区三：把“缓存目录命中率均值达到 \BookCode{90\%}”错误等价为“线上服务尾延迟已经达标”。}
+
+例 9-7 两点分布模型揭示了均值假象的隐患：当目录实际一致率停在 $p = 0.90$ 时，期望均耗确实可低至 \BookCode{196.5 ms}；但剩余 \BookCode{10\%} 的失效回退强制触发了高达 \BookCode{967.2 ms} 的重算，直接把 \BookCode{p99} 尾延迟指标固定在 \BookCode{967 ms}，无法守住 \BookCode{<= 220 ms} 的在线时限要求。生产路由系统必须依靠严格一致性机制达到 $p \ge 99\%$ 以上，并辅以主机内存多级缓冲兜底或超时极速降级保护。
+
+4. \textbf{误区四：只核对固态盘顺序写带宽指标，而将全部新建热 KV 状态无差别落盘持久化。}
+
+\BookCode{D7-P5520 3.84 TB} 固态盘虽具备 \BookCode{4.2 GB/s} 顺序写吞吐，但其五年 \BookCode{1 DWPD} 耐久定额均分至全天仅对应 \BookCode{44.4 MB/s} 长期平均写速率。面对上游 \BookCode{1.41 GB/s} 的全量 KV 产速，无筛选写盘不仅超出寿命定额 \BookCode{31.7} 倍（不足两个月耗尽介质），也违背了“过半前缀生命周期仅用 \BookCode{1} 次”的统计分布特征，长期最多只应允许总产流约 \BookCode{3.2\%} 的高频核心长前缀进入 SSD 持久沉淀。
+
+5. \textbf{误区五：评估运行期动态重构与扩容时只计算几十吉字节权重的传输时间，误判毫秒级切换。}
+
+在 \BookCode{TP4 -> TP8} 动态并行度重建测试中，通过 \BookCode{200 GbE} 传输 \BookCode{16.4 GB} 张量仅耗时 \BookCode{0.66 s}（同机 NVLink 搬移更短至 \BookCode{15.7 ms}），但这远远不代表实例即可瞬时上岗：重新构建跨卡 \BookCode{NCCL} 通信域句柄与重新串行录制新版 \BookCode{CUDA Graph} 往往带来长达 \BookCode{9} 秒的固定软件初始化等待，成为无法靠升级网卡打破的切换下界。生产集群应主要依赖预先抓好图的热备实例组与软件预置通道来应对突发脉冲。
+
+\BookUnnumberedSection{本章小结}
+本章站在跨单机与跨节点的大规模分布式集群尺度上，系统建立了大模型推理系统的放置、切分与容灾定量方法论：从协作进程、推理实例与完整副本边界及容量-时长乘积 $V\tau$ 出发，以资源守恒不等式 $\lambda d_r < n_r$ 标定产能极值；通过硬件有效速率定量对比验证了异构阶段分离（\BookCode{4 A100 P + 4 H20 D -> 4.55 请求/s}，为共置 \BookCode{1.51} 倍）以及紧凑 MLA 状态载荷消减与计算前移平衡；深入 Transformer 层内拆解 CPU/GPU 异构交互路径及微架构 \BookCode{AVX-512} vs \BookCode{AMX} 切换线（\BookCode{71->72} vs \BookCode{688->689}），剖析大 \BookCode{EP} 放大倾斜、Grouped GEMM 补齐通胀与同机 \BookCode{3} 批回本的冗余副本策略；最终贯穿四级存储阶梯的 $C \ge rT$ 与 \BookCode{1 DWPD} 耐磨红线、\BookCode{CachedAttention} \BookCode{14} 层预置缓冲掩盖、\BookCode{p99} 目录一致率门限、冷启动排空时间、软件 \BookCode{9 秒} 重排上限以及面向 100\% 确定性无重采样的 Token WAL 恢复方案，将系统所有决策闭环至满足质量与时限的有效单位服务成本最优化。
+
+至此，覆盖芯片架构、内核算子、超节点通信、集群互连以及单机/分布式高并发推理调度的全套大模型在线推理系统技术体系已构建完毕。而在与线上毫秒级请求响应平行的另一侧，大型人工智能系统的根基还依赖长达数月、跨越多达数万张计算卡持续协同的大规模离线模型训练。在下一章“第 10 章：动辄数月、万卡并发的大模型训练，如何既省显存又不空等？拆解训练系统”中，我们将探讨前向传播、反向传播与数太字节优化器状态在万卡级同步并行体系下的通信重叠、内存重算与容错检查点核心原理。
+

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 510" width="1140" height="510">
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39" fill-opacity="0.78"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+</defs><g transform="scale(1.6764705882352942)">
+<text x="340" y="21" font-size="11.6" font-weight="bold" text-anchor="middle" fill="#152a39">单层 Transformer 两卡 TP2：列切配行切消去中间通信，仅出口归约 2 次</text>
+<rect x="14" y="42" width="652" height="92" rx="6" fill="#4385d2" fill-opacity="0.04" stroke="#4385d2" stroke-opacity="0.3"/>
+<text x="24" y="59" font-size="9.5" font-weight="bold" fill="#4385d2">GPU 0（前一半头 &amp; FFN 左半列）</text>
+<rect x="14" y="150" width="652" height="92" rx="6" fill="#259b72" fill-opacity="0.04" stroke="#259b72" stroke-opacity="0.3"/>
+<text x="74" y="164" font-size="9.5" font-weight="bold" fill="#259b72">GPU 1（后一半头 &amp; FFN 右半列）</text>
+<rect x="26" y="80" width="32" height="130" rx="4" fill="#7f8c98" fill-opacity="0.18" stroke="#152a39" stroke-width="1.2"/>
+<text x="42" y="148" font-size="10" font-weight="bold" text-anchor="middle" fill="#152a39">X</text>
+<line x1="58" y1="100" x2="74" y2="100" stroke="#4385d2" stroke-width="1.4" marker-end="url(#arr-b)"/>
+<line x1="58" y1="194" x2="74" y2="194" stroke="#259b72" stroke-width="1.4" marker-end="url(#arr-g)"/>
+<rect x="76" y="68" width="44" height="58" rx="3" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.2"/>
+<line x1="120" y1="68" x2="120" y2="126" stroke="#d1495b" stroke-width="1.6" stroke-dasharray="3 2"/>
+<text x="98" y="94" font-size="8.8" font-weight="bold" text-anchor="middle">W_QKV</text><text x="98" y="109" font-size="7.8" text-anchor="middle" fill="#4385d2">列切(左)</text>
+<rect x="76" y="170" width="44" height="58" rx="3" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.2"/>
+<line x1="76" y1="170" x2="76" y2="228" stroke="#d1495b" stroke-width="1.6" stroke-dasharray="3 2"/>
+<text x="98" y="196" font-size="8.8" font-weight="bold" text-anchor="middle">W_QKV</text><text x="98" y="211" font-size="7.8" text-anchor="middle" fill="#259b72">列切(右)</text>
+<line x1="122" y1="97" x2="138" y2="97" stroke="#4385d2" stroke-width="1.4" marker-end="url(#arr)"/>
+<rect x="140" y="74" width="54" height="46" rx="4" fill="#ffffff" stroke="#4385d2" stroke-width="1.2"/>
+<text x="167" y="93" font-size="8.5" font-weight="bold" text-anchor="middle">Attn</text><text x="167" y="108" font-size="8" text-anchor="middle" fill="#4385d2">KV 头 0~15</text>
+<line x1="194" y1="97" x2="210" y2="97" stroke="#4385d2" stroke-width="1.4" marker-end="url(#arr)"/>
+<line x1="122" y1="199" x2="138" y2="199" stroke="#259b72" stroke-width="1.4" marker-end="url(#arr)"/>
+<rect x="140" y="176" width="54" height="46" rx="4" fill="#ffffff" stroke="#259b72" stroke-width="1.2"/>
+<text x="167" y="195" font-size="8.5" font-weight="bold" text-anchor="middle">Attn</text><text x="167" y="210" font-size="8" text-anchor="middle" fill="#259b72">KV 头 16~31</text>
+<line x1="194" y1="199" x2="210" y2="199" stroke="#259b72" stroke-width="1.4" marker-end="url(#arr)"/>
+<rect x="212" y="76" width="52" height="42" rx="3" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.2"/>
+<line x1="212" y1="118" x2="264" y2="118" stroke="#d1495b" stroke-width="1.6" stroke-dasharray="3 2"/>
+<text x="238" y="95" font-size="8.8" font-weight="bold" text-anchor="middle">W_O</text><text x="238" y="109" font-size="7.8" text-anchor="middle" fill="#d1495b">行切(上)</text>
+<rect x="212" y="178" width="52" height="42" rx="3" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.2"/>
+<line x1="212" y1="178" x2="264" y2="178" stroke="#d1495b" stroke-width="1.6" stroke-dasharray="3 2"/>
+<text x="238" y="197" font-size="8.8" font-weight="bold" text-anchor="middle">W_O</text><text x="238" y="211" font-size="7.8" text-anchor="middle" fill="#d1495b">行切(下)</text>
+<line x1="264" y1="97" x2="278" y2="128" stroke="#4385d2" stroke-width="1.5" marker-end="url(#arr-o)"/>
+<line x1="264" y1="199" x2="278" y2="168" stroke="#259b72" stroke-width="1.5" marker-end="url(#arr-o)"/>
+<rect x="280" y="68" width="48" height="160" rx="5" fill="#dd963d" fill-opacity="0.24" stroke="#dd963d" stroke-width="1.5"/>
+<rect x="284" y="128" width="40" height="26" fill="#f9e7cf"/><text x="304" y="138" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">All</text><text x="304" y="150" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">Reduce</text><text x="304" y="165" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#d1495b">① (+)</text>
+<line x1="328" y1="97" x2="344" y2="97" stroke="#4385d2" stroke-width="1.4" marker-end="url(#arr-b)"/>
+<line x1="328" y1="199" x2="344" y2="199" stroke="#259b72" stroke-width="1.4" marker-end="url(#arr-g)"/>
+<rect x="346" y="68" width="54" height="58" rx="3" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.2"/>
+<line x1="400" y1="68" x2="400" y2="126" stroke="#d1495b" stroke-width="1.6" stroke-dasharray="3 2"/>
+<text x="373" y="93" font-size="8.3" font-weight="bold" text-anchor="middle">W_g, W_u</text><text x="373" y="109" font-size="7.5" text-anchor="middle" fill="#4385d2">列切(左)</text>
+<rect x="346" y="170" width="54" height="58" rx="3" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.2"/>
+<line x1="346" y1="170" x2="346" y2="228" stroke="#d1495b" stroke-width="1.6" stroke-dasharray="3 2"/>
+<text x="373" y="195" font-size="8.3" font-weight="bold" text-anchor="middle">W_g, W_u</text><text x="373" y="211" font-size="7.5" text-anchor="middle" fill="#259b72">列切(右)</text>
+<line x1="402" y1="97" x2="416" y2="97" stroke="#4385d2" stroke-width="1.4" marker-end="url(#arr)"/>
+<rect x="418" y="74" width="54" height="46" rx="4" fill="#ffffff" stroke="#4385d2" stroke-width="1.2"/>
+<text x="445" y="94" font-size="8.2" font-weight="bold" text-anchor="middle">SiLU ⊙</text><text x="445" y="108" font-size="7.5" text-anchor="middle" fill="#64748b">本地计算</text>
+<line x1="472" y1="97" x2="486" y2="97" stroke="#4385d2" stroke-width="1.4" marker-end="url(#arr)"/>
+<line x1="402" y1="199" x2="416" y2="199" stroke="#259b72" stroke-width="1.4" marker-end="url(#arr)"/>
+<rect x="418" y="176" width="54" height="46" rx="4" fill="#ffffff" stroke="#259b72" stroke-width="1.2"/>
+<text x="445" y="196" font-size="8.2" font-weight="bold" text-anchor="middle">SiLU ⊙</text><text x="445" y="210" font-size="7.5" text-anchor="middle" fill="#64748b">本地计算</text>
+<line x1="472" y1="199" x2="486" y2="199" stroke="#259b72" stroke-width="1.4" marker-end="url(#arr)"/>
+<rect x="488" y="76" width="52" height="42" rx="3" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.2"/>
+<line x1="488" y1="118" x2="540" y2="118" stroke="#d1495b" stroke-width="1.6" stroke-dasharray="3 2"/>
+<text x="514" y="95" font-size="8.4" font-weight="bold" text-anchor="middle">W_down</text><text x="514" y="109" font-size="7.5" text-anchor="middle" fill="#d1495b">行切(上)</text>
+<rect x="488" y="178" width="52" height="42" rx="3" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.2"/>
+<line x1="488" y1="178" x2="540" y2="178" stroke="#d1495b" stroke-width="1.6" stroke-dasharray="3 2"/>
+<text x="514" y="197" font-size="8.4" font-weight="bold" text-anchor="middle">W_down</text><text x="514" y="211" font-size="7.5" text-anchor="middle" fill="#d1495b">行切(下)</text>
+<line x1="540" y1="97" x2="556" y2="128" stroke="#4385d2" stroke-width="1.5" marker-end="url(#arr-o)"/>
+<line x1="540" y1="199" x2="556" y2="168" stroke="#259b72" stroke-width="1.5" marker-end="url(#arr-o)"/>
+<rect x="558" y="68" width="48" height="160" rx="5" fill="#dd963d" fill-opacity="0.24" stroke="#dd963d" stroke-width="1.5"/>
+<rect x="562" y="128" width="40" height="26" fill="#f9e7cf"/><text x="582" y="138" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">All</text><text x="582" y="150" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">Reduce</text><text x="582" y="165" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#d1495b">② (+)</text>
+<line x1="606" y1="148" x2="620" y2="148" stroke="#152a39" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="622" y="80" width="32" height="130" rx="4" fill="#7f8c98" fill-opacity="0.18" stroke="#152a39" stroke-width="1.2"/>
+<text x="638" y="148" font-size="10" font-weight="bold" text-anchor="middle">Y</text>
+<rect x="14" y="256" width="652" height="36" rx="5" fill="#9174c4" fill-opacity="0.06" stroke="#9174c4" stroke-opacity="0.35"/>
+<text x="340" y="278" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">核心配对：左列切产出不同特征（零通信直喂下行）→ 右行切产出同形部分和 → 出口归约 1 次</text>
+</g></svg>

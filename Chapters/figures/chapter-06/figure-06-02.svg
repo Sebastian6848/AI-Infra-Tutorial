@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 554" width="1140" height="554">
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39" fill-opacity="0.78"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+</defs><g transform="scale(1.6764705882352942)">
+<text x="172" y="18" font-size="11" font-weight="bold" text-anchor="middle" fill="#152a39">五维几何切分（激活 B×S×H、层 L、专家 E）</text>
+<rect x="78" y="37" width="150" height="86" fill="#4385d2" fill-opacity="0.08" stroke="#4385d2" stroke-opacity="0.6" stroke-width="1.1"/>
+<rect x="64" y="48" width="150" height="86" fill="#4385d2" fill-opacity="0.08" stroke="#4385d2" stroke-opacity="0.6" stroke-width="1.1"/>
+<rect x="50" y="59" width="150" height="86" fill="#4385d2" fill-opacity="0.08" stroke="#4385d2" stroke-opacity="0.6" stroke-width="1.1"/>
+<rect x="36" y="70" width="150" height="86" fill="#4385d2" fill-opacity="0.08" stroke="#4385d2" stroke-opacity="0.6" stroke-width="1.1"/>
+<line x1="73.5" y1="70" x2="73.5" y2="156" stroke="#4385d2" stroke-opacity="0.22" stroke-width="1"/>
+<line x1="111.0" y1="70" x2="111.0" y2="156" stroke="#4385d2" stroke-opacity="0.22" stroke-width="1"/>
+<line x1="148.5" y1="70" x2="148.5" y2="156" stroke="#4385d2" stroke-opacity="0.22" stroke-width="1"/>
+<line x1="36" y1="91.5" x2="186" y2="91.5" stroke="#4385d2" stroke-opacity="0.22" stroke-width="1"/>
+<line x1="36" y1="113.0" x2="186" y2="113.0" stroke="#4385d2" stroke-opacity="0.22" stroke-width="1"/>
+<line x1="36" y1="134.5" x2="186" y2="134.5" stroke="#4385d2" stroke-opacity="0.22" stroke-width="1"/>
+<path d="M 111.0 70 V 156 M 111.0 70 L 153.0 37" stroke="#dd963d" stroke-width="2.4" stroke-dasharray="5 3" fill="none"/>
+<path d="M 36 113.0 H 186 L 228 80.0" stroke="#259b72" stroke-width="2.4" stroke-dasharray="5 3" fill="none"/>
+<path d="M 36 166 H 186 M 36 163 V 169 M 186 163 V 169" stroke="#152a39" stroke-opacity="0.6" stroke-width="1.1" fill="none"/>
+<text x="111.0" y="179" font-size="9.5" text-anchor="middle" fill="#152a39">H：隐藏特征维</text>
+<text x="20" y="113.0" font-size="9.5" text-anchor="middle" transform="rotate(-90 20 113.0)" fill="#152a39">S：序列位置维</text>
+<text x="204" y="34" font-size="8.8" font-weight="bold" fill="#4385d2">B：样本维</text>
+<text x="252" y="51" font-size="10.8" font-weight="bold" fill="#4385d2">DP</text>
+<text x="252" y="63" font-size="8.0" fill="#64748b">切样本 B</text>
+<line x1="234" y1="48" x2="248" y2="48" stroke="#4385d2" stroke-width="1.2"/>
+<text x="252" y="88" font-size="10.8" font-weight="bold" fill="#259b72">SP / CP</text>
+<text x="252" y="100" font-size="8.0" fill="#64748b">切序列 S</text>
+<line x1="232" y1="80" x2="248" y2="85" stroke="#259b72" stroke-width="1.2"/>
+<text x="252" y="128" font-size="10.8" font-weight="bold" fill="#dd963d">TP</text>
+<text x="252" y="140" font-size="8.0" fill="#64748b">切特征与头</text>
+<path d="M 155 37 L 222 123 H 248" stroke="#dd963d" stroke-width="1.2" fill="none"/>
+<line x1="16" y1="194" x2="332" y2="194" stroke="#64748b" stroke-opacity="0.2" stroke-width="1"/>
+<rect x="24" y="206" width="118" height="14" rx="2" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<text x="83" y="216.5" font-size="8.8" text-anchor="middle" fill="#152a39">Layer 1</text>
+<rect x="24" y="223" width="118" height="14" rx="2" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<text x="83" y="233.5" font-size="8.8" text-anchor="middle" fill="#152a39">Layer 2</text>
+<rect x="24" y="240" width="118" height="14" rx="2" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<text x="83" y="250.5" font-size="8.8" text-anchor="middle" fill="#152a39">Layer 3</text>
+<rect x="24" y="257" width="118" height="14" rx="2" fill="#259b72" fill-opacity="0.24" stroke="#259b72" stroke-width="0.9"/>
+<text x="83" y="267.5" font-size="8.8" text-anchor="middle" fill="#152a39">Layer 4</text>
+<rect x="24" y="274" width="118" height="14" rx="2" fill="#259b72" fill-opacity="0.24" stroke="#259b72" stroke-width="0.9"/>
+<text x="83" y="284.5" font-size="8.8" text-anchor="middle" fill="#152a39">Layer 5</text>
+<rect x="24" y="291" width="118" height="14" rx="2" fill="#259b72" fill-opacity="0.24" stroke="#259b72" stroke-width="0.9"/>
+<text x="83" y="301.5" font-size="8.8" text-anchor="middle" fill="#152a39">Layer 6</text>
+<line x1="16" y1="255.5" x2="150" y2="255.5" stroke="#dd963d" stroke-width="2.2" stroke-dasharray="4 2.5"/>
+<text x="83" y="322" font-size="10" font-weight="bold" text-anchor="middle" fill="#9174c4">PP：切分模型层 L</text>
+<rect x="180" y="206" width="146" height="98" rx="5" fill="#7f8c98" fill-opacity="0.06" stroke="#7f8c98" stroke-opacity="0.45" stroke-width="1.1"/>
+<rect x="188" y="218" width="29" height="32" rx="3" fill="#4385d2" fill-opacity="0.28" stroke="#4385d2" stroke-width="1"/>
+<text x="202.5" y="238" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#152a39">E0</text>
+<rect x="222" y="218" width="29" height="32" rx="3" fill="#4385d2" fill-opacity="0.28" stroke="#4385d2" stroke-width="1"/>
+<text x="236.5" y="238" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#152a39">E1</text>
+<rect x="256" y="218" width="29" height="32" rx="3" fill="#259b72" fill-opacity="0.28" stroke="#259b72" stroke-width="1"/>
+<text x="270.5" y="238" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#152a39">E2</text>
+<rect x="290" y="218" width="29" height="32" rx="3" fill="#259b72" fill-opacity="0.28" stroke="#259b72" stroke-width="1"/>
+<text x="304.5" y="238" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#152a39">E3</text>
+<rect x="188" y="258" width="29" height="32" rx="3" fill="#4385d2" fill-opacity="0.28" stroke="#4385d2" stroke-width="1"/>
+<text x="202.5" y="278" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#152a39">E4</text>
+<rect x="222" y="258" width="29" height="32" rx="3" fill="#4385d2" fill-opacity="0.28" stroke="#4385d2" stroke-width="1"/>
+<text x="236.5" y="278" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#152a39">E5</text>
+<rect x="256" y="258" width="29" height="32" rx="3" fill="#259b72" fill-opacity="0.28" stroke="#259b72" stroke-width="1"/>
+<text x="270.5" y="278" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#152a39">E6</text>
+<rect x="290" y="258" width="29" height="32" rx="3" fill="#259b72" fill-opacity="0.28" stroke="#259b72" stroke-width="1"/>
+<text x="304.5" y="278" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#152a39">E7</text>
+<line x1="253" y1="210" x2="253" y2="298" stroke="#dd963d" stroke-width="2.2" stroke-dasharray="4 2.5"/>
+<text x="253" y="322" font-size="10" font-weight="bold" text-anchor="middle" fill="#d1495b">EP：切分 MoE 专家 E</text>
+<line x1="348" y1="16" x2="348" y2="322" stroke="#64748b" stroke-opacity="0.22" stroke-width="1.2"/>
+<text x="514" y="18" font-size="11" font-weight="bold" text-anchor="middle" fill="#152a39">物理集群映射（域越内层，通信带宽要求越高）</text>
+<rect x="366" y="34" width="142" height="270" rx="7" fill="#4385d2" fill-opacity="0.04" stroke="#4385d2" stroke-width="1.4" stroke-dasharray="5 3"/>
+<text x="437" y="52" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#4385d2">DP 副本 0（样本 0~3）</text>
+<rect x="376" y="62" width="122" height="106" rx="5" fill="#9174c4" fill-opacity="0.06" stroke="#9174c4" stroke-width="1.2"/>
+<text x="437" y="78" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#9174c4">PP 阶段 0（Layer 1~3）</text>
+<rect x="380" y="85" width="114" height="74" rx="4" fill="#ffffff" stroke="#dd963d" stroke-width="1.3"/>
+<rect x="385" y="92" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="409" y="106" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G0: TP</text>
+<rect x="441" y="92" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="465" y="106" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G1: TP</text>
+<rect x="385" y="125" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="409" y="139" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G2: TP</text>
+<rect x="441" y="125" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="465" y="139" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G3: TP</text>
+<line x1="433" y1="103" x2="441" y2="103" stroke="#dd963d" stroke-width="1.8"/>
+<line x1="433" y1="136" x2="441" y2="136" stroke="#dd963d" stroke-width="1.8"/>
+<path d="M 409 114 V 125 M 465 114 V 125" stroke="#d1495b" stroke-width="1.4" stroke-dasharray="2 1.5"/>
+<rect x="376" y="186" width="122" height="106" rx="5" fill="#9174c4" fill-opacity="0.06" stroke="#9174c4" stroke-width="1.2"/>
+<text x="437" y="202" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#9174c4">PP 阶段 1（Layer 4~6）</text>
+<rect x="380" y="209" width="114" height="74" rx="4" fill="#ffffff" stroke="#dd963d" stroke-width="1.3"/>
+<rect x="385" y="216" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="409" y="230" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G0: TP</text>
+<rect x="441" y="216" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="465" y="230" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G1: TP</text>
+<rect x="385" y="249" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="409" y="263" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G2: TP</text>
+<rect x="441" y="249" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="465" y="263" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G3: TP</text>
+<line x1="433" y1="227" x2="441" y2="227" stroke="#dd963d" stroke-width="1.8"/>
+<line x1="433" y1="260" x2="441" y2="260" stroke="#dd963d" stroke-width="1.8"/>
+<path d="M 409 238 V 249 M 465 238 V 249" stroke="#d1495b" stroke-width="1.4" stroke-dasharray="2 1.5"/>
+<line x1="437" y1="168" x2="437" y2="184" stroke="#9174c4" stroke-width="1.8" marker-end="url(#arr-p)"/>
+<text x="446" y="179" font-size="8" font-weight="bold" fill="#9174c4">激活</text>
+<rect x="520" y="34" width="142" height="270" rx="7" fill="#4385d2" fill-opacity="0.04" stroke="#4385d2" stroke-width="1.4" stroke-dasharray="5 3"/>
+<text x="591" y="52" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#4385d2">DP 副本 1（样本 4~7）</text>
+<rect x="530" y="62" width="122" height="106" rx="5" fill="#9174c4" fill-opacity="0.06" stroke="#9174c4" stroke-width="1.2"/>
+<text x="591" y="78" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#9174c4">PP 阶段 0（Layer 1~3）</text>
+<rect x="534" y="85" width="114" height="74" rx="4" fill="#ffffff" stroke="#dd963d" stroke-width="1.3"/>
+<rect x="539" y="92" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="563" y="106" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G0: TP</text>
+<rect x="595" y="92" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="619" y="106" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G1: TP</text>
+<rect x="539" y="125" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="563" y="139" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G2: TP</text>
+<rect x="595" y="125" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="619" y="139" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G3: TP</text>
+<line x1="587" y1="103" x2="595" y2="103" stroke="#dd963d" stroke-width="1.8"/>
+<line x1="587" y1="136" x2="595" y2="136" stroke="#dd963d" stroke-width="1.8"/>
+<path d="M 563 114 V 125 M 619 114 V 125" stroke="#d1495b" stroke-width="1.4" stroke-dasharray="2 1.5"/>
+<rect x="530" y="186" width="122" height="106" rx="5" fill="#9174c4" fill-opacity="0.06" stroke="#9174c4" stroke-width="1.2"/>
+<text x="591" y="202" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#9174c4">PP 阶段 1（Layer 4~6）</text>
+<rect x="534" y="209" width="114" height="74" rx="4" fill="#ffffff" stroke="#dd963d" stroke-width="1.3"/>
+<rect x="539" y="216" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="563" y="230" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G0: TP</text>
+<rect x="595" y="216" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="619" y="230" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G1: TP</text>
+<rect x="539" y="249" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="563" y="263" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G2: TP</text>
+<rect x="595" y="249" width="48" height="22" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1"/>
+<text x="619" y="263" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#152a39">G3: TP</text>
+<line x1="587" y1="227" x2="595" y2="227" stroke="#dd963d" stroke-width="1.8"/>
+<line x1="587" y1="260" x2="595" y2="260" stroke="#dd963d" stroke-width="1.8"/>
+<path d="M 563 238 V 249 M 619 238 V 249" stroke="#d1495b" stroke-width="1.4" stroke-dasharray="2 1.5"/>
+<line x1="591" y1="168" x2="591" y2="184" stroke="#9174c4" stroke-width="1.8" marker-end="url(#arr-p)"/>
+<text x="600" y="179" font-size="8" font-weight="bold" fill="#9174c4">激活</text>
+<line x1="508" y1="312" x2="520" y2="312" stroke="none"/>
+<path d="M 437 304 V 315 H 591 V 304" stroke="#4385d2" stroke-width="1.4" stroke-dasharray="3 2" fill="none" marker-start="url(#arr-b)" marker-end="url(#arr-b)"/>
+<rect x="470" y="307" width="88" height="16" rx="3" fill="#ffffff"/>
+<text x="514" y="319" font-size="8.3" font-weight="bold" text-anchor="middle" fill="#4385d2">训练梯度归约 / 推理零连</text>
+</g></svg>

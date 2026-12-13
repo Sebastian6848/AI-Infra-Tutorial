@@ -1,0 +1,236 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 623" width="1140" height="623">
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39" fill-opacity="0.78"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+</defs><g transform="scale(1.6285714285714286)">
+<text x="350" y="21" font-size="11.6" font-weight="bold" text-anchor="middle" fill="#152a39">四卡环形 AllReduce 逐轮轨迹：先环上分块累加（RS），再接力广播收齐（AG）</text>
+<rect x="14" y="34" width="672" height="164" rx="7" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.4"/>
+<text x="26" y="49" font-size="9.0" font-weight="bold" fill="#4385d2">阶段一：ReduceScatter（每轮沿环顺时针传 1 块并与接收卡对应块累加；深色实框 = 已算齐完整和 Σ）</text>
+<text x="100" y="69" font-size="9.0" font-weight="bold" text-anchor="middle" fill="#152a39">起点：每块各持 1/4</text>
+<path d="M 119 95 A 33 33 0 0 1 129 107" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 129 141 A 33 33 0 0 1 119 153" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 81 153 A 33 33 0 0 1 71 141" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 71 107 A 33 33 0 0 1 81 95" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<rect x="78" y="79" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="100" y="88" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G0</text>
+<rect x="82.0" y="91" width="8" height="9" rx="1" fill="#4385d2" fill-opacity="0.2" stroke="#4385d2" stroke-width="0.6"/>
+<rect x="91.5" y="91" width="8" height="9" rx="1" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="0.6"/>
+<rect x="101.0" y="91" width="8" height="9" rx="1" fill="#dd963d" fill-opacity="0.2" stroke="#dd963d" stroke-width="0.6"/>
+<rect x="110.5" y="91" width="8" height="9" rx="1" fill="#9174c4" fill-opacity="0.2" stroke="#9174c4" stroke-width="0.6"/>
+<rect x="111" y="112" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="133" y="121" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G1</text>
+<rect x="115.0" y="124" width="8" height="9" rx="1" fill="#4385d2" fill-opacity="0.2" stroke="#4385d2" stroke-width="0.6"/>
+<rect x="124.5" y="124" width="8" height="9" rx="1" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="0.6"/>
+<rect x="134.0" y="124" width="8" height="9" rx="1" fill="#dd963d" fill-opacity="0.2" stroke="#dd963d" stroke-width="0.6"/>
+<rect x="143.5" y="124" width="8" height="9" rx="1" fill="#9174c4" fill-opacity="0.2" stroke="#9174c4" stroke-width="0.6"/>
+<rect x="78" y="145" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="100" y="154" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G2</text>
+<rect x="82.0" y="157" width="8" height="9" rx="1" fill="#4385d2" fill-opacity="0.2" stroke="#4385d2" stroke-width="0.6"/>
+<rect x="91.5" y="157" width="8" height="9" rx="1" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="0.6"/>
+<rect x="101.0" y="157" width="8" height="9" rx="1" fill="#dd963d" fill-opacity="0.2" stroke="#dd963d" stroke-width="0.6"/>
+<rect x="110.5" y="157" width="8" height="9" rx="1" fill="#9174c4" fill-opacity="0.2" stroke="#9174c4" stroke-width="0.6"/>
+<rect x="45" y="112" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="67" y="121" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G3</text>
+<rect x="49.0" y="124" width="8" height="9" rx="1" fill="#4385d2" fill-opacity="0.2" stroke="#4385d2" stroke-width="0.6"/>
+<rect x="58.5" y="124" width="8" height="9" rx="1" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="0.6"/>
+<rect x="68.0" y="124" width="8" height="9" rx="1" fill="#dd963d" fill-opacity="0.2" stroke="#dd963d" stroke-width="0.6"/>
+<rect x="77.5" y="124" width="8" height="9" rx="1" fill="#9174c4" fill-opacity="0.2" stroke="#9174c4" stroke-width="0.6"/>
+<text x="100" y="183" font-size="7.8" text-anchor="middle" fill="#64748b">G0 发块0→G1，依次交错</text>
+<text x="266" y="69" font-size="9.0" font-weight="bold" text-anchor="middle" fill="#152a39">RS 第 1 轮</text>
+<path d="M 285 95 A 33 33 0 0 1 295 107" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 295 141 A 33 33 0 0 1 285 153" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 247 153 A 33 33 0 0 1 237 141" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 237 107 A 33 33 0 0 1 247 95" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<rect x="244" y="79" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="266" y="88" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G0</text>
+<rect x="248.0" y="91" width="8" height="9" rx="1" fill="#4385d2" fill-opacity="0.2" stroke="#4385d2" stroke-width="0.6"/>
+<rect x="257.5" y="91" width="8" height="9" rx="1" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="0.6"/>
+<rect x="267.0" y="91" width="8" height="9" rx="1" fill="#dd963d" fill-opacity="0.2" stroke="#dd963d" stroke-width="0.6"/>
+<rect x="276.5" y="91" width="8" height="9" rx="1" fill="#9174c4" fill-opacity="0.4" stroke="#9174c4" stroke-width="0.6"/>
+<rect x="277" y="112" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="299" y="121" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G1</text>
+<rect x="281.0" y="124" width="8" height="9" rx="1" fill="#4385d2" fill-opacity="0.4" stroke="#4385d2" stroke-width="0.6"/>
+<rect x="290.5" y="124" width="8" height="9" rx="1" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="0.6"/>
+<rect x="300.0" y="124" width="8" height="9" rx="1" fill="#dd963d" fill-opacity="0.2" stroke="#dd963d" stroke-width="0.6"/>
+<rect x="309.5" y="124" width="8" height="9" rx="1" fill="#9174c4" fill-opacity="0.2" stroke="#9174c4" stroke-width="0.6"/>
+<rect x="244" y="145" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="266" y="154" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G2</text>
+<rect x="248.0" y="157" width="8" height="9" rx="1" fill="#4385d2" fill-opacity="0.2" stroke="#4385d2" stroke-width="0.6"/>
+<rect x="257.5" y="157" width="8" height="9" rx="1" fill="#259b72" fill-opacity="0.4" stroke="#259b72" stroke-width="0.6"/>
+<rect x="267.0" y="157" width="8" height="9" rx="1" fill="#dd963d" fill-opacity="0.2" stroke="#dd963d" stroke-width="0.6"/>
+<rect x="276.5" y="157" width="8" height="9" rx="1" fill="#9174c4" fill-opacity="0.2" stroke="#9174c4" stroke-width="0.6"/>
+<rect x="211" y="112" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="233" y="121" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G3</text>
+<rect x="215.0" y="124" width="8" height="9" rx="1" fill="#4385d2" fill-opacity="0.2" stroke="#4385d2" stroke-width="0.6"/>
+<rect x="224.5" y="124" width="8" height="9" rx="1" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="0.6"/>
+<rect x="234.0" y="124" width="8" height="9" rx="1" fill="#dd963d" fill-opacity="0.4" stroke="#dd963d" stroke-width="0.6"/>
+<rect x="243.5" y="124" width="8" height="9" rx="1" fill="#9174c4" fill-opacity="0.2" stroke="#9174c4" stroke-width="0.6"/>
+<text x="266" y="183" font-size="7.8" text-anchor="middle" fill="#64748b">收发同步累加至 2/4</text>
+<text x="432" y="69" font-size="9.0" font-weight="bold" text-anchor="middle" fill="#152a39">RS 第 2 轮</text>
+<path d="M 451 95 A 33 33 0 0 1 461 107" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 461 141 A 33 33 0 0 1 451 153" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 413 153 A 33 33 0 0 1 403 141" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 403 107 A 33 33 0 0 1 413 95" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<rect x="410" y="79" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="432" y="88" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G0</text>
+<rect x="414.0" y="91" width="8" height="9" rx="1" fill="#4385d2" fill-opacity="0.2" stroke="#4385d2" stroke-width="0.6"/>
+<rect x="423.5" y="91" width="8" height="9" rx="1" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="0.6"/>
+<rect x="433.0" y="91" width="8" height="9" rx="1" fill="#dd963d" fill-opacity="0.6" stroke="#dd963d" stroke-width="0.6"/>
+<rect x="442.5" y="91" width="8" height="9" rx="1" fill="#9174c4" fill-opacity="0.4" stroke="#9174c4" stroke-width="0.6"/>
+<rect x="443" y="112" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="465" y="121" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G1</text>
+<rect x="447.0" y="124" width="8" height="9" rx="1" fill="#4385d2" fill-opacity="0.4" stroke="#4385d2" stroke-width="0.6"/>
+<rect x="456.5" y="124" width="8" height="9" rx="1" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="0.6"/>
+<rect x="466.0" y="124" width="8" height="9" rx="1" fill="#dd963d" fill-opacity="0.2" stroke="#dd963d" stroke-width="0.6"/>
+<rect x="475.5" y="124" width="8" height="9" rx="1" fill="#9174c4" fill-opacity="0.6" stroke="#9174c4" stroke-width="0.6"/>
+<rect x="410" y="145" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="432" y="154" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G2</text>
+<rect x="414.0" y="157" width="8" height="9" rx="1" fill="#4385d2" fill-opacity="0.6" stroke="#4385d2" stroke-width="0.6"/>
+<rect x="423.5" y="157" width="8" height="9" rx="1" fill="#259b72" fill-opacity="0.4" stroke="#259b72" stroke-width="0.6"/>
+<rect x="433.0" y="157" width="8" height="9" rx="1" fill="#dd963d" fill-opacity="0.2" stroke="#dd963d" stroke-width="0.6"/>
+<rect x="442.5" y="157" width="8" height="9" rx="1" fill="#9174c4" fill-opacity="0.2" stroke="#9174c4" stroke-width="0.6"/>
+<rect x="377" y="112" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="399" y="121" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G3</text>
+<rect x="381.0" y="124" width="8" height="9" rx="1" fill="#4385d2" fill-opacity="0.2" stroke="#4385d2" stroke-width="0.6"/>
+<rect x="390.5" y="124" width="8" height="9" rx="1" fill="#259b72" fill-opacity="0.6" stroke="#259b72" stroke-width="0.6"/>
+<rect x="400.0" y="124" width="8" height="9" rx="1" fill="#dd963d" fill-opacity="0.4" stroke="#dd963d" stroke-width="0.6"/>
+<rect x="409.5" y="124" width="8" height="9" rx="1" fill="#9174c4" fill-opacity="0.2" stroke="#9174c4" stroke-width="0.6"/>
+<text x="432" y="183" font-size="7.8" text-anchor="middle" fill="#64748b">各卡主块推进至 3/4</text>
+<text x="598" y="69" font-size="9.0" font-weight="bold" text-anchor="middle" fill="#152a39">RS 第 3 轮结束</text>
+<path d="M 617 95 A 33 33 0 0 1 627 107" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 627 141 A 33 33 0 0 1 617 153" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 579 153 A 33 33 0 0 1 569 141" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 569 107 A 33 33 0 0 1 579 95" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<rect x="576" y="79" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="598" y="88" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G0</text>
+<rect x="580.0" y="91" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="589.5" y="91" width="8" height="9" rx="1" fill="#259b72" stroke="#152a39" stroke-width="0.9"/>
+<rect x="599.0" y="91" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="608.5" y="91" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="609" y="112" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="631" y="121" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G1</text>
+<rect x="613.0" y="124" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="622.5" y="124" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="632.0" y="124" width="8" height="9" rx="1" fill="#dd963d" stroke="#152a39" stroke-width="0.9"/>
+<rect x="641.5" y="124" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="576" y="145" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="598" y="154" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G2</text>
+<rect x="580.0" y="157" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="589.5" y="157" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="599.0" y="157" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="608.5" y="157" width="8" height="9" rx="1" fill="#9174c4" stroke="#152a39" stroke-width="0.9"/>
+<rect x="543" y="112" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="565" y="121" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G3</text>
+<rect x="547.0" y="124" width="8" height="9" rx="1" fill="#4385d2" stroke="#152a39" stroke-width="0.9"/>
+<rect x="556.5" y="124" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="566.0" y="124" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="575.5" y="124" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<text x="598" y="183" font-size="7.8" text-anchor="middle" fill="#64748b">每卡各持 1 块完整和 Σ</text>
+<rect x="14" y="206" width="672" height="164" rx="7" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.4"/>
+<text x="26" y="221" font-size="9.0" font-weight="bold" fill="#259b72">阶段二：AllGather（每卡将刚得到的完整和块继续沿环转发 3 轮，直至所有卡集齐全部 4 块）</text>
+<text x="100" y="241" font-size="9.0" font-weight="bold" text-anchor="middle" fill="#152a39">AG 第 1 轮</text>
+<path d="M 119 267 A 33 33 0 0 1 129 279" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 129 313 A 33 33 0 0 1 119 325" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 81 325 A 33 33 0 0 1 71 313" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 71 279 A 33 33 0 0 1 81 267" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<rect x="78" y="251" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="100" y="260" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G0</text>
+<rect x="82.0" y="263" width="8" height="9" rx="1" fill="#4385d2" stroke="#152a39" stroke-width="0.9"/>
+<rect x="91.5" y="263" width="8" height="9" rx="1" fill="#259b72" stroke="#152a39" stroke-width="0.9"/>
+<rect x="101.0" y="263" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="110.5" y="263" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="111" y="284" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="133" y="293" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G1</text>
+<rect x="115.0" y="296" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="124.5" y="296" width="8" height="9" rx="1" fill="#259b72" stroke="#152a39" stroke-width="0.9"/>
+<rect x="134.0" y="296" width="8" height="9" rx="1" fill="#dd963d" stroke="#152a39" stroke-width="0.9"/>
+<rect x="143.5" y="296" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="78" y="317" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="100" y="326" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G2</text>
+<rect x="82.0" y="329" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="91.5" y="329" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="101.0" y="329" width="8" height="9" rx="1" fill="#dd963d" stroke="#152a39" stroke-width="0.9"/>
+<rect x="110.5" y="329" width="8" height="9" rx="1" fill="#9174c4" stroke="#152a39" stroke-width="0.9"/>
+<rect x="45" y="284" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="67" y="293" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G3</text>
+<rect x="49.0" y="296" width="8" height="9" rx="1" fill="#4385d2" stroke="#152a39" stroke-width="0.9"/>
+<rect x="58.5" y="296" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="68.0" y="296" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="77.5" y="296" width="8" height="9" rx="1" fill="#9174c4" stroke="#152a39" stroke-width="0.9"/>
+<text x="100" y="355" font-size="7.8" text-anchor="middle" fill="#64748b">每卡拥有 2 个完整块</text>
+<text x="280" y="241" font-size="9.0" font-weight="bold" text-anchor="middle" fill="#152a39">AG 第 2 轮</text>
+<path d="M 299 267 A 33 33 0 0 1 309 279" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 309 313 A 33 33 0 0 1 299 325" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 261 325 A 33 33 0 0 1 251 313" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 251 279 A 33 33 0 0 1 261 267" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<rect x="258" y="251" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="280" y="260" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G0</text>
+<rect x="262.0" y="263" width="8" height="9" rx="1" fill="#4385d2" stroke="#152a39" stroke-width="0.9"/>
+<rect x="271.5" y="263" width="8" height="9" rx="1" fill="#259b72" stroke="#152a39" stroke-width="0.9"/>
+<rect x="281.0" y="263" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="290.5" y="263" width="8" height="9" rx="1" fill="#9174c4" stroke="#152a39" stroke-width="0.9"/>
+<rect x="291" y="284" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="313" y="293" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G1</text>
+<rect x="295.0" y="296" width="8" height="9" rx="1" fill="#4385d2" stroke="#152a39" stroke-width="0.9"/>
+<rect x="304.5" y="296" width="8" height="9" rx="1" fill="#259b72" stroke="#152a39" stroke-width="0.9"/>
+<rect x="314.0" y="296" width="8" height="9" rx="1" fill="#dd963d" stroke="#152a39" stroke-width="0.9"/>
+<rect x="323.5" y="296" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="258" y="317" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="280" y="326" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G2</text>
+<rect x="262.0" y="329" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="271.5" y="329" width="8" height="9" rx="1" fill="#259b72" stroke="#152a39" stroke-width="0.9"/>
+<rect x="281.0" y="329" width="8" height="9" rx="1" fill="#dd963d" stroke="#152a39" stroke-width="0.9"/>
+<rect x="290.5" y="329" width="8" height="9" rx="1" fill="#9174c4" stroke="#152a39" stroke-width="0.9"/>
+<rect x="225" y="284" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="247" y="293" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G3</text>
+<rect x="229.0" y="296" width="8" height="9" rx="1" fill="#4385d2" stroke="#152a39" stroke-width="0.9"/>
+<rect x="238.5" y="296" width="8" height="9" rx="1" fill="none" stroke="#7f8c98" stroke-opacity="0.25" stroke-width="0.6"/>
+<rect x="248.0" y="296" width="8" height="9" rx="1" fill="#dd963d" stroke="#152a39" stroke-width="0.9"/>
+<rect x="257.5" y="296" width="8" height="9" rx="1" fill="#9174c4" stroke="#152a39" stroke-width="0.9"/>
+<text x="280" y="355" font-size="7.8" text-anchor="middle" fill="#64748b">每卡拥有 3 个完整块</text>
+<text x="460" y="241" font-size="9.0" font-weight="bold" text-anchor="middle" fill="#152a39">AG 第 3 轮（完成）</text>
+<path d="M 479 267 A 33 33 0 0 1 489 279" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 489 313 A 33 33 0 0 1 479 325" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 441 325 A 33 33 0 0 1 431 313" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<path d="M 431 279 A 33 33 0 0 1 441 267" stroke="#7f8c98" stroke-width="1.4" fill="none" marker-end="url(#arr)"/>
+<rect x="438" y="251" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="460" y="260" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G0</text>
+<rect x="442.0" y="263" width="8" height="9" rx="1" fill="#4385d2" stroke="#152a39" stroke-width="0.9"/>
+<rect x="451.5" y="263" width="8" height="9" rx="1" fill="#259b72" stroke="#152a39" stroke-width="0.9"/>
+<rect x="461.0" y="263" width="8" height="9" rx="1" fill="#dd963d" stroke="#152a39" stroke-width="0.9"/>
+<rect x="470.5" y="263" width="8" height="9" rx="1" fill="#9174c4" stroke="#152a39" stroke-width="0.9"/>
+<rect x="471" y="284" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="493" y="293" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G1</text>
+<rect x="475.0" y="296" width="8" height="9" rx="1" fill="#4385d2" stroke="#152a39" stroke-width="0.9"/>
+<rect x="484.5" y="296" width="8" height="9" rx="1" fill="#259b72" stroke="#152a39" stroke-width="0.9"/>
+<rect x="494.0" y="296" width="8" height="9" rx="1" fill="#dd963d" stroke="#152a39" stroke-width="0.9"/>
+<rect x="503.5" y="296" width="8" height="9" rx="1" fill="#9174c4" stroke="#152a39" stroke-width="0.9"/>
+<rect x="438" y="317" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="460" y="326" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G2</text>
+<rect x="442.0" y="329" width="8" height="9" rx="1" fill="#4385d2" stroke="#152a39" stroke-width="0.9"/>
+<rect x="451.5" y="329" width="8" height="9" rx="1" fill="#259b72" stroke="#152a39" stroke-width="0.9"/>
+<rect x="461.0" y="329" width="8" height="9" rx="1" fill="#dd963d" stroke="#152a39" stroke-width="0.9"/>
+<rect x="470.5" y="329" width="8" height="9" rx="1" fill="#9174c4" stroke="#152a39" stroke-width="0.9"/>
+<rect x="405" y="284" width="44" height="24" rx="4" fill="#ffffff" stroke="#152a39" stroke-width="1.1"/>
+<text x="427" y="293" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#64748b">G3</text>
+<rect x="409.0" y="296" width="8" height="9" rx="1" fill="#4385d2" stroke="#152a39" stroke-width="0.9"/>
+<rect x="418.5" y="296" width="8" height="9" rx="1" fill="#259b72" stroke="#152a39" stroke-width="0.9"/>
+<rect x="428.0" y="296" width="8" height="9" rx="1" fill="#dd963d" stroke="#152a39" stroke-width="0.9"/>
+<rect x="437.5" y="296" width="8" height="9" rx="1" fill="#9174c4" stroke="#152a39" stroke-width="0.9"/>
+<text x="460" y="355" font-size="7.8" text-anchor="middle" fill="#64748b">共 2(n-1)=6 轮全部收齐</text>
+<rect x="556" y="242" width="118" height="104" rx="5" fill="#ffffff" stroke="#7f8c98" stroke-opacity="0.4"/>
+<text x="615" y="260" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">分块图例</text>
+<rect x="566" y="270" width="10" height="10" rx="1.5" fill="#4385d2" stroke="#152a39" stroke-width="0.8"/>
+<text x="582" y="278.5" font-size="7.8" fill="#152a39">块 0（起始→G1）</text>
+<rect x="566" y="288" width="10" height="10" rx="1.5" fill="#259b72" stroke="#152a39" stroke-width="0.8"/>
+<text x="582" y="296.5" font-size="7.8" fill="#152a39">块 1（→G0 完）</text>
+<rect x="566" y="306" width="10" height="10" rx="1.5" fill="#dd963d" stroke="#152a39" stroke-width="0.8"/>
+<text x="582" y="314.5" font-size="7.8" fill="#152a39">块 2（→G1 完）</text>
+<rect x="566" y="324" width="10" height="10" rx="1.5" fill="#9174c4" stroke="#152a39" stroke-width="0.8"/>
+<text x="582" y="332.5" font-size="7.8" fill="#152a39">块 3（→G2 完）</text>
+</g></svg>

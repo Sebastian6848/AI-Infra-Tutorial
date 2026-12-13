@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 480" width="1140" height="480">
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39" fill-opacity="0.78"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+</defs><g transform="scale(1.6764705882352942)">
+<text x="340" y="21" font-size="11.6" font-weight="bold" text-anchor="middle" fill="#152a39">TP2×EP4 组合布局：组内垂直切分专家免去 Dispatch，两级归约完成汇合</text>
+<rect x="14" y="34" width="322" height="242" rx="7" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="175" y="53" font-size="10.0" font-weight="bold" text-anchor="middle" fill="#4385d2">1. 4×2 物理部署（4 组 EP × 左/右 TP2）</text>
+<text x="175" y="69" font-size="8.4" text-anchor="middle" fill="#64748b">每行各存完整路由所需激活，注意力后直接本地进本组专家</text>
+<text x="24" y="96" font-size="8.8" font-weight="bold" fill="#9174c4">EP组0</text>
+<text x="24" y="109" font-size="7.8" fill="#64748b">E0~31</text>
+<rect x="76" y="80" width="116" height="36" rx="4" fill="#ffffff" stroke="#4385d2" stroke-width="1.2"/>
+<rect x="80" y="84" width="44" height="28" rx="3" fill="#4385d2" fill-opacity="0.18"/>
+<text x="102" y="101" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#4385d2">KV0,1</text>
+<rect x="128" y="84" width="60" height="28" rx="3" fill="#dd963d" fill-opacity="0.18"/>
+<text x="158" y="96" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 0</text>
+<text x="158" y="108" font-size="7.6" text-anchor="middle" fill="#dd963d">左768</text>
+<rect x="202" y="80" width="116" height="36" rx="4" fill="#ffffff" stroke="#259b72" stroke-width="1.2"/>
+<rect x="206" y="84" width="44" height="28" rx="3" fill="#259b72" fill-opacity="0.18"/>
+<text x="228" y="101" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#259b72">KV2,3</text>
+<rect x="254" y="84" width="60" height="28" rx="3" fill="#dd963d" fill-opacity="0.18"/>
+<text x="284" y="96" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 1</text>
+<text x="284" y="108" font-size="7.6" text-anchor="middle" fill="#dd963d">右768</text>
+<text x="24" y="140" font-size="8.8" font-weight="bold" fill="#9174c4">EP组1</text>
+<text x="24" y="153" font-size="7.8" fill="#64748b">E32~63</text>
+<rect x="76" y="124" width="116" height="36" rx="4" fill="#ffffff" stroke="#4385d2" stroke-width="1.2"/>
+<rect x="80" y="128" width="44" height="28" rx="3" fill="#4385d2" fill-opacity="0.18"/>
+<text x="102" y="145" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#4385d2">KV0,1</text>
+<rect x="128" y="128" width="60" height="28" rx="3" fill="#dd963d" fill-opacity="0.18"/>
+<text x="158" y="140" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 2</text>
+<text x="158" y="152" font-size="7.6" text-anchor="middle" fill="#dd963d">左768</text>
+<rect x="202" y="124" width="116" height="36" rx="4" fill="#ffffff" stroke="#259b72" stroke-width="1.2"/>
+<rect x="206" y="128" width="44" height="28" rx="3" fill="#259b72" fill-opacity="0.18"/>
+<text x="228" y="145" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#259b72">KV2,3</text>
+<rect x="254" y="128" width="60" height="28" rx="3" fill="#dd963d" fill-opacity="0.18"/>
+<text x="284" y="140" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 3</text>
+<text x="284" y="152" font-size="7.6" text-anchor="middle" fill="#dd963d">右768</text>
+<text x="24" y="184" font-size="8.8" font-weight="bold" fill="#9174c4">EP组2</text>
+<text x="24" y="197" font-size="7.8" fill="#64748b">E64~95</text>
+<rect x="76" y="168" width="116" height="36" rx="4" fill="#ffffff" stroke="#4385d2" stroke-width="1.2"/>
+<rect x="80" y="172" width="44" height="28" rx="3" fill="#4385d2" fill-opacity="0.18"/>
+<text x="102" y="189" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#4385d2">KV0,1</text>
+<rect x="128" y="172" width="60" height="28" rx="3" fill="#dd963d" fill-opacity="0.18"/>
+<text x="158" y="184" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 4</text>
+<text x="158" y="196" font-size="7.6" text-anchor="middle" fill="#dd963d">左768</text>
+<rect x="202" y="168" width="116" height="36" rx="4" fill="#ffffff" stroke="#259b72" stroke-width="1.2"/>
+<rect x="206" y="172" width="44" height="28" rx="3" fill="#259b72" fill-opacity="0.18"/>
+<text x="228" y="189" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#259b72">KV2,3</text>
+<rect x="254" y="172" width="60" height="28" rx="3" fill="#dd963d" fill-opacity="0.18"/>
+<text x="284" y="184" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 5</text>
+<text x="284" y="196" font-size="7.6" text-anchor="middle" fill="#dd963d">右768</text>
+<text x="24" y="228" font-size="8.8" font-weight="bold" fill="#9174c4">EP组3</text>
+<text x="24" y="241" font-size="7.8" fill="#64748b">E96~127</text>
+<rect x="76" y="212" width="116" height="36" rx="4" fill="#ffffff" stroke="#4385d2" stroke-width="1.2"/>
+<rect x="80" y="216" width="44" height="28" rx="3" fill="#4385d2" fill-opacity="0.18"/>
+<text x="102" y="233" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#4385d2">KV0,1</text>
+<rect x="128" y="216" width="60" height="28" rx="3" fill="#dd963d" fill-opacity="0.18"/>
+<text x="158" y="228" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 6</text>
+<text x="158" y="240" font-size="7.6" text-anchor="middle" fill="#dd963d">左768</text>
+<rect x="202" y="212" width="116" height="36" rx="4" fill="#ffffff" stroke="#259b72" stroke-width="1.2"/>
+<rect x="206" y="216" width="44" height="28" rx="3" fill="#259b72" fill-opacity="0.18"/>
+<text x="228" y="233" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#259b72">KV2,3</text>
+<rect x="254" y="216" width="60" height="28" rx="3" fill="#dd963d" fill-opacity="0.18"/>
+<text x="284" y="228" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 7</text>
+<text x="284" y="240" font-size="7.6" text-anchor="middle" fill="#dd963d">右768</text>
+<text x="175" y="268" font-size="8.6" font-weight="bold" text-anchor="middle" fill="#259b72">每行局部自闭环执行专家（0 字节跨卡 Dispatch）</text>
+<rect x="348" y="34" width="318" height="242" rx="7" fill="#dd963d" fill-opacity="0.03" stroke="#dd963d" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="507" y="53" font-size="10.0" font-weight="bold" text-anchor="middle" fill="#dd963d">2. 两级归约路径：先行内 +，再列内 +</text>
+<text x="507" y="69" font-size="7.8" font-weight="bold" text-anchor="middle" fill="#d1495b">发/卡 = 16(Attn)+16(行)+24(列) = 56 KiB/层</text>
+<line x1="432" y1="98" x2="432" y2="238" stroke="#d1495b" stroke-width="2.0" stroke-dasharray="3 2"/>
+<line x1="588" y1="98" x2="588" y2="238" stroke="#d1495b" stroke-width="2.0" stroke-dasharray="3 2"/>
+<line x1="484" y1="95" x2="536" y2="95" stroke="#dd963d" stroke-width="1.8" marker-start="url(#arr-o)" marker-end="url(#arr-o)"/>
+<rect x="494" y="84" width="32" height="12" rx="2" fill="#ffffff" fill-opacity="0.9"/>
+<text x="510" y="93" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#dd963d">①TP+</text>
+<rect x="380" y="80" width="102" height="30" rx="4" fill="#ffffff" stroke="#4385d2" stroke-width="1.2"/>
+<rect x="380" y="80" width="102" height="30" rx="4" fill="#4385d2" fill-opacity="0.14"/>
+<text x="431" y="98.5" font-size="8.4" font-weight="bold" text-anchor="middle" fill="#152a39">G0: 组值1</text>
+<rect x="538" y="80" width="102" height="30" rx="4" fill="#ffffff" stroke="#259b72" stroke-width="1.2"/>
+<rect x="538" y="80" width="102" height="30" rx="4" fill="#259b72" fill-opacity="0.14"/>
+<text x="589" y="98.5" font-size="8.4" font-weight="bold" text-anchor="middle" fill="#152a39">G1: 组值1</text>
+<line x1="484" y1="135" x2="536" y2="135" stroke="#dd963d" stroke-width="1.8" marker-start="url(#arr-o)" marker-end="url(#arr-o)"/>
+<rect x="494" y="124" width="32" height="12" rx="2" fill="#ffffff" fill-opacity="0.9"/>
+<text x="510" y="133" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#dd963d">①TP+</text>
+<rect x="380" y="120" width="102" height="30" rx="4" fill="#ffffff" stroke="#4385d2" stroke-width="1.2"/>
+<rect x="380" y="120" width="102" height="30" rx="4" fill="#4385d2" fill-opacity="0.14"/>
+<text x="431" y="138.5" font-size="8.4" font-weight="bold" text-anchor="middle" fill="#152a39">G2: 组值2</text>
+<rect x="538" y="120" width="102" height="30" rx="4" fill="#ffffff" stroke="#259b72" stroke-width="1.2"/>
+<rect x="538" y="120" width="102" height="30" rx="4" fill="#259b72" fill-opacity="0.14"/>
+<text x="589" y="138.5" font-size="8.4" font-weight="bold" text-anchor="middle" fill="#152a39">G3: 组值2</text>
+<line x1="484" y1="175" x2="536" y2="175" stroke="#dd963d" stroke-width="1.8" marker-start="url(#arr-o)" marker-end="url(#arr-o)"/>
+<rect x="494" y="164" width="32" height="12" rx="2" fill="#ffffff" fill-opacity="0.9"/>
+<text x="510" y="173" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#dd963d">①TP+</text>
+<rect x="380" y="160" width="102" height="30" rx="4" fill="#ffffff" stroke="#4385d2" stroke-width="1.2"/>
+<rect x="380" y="160" width="102" height="30" rx="4" fill="#4385d2" fill-opacity="0.14"/>
+<text x="431" y="178.5" font-size="8.4" font-weight="bold" text-anchor="middle" fill="#152a39">G4: 组值3</text>
+<rect x="538" y="160" width="102" height="30" rx="4" fill="#ffffff" stroke="#259b72" stroke-width="1.2"/>
+<rect x="538" y="160" width="102" height="30" rx="4" fill="#259b72" fill-opacity="0.14"/>
+<text x="589" y="178.5" font-size="8.4" font-weight="bold" text-anchor="middle" fill="#152a39">G5: 组值3</text>
+<line x1="484" y1="215" x2="536" y2="215" stroke="#dd963d" stroke-width="1.8" marker-start="url(#arr-o)" marker-end="url(#arr-o)"/>
+<rect x="494" y="204" width="32" height="12" rx="2" fill="#ffffff" fill-opacity="0.9"/>
+<text x="510" y="213" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#dd963d">①TP+</text>
+<rect x="380" y="200" width="102" height="30" rx="4" fill="#ffffff" stroke="#4385d2" stroke-width="1.2"/>
+<rect x="380" y="200" width="102" height="30" rx="4" fill="#4385d2" fill-opacity="0.14"/>
+<text x="431" y="218.5" font-size="8.4" font-weight="bold" text-anchor="middle" fill="#152a39">G6: 组值4</text>
+<rect x="538" y="200" width="102" height="30" rx="4" fill="#ffffff" stroke="#259b72" stroke-width="1.2"/>
+<rect x="538" y="200" width="102" height="30" rx="4" fill="#259b72" fill-opacity="0.14"/>
+<text x="589" y="218.5" font-size="8.4" font-weight="bold" text-anchor="middle" fill="#152a39">G7: 组值4</text>
+<rect x="380" y="242" width="260" height="24" rx="4" fill="#d1495b" fill-opacity="0.14" stroke="#d1495b" stroke-width="1.1"/>
+<text x="510" y="258" font-size="8.4" font-weight="bold" text-anchor="middle" fill="#d1495b">② 偶/奇列内各做全归约：1+2+3+4 = 10</text>
+</g></svg>

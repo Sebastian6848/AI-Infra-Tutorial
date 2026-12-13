@@ -1,0 +1,81 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 443" width="1140" height="443">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="18.0" font-size="11.5" font-weight="700" text-anchor="middle" fill="#152a39">分布式 KV 目录定位、四级存储阶梯、容积律与命中饱和</text>
+<rect x="14" y="28" width="322" height="224" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="175.0" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">1. 目录分离与 DGX A100 四级存储 (8K=1.125 GiB)</text>
+
+<rect x="24.0" y="52.0" width="134.0" height="34.0" rx="4" fill="#4385d2" fill-opacity="0.15" stroke="#4385d2" stroke-width="1.1"/>
+<text x="91.0" y="66.0" font-size="7.8" font-weight="700" text-anchor="middle" fill="#152a39">元数据目录</text>
+<text x="91.0" y="79.0" font-size="7.5" text-anchor="middle" fill="#64748b">Prefix/位置 -&gt; Ptr</text>
+<line x1="160" y1="69" x2="188" y2="69" stroke="#4385d2" stroke-width="1.3" marker-end="url(#arr-b)"/>
+<rect x="190.0" y="52.0" width="136.0" height="34.0" rx="4" fill="#259b72" fill-opacity="0.15" stroke="#259b72" stroke-width="1.1"/>
+<text x="258.0" y="66.0" font-size="7.8" font-weight="700" text-anchor="middle" fill="#152a39">KV 数据对象池</text>
+<text x="258.0" y="79.0" font-size="7.5" text-anchor="middle" fill="#64748b">验版本后 RDMA 取回</text>
+<rect x="24.0" y="98.0" width="70.0" height="26.0" rx="3" fill="#259b72" fill-opacity="0.16" stroke="#259b72" stroke-width="1.0"/>
+<text x="30.0" y="109.5" font-size="7.6" font-weight="700" fill="#152a39">HBM 显存</text>
+<text x="30.0" y="119.5" font-size="7.5" fill="#64748b">&lt;=63.6 GB (~45s)</text>
+<text x="326.0" y="114.0" font-size="7.8" font-weight="700" text-anchor="end" fill="#259b72">0 ms</text>
+<rect x="24.0" y="132.0" width="136.0" height="26.0" rx="3" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.0"/>
+<text x="30.0" y="143.5" font-size="7.6" font-weight="700" fill="#152a39">主机 DRAM</text>
+<text x="30.0" y="153.5" font-size="7.5" fill="#64748b">256 GiB (~195s)</text>
+<text x="326.0" y="148.0" font-size="7.8" font-weight="700" text-anchor="end" fill="#4385d2">48.3 ms</text>
+<rect x="24.0" y="166.0" width="190.0" height="26.0" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1.0"/>
+<text x="30.0" y="177.5" font-size="7.6" font-weight="700" fill="#152a39">远端内存池</text>
+<text x="30.0" y="187.5" font-size="7.5" fill="#64748b">按集群弹性扩充</text>
+<text x="326.0" y="182.0" font-size="7.8" font-weight="700" text-anchor="end" fill="#dd963d">96.6 ms</text>
+<rect x="24.0" y="200.0" width="240.0" height="26.0" rx="3" fill="#d1495b" fill-opacity="0.16" stroke="#d1495b" stroke-width="1.0"/>
+<text x="30.0" y="211.5" font-size="7.6" font-weight="700" fill="#152a39">本地 SSD</text>
+<text x="30.0" y="221.5" font-size="7.5" fill="#64748b">3.84 TB (~45min)</text>
+<text x="326.0" y="216.0" font-size="7.8" font-weight="700" text-anchor="end" fill="#d1495b">170 ms</text>
+<text x="175.0" y="243.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">A100 重算 856 ms (r=1.41 GB/s) | SSD 耐久 &lt;=44.4 MB/s</text>
+<rect x="348" y="28" width="318" height="108" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="507.0" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">2. 保留容积律 C &gt;= rT (r=1.41 GB/s, 对数坐标)</text>
+
+<line x1="388" y1="114" x2="648" y2="114" stroke="#152a39" stroke-width="1"/>
+<line x1="388" y1="52" x2="388" y2="114" stroke="#152a39" stroke-width="1"/>
+<text x="384.0" y="117.0" font-size="7.5" text-anchor="end" fill="#64748b">1G</text>
+<text x="384.0" y="86.0" font-size="7.5" text-anchor="end" fill="#64748b">100G</text>
+<text x="384.0" y="55.0" font-size="7.5" text-anchor="end" fill="#64748b">10T</text>
+<text x="388.0" y="125.0" font-size="7.5" text-anchor="middle" fill="#64748b">1s</text>
+<text x="461.1" y="125.0" font-size="7.5" text-anchor="middle" fill="#64748b">10s</text>
+<text x="518.0" y="125.0" font-size="7.5" text-anchor="middle" fill="#64748b">1m</text>
+<text x="591.1" y="125.0" font-size="7.5" text-anchor="middle" fill="#64748b">10m</text>
+<text x="648.0" y="125.0" font-size="7.5" text-anchor="middle" fill="#64748b">1h</text>
+<line x1="388" y1="86.0" x2="648" y2="86.0" stroke="#259b72" stroke-width="0.9" stroke-dasharray="3 2"/>
+<text x="391.0" y="96.0" font-size="7.5" font-weight="600" fill="#259b72">HBM 63.6G</text>
+<line x1="388" y1="76.7" x2="648" y2="76.7" stroke="#4385d2" stroke-width="0.9" stroke-dasharray="3 2"/>
+<text x="450.0" y="71.7" font-size="7.5" font-weight="600" fill="#4385d2">DRAM 256G</text>
+<line x1="388" y1="58.4" x2="648" y2="58.4" stroke="#d1495b" stroke-width="0.9" stroke-dasharray="3 2"/>
+<text x="393.0" y="69.4" font-size="7.5" font-weight="600" fill="#d1495b">SSD 3.84T</text>
+<line x1="388.0" y1="111.7" x2="648.0" y2="56.6" stroke="#152a39" stroke-width="1.6"/>
+<circle cx="461.1" cy="96.2" r="3" fill="#4385d2"/>
+<text x="466.1" y="105.2" font-size="7.5" font-weight="700" fill="#4385d2">API 14.1G</text>
+<circle cx="591.1" cy="68.6" r="3" fill="#d1495b"/>
+<text x="596.1" y="98.0" font-size="7.5" font-weight="700" fill="#d1495b">对话 846G</text>
+<rect x="348" y="144" width="318" height="108" rx="6" fill="#dd963d" fill-opacity="0.03" stroke="#dd963d" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="507.0" y="160" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">3. Mooncake 1h Trace LRU 命中率饱和</text>
+
+<line x1="388" y1="228" x2="648" y2="228" stroke="#152a39" stroke-width="1"/>
+<line x1="388" y1="170" x2="388" y2="228" stroke="#152a39" stroke-width="1"/>
+<text x="384.0" y="231.0" font-size="7.5" text-anchor="end" fill="#64748b">20%</text>
+<text x="384.0" y="202.0" font-size="7.5" text-anchor="end" fill="#64748b">40%</text>
+<text x="384.0" y="173.0" font-size="7.5" text-anchor="end" fill="#64748b">60%</text>
+<text x="411.6" y="239.0" font-size="7.5" text-anchor="middle" fill="#64748b">0.1T</text>
+<text x="529.8" y="239.0" font-size="7.5" text-anchor="middle" fill="#64748b">1T</text>
+<text x="597.9" y="239.0" font-size="7.5" text-anchor="middle" fill="#64748b">3.77T(5万块)</text>
+<text x="648.0" y="239.0" font-size="7.5" text-anchor="middle" fill="#64748b">10T</text>
+<line x1="388" y1="183.1" x2="648" y2="183.1" stroke="#dd963d" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="646.0" y="179.1" font-size="7.5" font-weight="700" text-anchor="end" fill="#dd963d">极限饱和 51%</text>
+<polyline fill="none" stroke="#4385d2" stroke-width="2" points="411.6,213.5 494.2,197.6 550.6,189.6 597.9,184.5 639.7,183.1"/>
+</g>
+</svg>

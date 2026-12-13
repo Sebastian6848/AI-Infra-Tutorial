@@ -1,0 +1,80 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 460" width="1140" height="460"><defs>
+<marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39" fill-opacity="0.72"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+</defs><g transform="scale(1.6285714285714286)">
+<text x="350" y="21" font-size="11.6" font-weight="bold" text-anchor="middle" fill="#152a39">一次 64 B 远程读取：关键路径五类延迟拆解与线路距离敏感度</text>
+<rect x="14" y="34" width="386" height="236" rx="7" fill="#ffffff" stroke="#7f8c98" stroke-opacity="0.45"/>
+<text x="207" y="53" font-size="9.4" font-weight="bold" text-anchor="middle" fill="#152a39">1. 四条路径分阶段耗时拆解（单程线延 100 ns）</text>
+<rect x="30" y="64" width="9" height="9" rx="1.5" fill="#9174c4" fill-opacity="0.82"/>
+<text x="42" y="72" font-size="7.6" fill="#152a39">软件提交</text>
+<rect x="100" y="64" width="9" height="9" rx="1.5" fill="#d1495b" fill-opacity="0.82"/>
+<text x="112" y="72" font-size="7.6" fill="#152a39">PCIe 穿越</text>
+<rect x="178" y="64" width="9" height="9" rx="1.5" fill="#dd963d" fill-opacity="0.82"/>
+<text x="190" y="72" font-size="7.6" fill="#152a39">片上总线</text>
+<rect x="256" y="64" width="9" height="9" rx="1.5" fill="#4385d2" fill-opacity="0.82"/>
+<text x="268" y="72" font-size="7.6" fill="#152a39">NIC 流水线</text>
+<rect x="332" y="64" width="9" height="9" rx="1.5" fill="#259b72" fill-opacity="0.82"/>
+<text x="344" y="72" font-size="7.6" fill="#152a39">线路+内存完成</text>
+<text x="82" y="110" font-size="8.0" font-weight="bold" text-anchor="end" fill="#152a39">外设 RoCE</text>
+<rect x="88.0" y="96" width="7.6" height="20" fill="#9174c4" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="95.6" y="96" width="157.3" height="20" fill="#d1495b" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.6"/>
+<text x="174.3" y="109.5" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#ffffff">1650</text>
+<rect x="252.9" y="96" width="10.7" height="20" fill="#4385d2" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="263.6" y="96" width="36.2" height="20" fill="#259b72" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.6"/>
+<text x="281.7" y="109.5" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#ffffff">380</text>
+<text x="304.8" y="109.5" font-size="7.6" font-weight="bold" fill="#152a39">2,222 (实测 2,236)</text>
+<text x="82" y="152" font-size="8.0" font-weight="bold" text-anchor="end" fill="#152a39">网卡处理器</text>
+<rect x="88.0" y="138" width="7.6" height="20" fill="#9174c4" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="95.6" y="138" width="95.3" height="20" fill="#d1495b" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.6"/>
+<text x="143.3" y="151.5" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#ffffff">1000</text>
+<rect x="190.9" y="138" width="10.7" height="20" fill="#4385d2" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="201.6" y="138" width="36.2" height="20" fill="#259b72" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.6"/>
+<text x="219.7" y="151.5" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#ffffff">380</text>
+<text x="242.8" y="151.5" font-size="7.6" font-weight="bold" fill="#152a39">1,572 (理论推导)</text>
+<text x="82" y="194" font-size="8.0" font-weight="bold" text-anchor="end" fill="#152a39">UB 异步读</text>
+<rect x="88.0" y="180" width="7.6" height="20" fill="#9174c4" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="95.6" y="180" width="11.4" height="20" fill="#dd963d" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="107.1" y="180" width="29.7" height="20" fill="#4385d2" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.6"/>
+<text x="121.9" y="193.5" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#ffffff">312</text>
+<rect x="136.8" y="180" width="22.4" height="20" fill="#259b72" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.6"/>
+<text x="164.2" y="193.5" font-size="7.6" font-weight="bold" fill="#152a39">746 (实测 757)</text>
+<text x="82" y="236" font-size="8.0" font-weight="bold" text-anchor="end" fill="#152a39">UB Load</text>
+<rect x="88.0" y="222" width="8.6" height="20" fill="#dd963d" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="96.6" y="222" width="9.4" height="20" fill="#4385d2" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="106.0" y="222" width="21.9" height="20" fill="#259b72" fill-opacity="0.82" stroke="#ffffff" stroke-width="0.6"/>
+<text x="132.9" y="235.5" font-size="7.6" font-weight="bold" fill="#152a39">419 (实测 500)</text>
+<text x="207" y="258" font-size="7.6" text-anchor="middle" fill="#d1495b">外设式 74% 时间耗在五次跨越 PCIe 地址空间（1,650 ns）</text>
+<rect x="412" y="34" width="274" height="236" rx="7" fill="#ffffff" stroke="#7f8c98" stroke-opacity="0.45"/>
+<text x="549" y="53" font-size="9.4" font-weight="bold" text-anchor="middle" fill="#152a39">2. 总耗时 = 固定开销 + 2 × 线路单程时延</text>
+<line x1="456" y1="232" x2="666" y2="232" stroke="#152a39" stroke-width="1.1"/>
+<line x1="456" y1="232" x2="456" y2="76" stroke="#152a39" stroke-width="1.1"/>
+<line x1="456" y1="232.0" x2="666" y2="232.0" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/>
+<text x="452" y="235.0" font-size="7.6" text-anchor="end" fill="#64748b">0.0</text>
+<line x1="456" y1="183.2" x2="666" y2="183.2" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/>
+<text x="452" y="186.2" font-size="7.6" text-anchor="end" fill="#64748b">1.0</text>
+<line x1="456" y1="134.5" x2="666" y2="134.5" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/>
+<text x="452" y="137.5" font-size="7.6" text-anchor="end" fill="#64748b">2.0</text>
+<line x1="456" y1="85.8" x2="666" y2="85.8" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/>
+<text x="452" y="88.8" font-size="7.6" text-anchor="end" fill="#64748b">3.0</text>
+<text x="424" y="154" font-size="7.6" text-anchor="middle" transform="rotate(-90 424 154)" fill="#152a39">总延迟 (μs)</text>
+<text x="477.0" y="244" font-size="7.6" text-anchor="middle" fill="#64748b">50</text>
+<text x="498.0" y="244" font-size="7.6" text-anchor="middle" fill="#64748b">100</text>
+<text x="540.0" y="244" font-size="7.6" text-anchor="middle" fill="#64748b">200</text>
+<text x="582.0" y="244" font-size="7.6" text-anchor="middle" fill="#64748b">300</text>
+<text x="624.0" y="244" font-size="7.6" text-anchor="middle" fill="#64748b">400</text>
+<text x="666.0" y="244" font-size="7.6" text-anchor="middle" fill="#64748b">500</text>
+<text x="561.0" y="258" font-size="7.6" text-anchor="middle" fill="#152a39">线路单程传播时延 L (ns)</text>
+<line x1="477.0" y1="128.6" x2="666.0" y2="84.7" stroke="#d1495b" stroke-width="2.1"/>
+<text x="662" y="78.7" font-size="7.6" font-weight="bold" text-anchor="end" fill="#d1495b">外设 RoCE (2022+2L)</text>
+<line x1="477.0" y1="200.5" x2="666.0" y2="156.6" stroke="#4385d2" stroke-width="2.1"/>
+<text x="662" y="150.6" font-size="7.6" font-weight="bold" text-anchor="end" fill="#4385d2">UB 异步 (546+2L)</text>
+<line x1="477.0" y1="216.4" x2="666.0" y2="172.6" stroke="#259b72" stroke-width="2.1"/>
+<text x="580" y="218" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#259b72">UB Load (219+2L)</text>
+<line x1="498.0" y1="232" x2="498.0" y2="84" stroke="#7f8c98" stroke-dasharray="2 2"/>
+<text x="502.0" y="92" font-size="7.6" fill="#64748b">L=100ns: 5.3x（L=500ns 缩至 2.5x）</text>
+</g></svg>

@@ -1,0 +1,86 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 450" width="1140" height="450">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340" y="19" font-size="11.5" font-weight="700" text-anchor="middle">对话前缀树 (Radix Tree)、混合快照 (KDA) 与 CED 恢复路径</text>
+<rect x="14" y="30" width="212" height="226" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="120.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">1. Radix 前缀树与改写边界</text>
+
+<rect x="74" y="54" width="92" height="22" rx="4" fill="#259b72" fill-opacity="0.16" stroke="#259b72"/>
+<text x="120" y="68" font-size="7.8" font-weight="700" text-anchor="middle">Root (206 tok)</text>
+<rect x="24" y="94" width="70" height="22" rx="3" fill="#4385d2" fill-opacity="0.14" stroke="#4385d2"/>
+<text x="59" y="108" font-size="7.6" text-anchor="middle">R1 (+4)</text>
+<rect x="132" y="94" width="84" height="22" rx="3" fill="#4385d2" fill-opacity="0.14" stroke="#4385d2"/>
+<text x="174" y="108" font-size="7.6" text-anchor="middle">分支 (+106)</text>
+<rect x="92" y="132" width="66" height="22" rx="3" fill="#dd963d" fill-opacity="0.14" stroke="#dd963d"/>
+<text x="125" y="146" font-size="7.6" text-anchor="middle">R3 (+354)</text>
+<rect x="166" y="132" width="52" height="22" rx="3" fill="#9174c4" fill-opacity="0.14" stroke="#9174c4"/>
+<text x="192" y="146" font-size="7.6" text-anchor="middle">R4</text>
+<path d="M 100 76 L 62 92" stroke="#152a39" marker-end="url(#arr-k)"/>
+<path d="M 140 76 L 170 92" stroke="#152a39" marker-end="url(#arr-k)"/>
+<path d="M 162 116 L 130 130" stroke="#152a39" marker-end="url(#arr-k)"/>
+<path d="M 186 116 L 192 130" stroke="#152a39" marker-end="url(#arr-k)"/>
+<rect x="22" y="168" width="196" height="78" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="30" y="182" font-size="7.8" font-weight="700" fill="#259b72">追加:</text>
+<rect x="64" y="172" width="90" height="13" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72"/>
+<text x="109" y="181" font-size="7.5" text-anchor="middle">8K 命中</text>
+<rect x="157" y="172" width="38" height="13" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2"/>
+<text x="176" y="181" font-size="7.5" text-anchor="middle">+1K</text>
+<text x="30" y="206" font-size="7.8" font-weight="700" fill="#d1495b">改首:</text>
+<rect x="64" y="196" width="144" height="13" rx="2" fill="#d1495b" fill-opacity="0.20" stroke="#d1495b"/>
+<text x="136" y="205" font-size="7.5" text-anchor="middle">第101位改 -&gt; 9K 重算</text>
+<text x="30" y="230" font-size="7.8" font-weight="700" fill="#dd963d">摘要:</text>
+<rect x="64" y="220" width="60" height="13" rx="2" fill="#dd963d" fill-opacity="0.22" stroke="#dd963d"/>
+<text x="94" y="229" font-size="7.5" text-anchor="middle">摘要 2K</text>
+<rect x="128" y="220" width="38" height="13" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2"/>
+<text x="147" y="229" font-size="7.5" text-anchor="middle">+1K</text>
+<rect x="236" y="30" width="204" height="226" rx="6" fill="#dd963d" fill-opacity="0.03" stroke="#dd963d" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="338.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">2. KDA 递推快照点与显存</text>
+
+<rect x="248" y="72" width="128" height="24" rx="2" fill="#259b72" fill-opacity="0.18" stroke="#259b72"/>
+<text x="312" y="87" font-size="7.6" text-anchor="middle">0..8192 快照恢复</text>
+<rect x="378" y="72" width="50" height="24" rx="2" fill="#d1495b" fill-opacity="0.20" stroke="#d1495b"/>
+<text x="403" y="87" font-size="7.6" font-weight="700" text-anchor="middle" fill="#d1495b">重算 2560</text>
+<circle cx="312" cy="108" r="4" fill="#dd963d"/>
+<text x="312" y="122" font-size="7.5" text-anchor="middle">4096</text>
+<circle cx="377" cy="108" r="4" fill="#dd963d"/>
+<text x="377" y="122" font-size="7.5" text-anchor="middle">8192</text>
+<text x="425" y="122" font-size="7.5" text-anchor="end">10752</text>
+<rect x="248" y="144" width="180" height="98" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="338" y="162" font-size="7.8" font-weight="700" text-anchor="middle">TP8 每卡快照 (53.6 MiB/份)</text>
+<text x="256" y="186" font-size="7.6">2 份:</text>
+<rect x="288" y="176" width="18" height="13" rx="2" fill="#259b72" fill-opacity="0.45" stroke="#259b72"/>
+<text x="312" y="186" font-size="7.6">107 MiB</text>
+<text x="256" y="212" font-size="7.6">32 份:</text>
+<rect x="288" y="202" width="126" height="13" rx="2" fill="#dd963d" fill-opacity="0.30" stroke="#dd963d"/>
+<text x="351" y="212" font-size="7.6" font-weight="700" text-anchor="middle">1,714 MiB (短重算)</text>
+<rect x="450" y="30" width="216" height="226" rx="6" fill="#9174c4" fill-opacity="0.03" stroke="#9174c4" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="558.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">3. DeepSeek V4.1 CED 恢复与缩容</text>
+
+<rect x="462" y="56" width="192" height="28" rx="4" fill="#259b72" fill-opacity="0.12" stroke="#259b72"/>
+<text x="470" y="73" font-size="7.8" font-weight="700" fill="#259b72">A: 全局+SWA</text>
+<text x="646" y="73" font-size="7.6" text-anchor="end">仅算新后缀</text>
+<rect x="462" y="94" width="192" height="28" rx="4" fill="#dd963d" fill-opacity="0.12" stroke="#dd963d"/>
+<text x="470" y="111" font-size="7.8" font-weight="700" fill="#dd963d">B: 仅全局KV</text>
+<text x="646" y="111" font-size="7.6" text-anchor="end">&lt;=128 重建SWA</text>
+<rect x="462" y="132" width="192" height="28" rx="4" fill="#d1495b" fill-opacity="0.12" stroke="#d1495b"/>
+<text x="470" y="149" font-size="7.8" font-weight="700" fill="#d1495b">C: 均未命中</text>
+<text x="646" y="149" font-size="7.6" text-anchor="end">重算全段前缀</text>
+<rect x="462" y="170" width="192" height="32" rx="4" fill="#4385d2" fill-opacity="0.10" stroke="#4385d2"/>
+<text x="558" y="184" font-size="7.8" font-weight="700" text-anchor="middle">Decoder: &lt;=128 tok 重构 20L</text>
+<text x="558" y="196" font-size="7.6" text-anchor="middle" fill="#64748b">+ 40L Decode 逐字生成</text>
+<text x="460" y="220" font-size="7.5" font-weight="700">8K 体积:</text>
+<rect x="506" y="210" width="112" height="12" rx="2" fill="#64748b" fill-opacity="0.22" stroke="#64748b"/>
+<text x="562" y="219" font-size="7.5" text-anchor="middle">V4: 30.52 MiB</text>
+<rect x="506" y="226" width="35" height="12" rx="2" fill="#259b72" fill-opacity="0.32" stroke="#259b72"/>
+<text x="546" y="235" font-size="7.5" font-weight="700" fill="#259b72">V4.1: 9.53M (缩3.2x)</text>
+</g>
+</svg>

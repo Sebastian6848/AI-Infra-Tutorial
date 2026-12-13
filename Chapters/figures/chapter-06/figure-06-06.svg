@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 473" width="1140" height="473">
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39" fill-opacity="0.78"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+</defs><g transform="scale(1.6764705882352942)">
+<text x="340" y="21" font-size="11.6" font-weight="bold" text-anchor="middle" fill="#152a39">16 卡二维网格张量并行：行收输入 X、列收权重 W 与网格均衡瓶颈</text>
+<rect x="14" y="34" width="306" height="236" rx="7" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="167" y="53" font-size="10.2" font-weight="bold" text-anchor="middle" fill="#4385d2">4 × 4 网格中卡 (1,1) 的行列收集路径</text>
+<line x1="82.0" y1="121.0" x2="250.0" y2="121.0" stroke="#4385d2" stroke-width="2.4"/>
+<line x1="138.0" y1="81.0" x2="138.0" y2="201.0" stroke="#259b72" stroke-width="2.4"/>
+<rect x="62" y="68" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="62" y="68" width="40" height="26" rx="4" fill="#7f8c98" fill-opacity="0.08" stroke="#7f8c98" stroke-width="0.9"/>
+<text x="82.0" y="85" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(0,0)</text>
+<rect x="118" y="68" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="118" y="68" width="40" height="26" rx="4" fill="#259b72" fill-opacity="0.18" stroke="#259b72" stroke-width="1.2"/>
+<text x="138.0" y="85" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(0,1)</text>
+<rect x="174" y="68" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="174" y="68" width="40" height="26" rx="4" fill="#7f8c98" fill-opacity="0.08" stroke="#7f8c98" stroke-width="0.9"/>
+<text x="194.0" y="85" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(0,2)</text>
+<rect x="230" y="68" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="230" y="68" width="40" height="26" rx="4" fill="#7f8c98" fill-opacity="0.08" stroke="#7f8c98" stroke-width="0.9"/>
+<text x="250.0" y="85" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(0,3)</text>
+<rect x="62" y="108" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="62" y="108" width="40" height="26" rx="4" fill="#4385d2" fill-opacity="0.18" stroke="#4385d2" stroke-width="1.2"/>
+<text x="82.0" y="125" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(1,0)</text>
+<rect x="118" y="108" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="118" y="108" width="40" height="26" rx="4" fill="#dd963d" fill-opacity="0.28" stroke="#dd963d" stroke-width="1.8"/>
+<text x="138.0" y="125" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(1,1)</text>
+<rect x="174" y="108" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="174" y="108" width="40" height="26" rx="4" fill="#4385d2" fill-opacity="0.18" stroke="#4385d2" stroke-width="1.2"/>
+<text x="194.0" y="125" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(1,2)</text>
+<rect x="230" y="108" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="230" y="108" width="40" height="26" rx="4" fill="#4385d2" fill-opacity="0.18" stroke="#4385d2" stroke-width="1.2"/>
+<text x="250.0" y="125" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(1,3)</text>
+<rect x="62" y="148" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="62" y="148" width="40" height="26" rx="4" fill="#7f8c98" fill-opacity="0.08" stroke="#7f8c98" stroke-width="0.9"/>
+<text x="82.0" y="165" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(2,0)</text>
+<rect x="118" y="148" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="118" y="148" width="40" height="26" rx="4" fill="#259b72" fill-opacity="0.18" stroke="#259b72" stroke-width="1.2"/>
+<text x="138.0" y="165" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(2,1)</text>
+<rect x="174" y="148" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="174" y="148" width="40" height="26" rx="4" fill="#7f8c98" fill-opacity="0.08" stroke="#7f8c98" stroke-width="0.9"/>
+<text x="194.0" y="165" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(2,2)</text>
+<rect x="230" y="148" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="230" y="148" width="40" height="26" rx="4" fill="#7f8c98" fill-opacity="0.08" stroke="#7f8c98" stroke-width="0.9"/>
+<text x="250.0" y="165" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(2,3)</text>
+<rect x="62" y="188" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="62" y="188" width="40" height="26" rx="4" fill="#7f8c98" fill-opacity="0.08" stroke="#7f8c98" stroke-width="0.9"/>
+<text x="82.0" y="205" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(3,0)</text>
+<rect x="118" y="188" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="118" y="188" width="40" height="26" rx="4" fill="#259b72" fill-opacity="0.18" stroke="#259b72" stroke-width="1.2"/>
+<text x="138.0" y="205" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(3,1)</text>
+<rect x="174" y="188" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="174" y="188" width="40" height="26" rx="4" fill="#7f8c98" fill-opacity="0.08" stroke="#7f8c98" stroke-width="0.9"/>
+<text x="194.0" y="205" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(3,2)</text>
+<rect x="230" y="188" width="40" height="26" rx="4" fill="#ffffff"/>
+<rect x="230" y="188" width="40" height="26" rx="4" fill="#7f8c98" fill-opacity="0.08" stroke="#7f8c98" stroke-width="0.9"/>
+<text x="250.0" y="205" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">(3,3)</text>
+<text x="167" y="236" font-size="9.0" font-weight="bold" text-anchor="middle" fill="#4385d2">行内收集输入 X 分片：3 × 4 MiB = 12 MiB</text>
+<text x="167" y="253" font-size="9.0" font-weight="bold" text-anchor="middle" fill="#259b72">列内收集权重 W 分片：3 × 6 MiB = 18 MiB</text>
+<rect x="332" y="34" width="334" height="236" rx="7" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.45" stroke-width="1.2"/>
+<text x="499" y="53" font-size="10.2" font-weight="bold" text-anchor="middle" fill="#259b72">并行方向决定总瓶颈 max(行, 列)</text>
+<text x="499" y="70" font-size="8.3" text-anchor="middle" fill="#64748b">单卡初存 4 MiB X + 6 MiB W（16 卡分块乘）</text>
+<text x="348" y="96" font-size="9.5" font-weight="bold" fill="#259b72">4 × 4 网格（最均衡）</text>
+<text x="652" y="96" font-size="9.2" font-weight="bold" text-anchor="end" fill="#259b72">瓶颈 18 MiB</text>
+<rect x="348" y="104" width="45.6" height="12" rx="2" fill="#4385d2" fill-opacity="0.65"/>
+<text x="399.6" y="113.5" font-size="8.3" fill="#4385d2">行收 X: 12 MiB</text>
+<rect x="348" y="120" width="68.4" height="12" rx="2" fill="#259b72" fill-opacity="0.65"/>
+<text x="422.4" y="129.5" font-size="8.3" fill="#259b72">列收 W: 18 MiB</text>
+<text x="348" y="152" font-size="9.5" font-weight="bold" fill="#dd963d">2 × 8 网格（行太宽）</text>
+<text x="652" y="152" font-size="9.2" font-weight="bold" text-anchor="end" fill="#dd963d">瓶颈 28 MiB</text>
+<rect x="348" y="160" width="106.4" height="12" rx="2" fill="#4385d2" fill-opacity="0.65"/>
+<text x="460.4" y="169.5" font-size="8.3" fill="#4385d2">行收 X: 28 MiB</text>
+<rect x="348" y="176" width="22.8" height="12" rx="2" fill="#259b72" fill-opacity="0.65"/>
+<text x="376.8" y="185.5" font-size="8.3" fill="#259b72">列收 W: 6 MiB</text>
+<text x="348" y="208" font-size="9.5" font-weight="bold" fill="#d1495b">8 × 2 网格（列太深）</text>
+<text x="652" y="208" font-size="9.2" font-weight="bold" text-anchor="end" fill="#d1495b">瓶颈 42 MiB</text>
+<rect x="348" y="216" width="15.2" height="12" rx="2" fill="#4385d2" fill-opacity="0.65"/>
+<text x="369.2" y="225.5" font-size="8.3" fill="#4385d2">行收 X: 4 MiB</text>
+<rect x="348" y="232" width="159.6" height="12" rx="2" fill="#259b72" fill-opacity="0.65"/>
+<text x="513.6" y="241.5" font-size="8.3" fill="#259b72">列收 W: 42 MiB</text>
+</g></svg>

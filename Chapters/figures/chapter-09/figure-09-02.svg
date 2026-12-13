@@ -1,0 +1,65 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 410" width="1140" height="410">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="18.0" font-size="11.5" font-weight="700" text-anchor="middle" fill="#152a39">Prefill 至 Decode 双缓冲槽位演化与 GQA vs MLA 链路负载</text>
+<rect x="14" y="28" width="304" height="204" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="166.0" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">1. 源 P 与目的 D 双缓冲槽位演化</text>
+
+<text x="24.0" y="76.0" font-size="8.0" font-weight="700" fill="#152a39">t0: 启动</text>
+<rect x="76.0" y="60.0" width="86.0" height="26.0" rx="4" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.1"/>
+<text x="119.0" y="76.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">源 P: 1.125G</text>
+<line x1="164" y1="73" x2="212" y2="73" stroke="#dd963d" stroke-width="1.3" marker-end="url(#arr-g)"/>
+<text x="188.0" y="68.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">共占 2.25G</text>
+<rect x="216.0" y="60.0" width="90.0" height="26.0" rx="4" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1.1"/>
+<text x="261.0" y="76.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">目的 D: 1.125G</text>
+<text x="24.0" y="134.0" font-size="8.0" font-weight="700" fill="#152a39">t1: 完传</text>
+<rect x="76.0" y="118.0" width="86.0" height="26.0" rx="4" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.1"/>
+<text x="119.0" y="134.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">源 P: 1.125G</text>
+<line x1="164" y1="131" x2="212" y2="131" stroke="#259b72" stroke-width="1.3" marker-end="url(#arr-g)"/>
+<text x="188.0" y="126.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">发完成信号</text>
+<rect x="216.0" y="118.0" width="90.0" height="26.0" rx="4" fill="#259b72" fill-opacity="0.16" stroke="#259b72" stroke-width="1.1"/>
+<text x="261.0" y="134.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">目的 D: 1.125G</text>
+<text x="24.0" y="192.0" font-size="8.0" font-weight="700" fill="#152a39">t2: 释放</text>
+<rect x="76.0" y="176.0" width="86.0" height="26.0" rx="4" fill="#64748b" fill-opacity="0.07" stroke="#64748b" stroke-width="1.1" stroke-dasharray="3 2"/>
+<text x="119.0" y="192.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">源 P: 已释放</text>
+<text x="188.0" y="184.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">D 接管执行</text>
+<rect x="216.0" y="176.0" width="90.0" height="26.0" rx="4" fill="#259b72" fill-opacity="0.16" stroke="#259b72" stroke-width="1.1"/>
+<text x="261.0" y="192.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">目的 D: 1.125G</text>
+<rect x="330" y="28" width="336" height="94" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="498.0" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">2. 8K 单次搬移体积与耗时 (25 GB/s RDMA)</text>
+
+<text x="342.0" y="66.0" font-size="8.0" font-weight="600" fill="#152a39">GQA (8头)</text>
+<rect x="410.0" y="52.0" width="146.0" height="18.0" rx="3" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/>
+<text x="562.0" y="64.5" font-size="7.8" font-weight="600" fill="#152a39">1.125 GiB (48.3 ms)</text>
+<text x="342.0" y="92.0" font-size="8.0" font-weight="600" fill="#152a39">紧凑 MLA</text>
+<rect x="410.0" y="78.0" width="70.0" height="18.0" rx="3" fill="#259b72" fill-opacity="0.24" stroke="#259b72" stroke-width="1.1"/>
+<text x="486.0" y="90.5" font-size="7.8" font-weight="600" fill="#259b72">549 MiB (23.0 ms, 0.48x)</text>
+<text x="342.0" y="113.0" font-size="7.5" fill="#64748b">对照: 展开 128 头 MLA = 4.77 MiB/tok (71x 紧凑格式)</text>
+<rect x="330" y="130" width="336" height="102" rx="6" fill="#dd963d" fill-opacity="0.03" stroke="#dd963d" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="498.0" y="146" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">3. 100 GbE 链路饱和对比 (上限 12.5 GB/s)</text>
+
+<line x1="517.4" y1="152" x2="517.4" y2="218" stroke="#d1495b" stroke-width="1.3" stroke-dasharray="3 2"/>
+<text x="520.4" y="224.0" font-size="7.5" font-weight="700" fill="#d1495b">12.5 GB/s 上限</text>
+<text x="402.0" y="164.5" font-size="7.8" font-weight="600" text-anchor="end" fill="#152a39">GQA 8/s</text>
+<rect x="408.0" y="154.0" width="84.9" height="12.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.0"/>
+<text x="450.4" y="163.5" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">9.7 GB/s</text>
+<text x="402.0" y="181.5" font-size="7.8" font-weight="600" text-anchor="end" fill="#152a39">GQA 16/s</text>
+<rect x="408.0" y="171.0" width="168.9" height="12.0" rx="2" fill="#d1495b" fill-opacity="0.22" stroke="#d1495b" stroke-width="1.0"/>
+<text x="580.9" y="180.5" font-size="7.5" font-weight="600" fill="#d1495b">19.3 (+6.8/s 积压)</text>
+<text x="402.0" y="198.5" font-size="7.8" font-weight="600" text-anchor="end" fill="#152a39">MLA 8/s</text>
+<rect x="408.0" y="188.0" width="40.2" height="12.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.0"/>
+<text x="452.2" y="197.5" font-size="7.5" font-weight="600" fill="#152a39">4.6 GB/s</text>
+<text x="402.0" y="215.5" font-size="7.8" font-weight="600" text-anchor="end" fill="#152a39">MLA 16/s</text>
+<rect x="408.0" y="205.0" width="80.5" height="12.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.0"/>
+<text x="448.2" y="214.5" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">9.2 GB/s</text>
+</g>
+</svg>

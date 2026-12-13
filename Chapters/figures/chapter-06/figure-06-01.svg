@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 547" width="1140" height="547">
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39" fill-opacity="0.78"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+</defs><g transform="scale(1.6764705882352942)">
+<text x="340" y="21" font-size="11.8" font-weight="bold" text-anchor="middle" fill="#152a39">八卡超节点实例划分：请求并发、单卡显存切分与卡间协作域</text>
+<text x="58" y="42" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#64748b">并发请求输入</text>
+<text x="345" y="42" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#64748b">卡上显存占用（虚线 = 80 GB 上限）与 NVLink 协作域</text>
+<text x="615" y="42" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#64748b">切分特征</text>
+<rect x="14" y="54" width="652" height="78" rx="7" fill="#4385d2" fill-opacity="0.04" stroke="#4385d2" stroke-opacity="0.35" stroke-width="1.1"/>
+<text x="24" y="70" font-size="10.2" font-weight="bold" fill="#4385d2">TP1 × 8 实例</text>
+<line x1="24" y1="77.0" x2="94" y2="77.0" stroke="#4385d2" stroke-width="1.3" marker-end="url(#arr-b)"/>
+<line x1="24" y1="86.5" x2="94" y2="86.5" stroke="#4385d2" stroke-width="1.3" marker-end="url(#arr-b)"/>
+<line x1="24" y1="96.0" x2="94" y2="96.0" stroke="#4385d2" stroke-width="1.3" marker-end="url(#arr-b)"/>
+<line x1="24" y1="105.5" x2="94" y2="105.5" stroke="#4385d2" stroke-width="1.3" marker-end="url(#arr-b)"/>
+<text x="59" y="125" font-size="8.0" text-anchor="middle" fill="#64748b">R0~R7（8路并行）</text>
+<rect x="109" y="76" width="48" height="48" rx="5" fill="none" stroke="#4385d2" stroke-dasharray="3 2" stroke-width="1.1"/>
+<rect x="163" y="76" width="48" height="48" rx="5" fill="none" stroke="#4385d2" stroke-dasharray="3 2" stroke-width="1.1"/>
+<rect x="217" y="76" width="48" height="48" rx="5" fill="none" stroke="#4385d2" stroke-dasharray="3 2" stroke-width="1.1"/>
+<rect x="271" y="76" width="48" height="48" rx="5" fill="none" stroke="#4385d2" stroke-dasharray="3 2" stroke-width="1.1"/>
+<rect x="325" y="76" width="48" height="48" rx="5" fill="none" stroke="#4385d2" stroke-dasharray="3 2" stroke-width="1.1"/>
+<rect x="379" y="76" width="48" height="48" rx="5" fill="none" stroke="#4385d2" stroke-dasharray="3 2" stroke-width="1.1"/>
+<rect x="433" y="76" width="48" height="48" rx="5" fill="none" stroke="#4385d2" stroke-dasharray="3 2" stroke-width="1.1"/>
+<rect x="487" y="76" width="48" height="48" rx="5" fill="none" stroke="#4385d2" stroke-dasharray="3 2" stroke-width="1.1"/>
+<rect x="112" y="79" width="42" height="38" rx="3" fill="#ffffff" stroke="#4385d2" stroke-width="1.1"/>
+<rect x="115" y="95" width="36" height="21" rx="1.5" fill="#4385d2" fill-opacity="0.32"/>
+<rect x="115" y="83" width="36" height="12" rx="1.5" fill="#d1495b" fill-opacity="0.45"/>
+<line x1="112" y1="89" x2="154" y2="89" stroke="#d1495b" stroke-width="1.1" stroke-dasharray="2 1.5"/>
+<text x="133.0" y="99" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 0</text>
+<rect x="166" y="79" width="42" height="38" rx="3" fill="#ffffff" stroke="#4385d2" stroke-width="1.1"/>
+<rect x="169" y="95" width="36" height="21" rx="1.5" fill="#4385d2" fill-opacity="0.32"/>
+<rect x="169" y="83" width="36" height="12" rx="1.5" fill="#d1495b" fill-opacity="0.45"/>
+<line x1="166" y1="89" x2="208" y2="89" stroke="#d1495b" stroke-width="1.1" stroke-dasharray="2 1.5"/>
+<text x="187.0" y="99" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 1</text>
+<rect x="220" y="79" width="42" height="38" rx="3" fill="#ffffff" stroke="#4385d2" stroke-width="1.1"/>
+<rect x="223" y="95" width="36" height="21" rx="1.5" fill="#4385d2" fill-opacity="0.32"/>
+<rect x="223" y="83" width="36" height="12" rx="1.5" fill="#d1495b" fill-opacity="0.45"/>
+<line x1="220" y1="89" x2="262" y2="89" stroke="#d1495b" stroke-width="1.1" stroke-dasharray="2 1.5"/>
+<text x="241.0" y="99" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 2</text>
+<rect x="274" y="79" width="42" height="38" rx="3" fill="#ffffff" stroke="#4385d2" stroke-width="1.1"/>
+<rect x="277" y="95" width="36" height="21" rx="1.5" fill="#4385d2" fill-opacity="0.32"/>
+<rect x="277" y="83" width="36" height="12" rx="1.5" fill="#d1495b" fill-opacity="0.45"/>
+<line x1="274" y1="89" x2="316" y2="89" stroke="#d1495b" stroke-width="1.1" stroke-dasharray="2 1.5"/>
+<text x="295.0" y="99" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 3</text>
+<rect x="328" y="79" width="42" height="38" rx="3" fill="#ffffff" stroke="#4385d2" stroke-width="1.1"/>
+<rect x="331" y="95" width="36" height="21" rx="1.5" fill="#4385d2" fill-opacity="0.32"/>
+<rect x="331" y="83" width="36" height="12" rx="1.5" fill="#d1495b" fill-opacity="0.45"/>
+<line x1="328" y1="89" x2="370" y2="89" stroke="#d1495b" stroke-width="1.1" stroke-dasharray="2 1.5"/>
+<text x="349.0" y="99" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 4</text>
+<rect x="382" y="79" width="42" height="38" rx="3" fill="#ffffff" stroke="#4385d2" stroke-width="1.1"/>
+<rect x="385" y="95" width="36" height="21" rx="1.5" fill="#4385d2" fill-opacity="0.32"/>
+<rect x="385" y="83" width="36" height="12" rx="1.5" fill="#d1495b" fill-opacity="0.45"/>
+<line x1="382" y1="89" x2="424" y2="89" stroke="#d1495b" stroke-width="1.1" stroke-dasharray="2 1.5"/>
+<text x="403.0" y="99" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 5</text>
+<rect x="436" y="79" width="42" height="38" rx="3" fill="#ffffff" stroke="#4385d2" stroke-width="1.1"/>
+<rect x="439" y="95" width="36" height="21" rx="1.5" fill="#4385d2" fill-opacity="0.32"/>
+<rect x="439" y="83" width="36" height="12" rx="1.5" fill="#d1495b" fill-opacity="0.45"/>
+<line x1="436" y1="89" x2="478" y2="89" stroke="#d1495b" stroke-width="1.1" stroke-dasharray="2 1.5"/>
+<text x="457.0" y="99" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 6</text>
+<rect x="490" y="79" width="42" height="38" rx="3" fill="#ffffff" stroke="#4385d2" stroke-width="1.1"/>
+<rect x="493" y="95" width="36" height="21" rx="1.5" fill="#4385d2" fill-opacity="0.32"/>
+<rect x="493" y="83" width="36" height="12" rx="1.5" fill="#d1495b" fill-opacity="0.45"/>
+<line x1="490" y1="89" x2="532" y2="89" stroke="#d1495b" stroke-width="1.1" stroke-dasharray="2 1.5"/>
+<text x="511.0" y="99" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 7</text>
+<text x="612" y="90" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#d1495b">128K 超 80 GB</text>
+<text x="612" y="106" font-size="8.3" text-anchor="middle" fill="#64748b">仅放短上下文</text>
+<text x="612" y="120" font-size="8.3" text-anchor="middle" fill="#64748b">零卡间通信</text>
+<rect x="14" y="144" width="652" height="78" rx="7" fill="#259b72" fill-opacity="0.04" stroke="#259b72" stroke-opacity="0.35" stroke-width="1.1"/>
+<text x="24" y="160" font-size="10.2" font-weight="bold" fill="#259b72">TP4 × 2 实例</text>
+<line x1="24" y1="178" x2="94" y2="178" stroke="#259b72" stroke-width="1.6" marker-end="url(#arr-g)"/>
+<text x="48" y="174" font-size="8.4" font-weight="bold" fill="#259b72">R0</text>
+<line x1="24" y1="200" x2="94" y2="200" stroke="#259b72" stroke-width="1.6" marker-end="url(#arr-g)"/>
+<text x="48" y="196" font-size="8.4" font-weight="bold" fill="#259b72">R1</text>
+<rect x="108" y="165" width="212" height="50" rx="6" fill="#259b72" fill-opacity="0.08" stroke="#259b72" stroke-width="1.3"/>
+<line x1="128" y1="210" x2="300" y2="210" stroke="#259b72" stroke-width="2.2"/>
+<rect x="324" y="165" width="212" height="50" rx="6" fill="#259b72" fill-opacity="0.08" stroke="#259b72" stroke-width="1.3"/>
+<line x1="344" y1="210" x2="516" y2="210" stroke="#259b72" stroke-width="2.2"/>
+<rect x="112" y="169" width="42" height="38" rx="3" fill="#ffffff" stroke="#259b72" stroke-width="1.1"/>
+<rect x="115" y="199" width="36" height="7" rx="1" fill="#259b72" fill-opacity="0.35"/>
+<rect x="115" y="193" width="36" height="6" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="112" y1="179" x2="154" y2="179" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="133.0" y="189" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 0</text>
+<rect x="166" y="169" width="42" height="38" rx="3" fill="#ffffff" stroke="#259b72" stroke-width="1.1"/>
+<rect x="169" y="199" width="36" height="7" rx="1" fill="#259b72" fill-opacity="0.35"/>
+<rect x="169" y="193" width="36" height="6" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="166" y1="179" x2="208" y2="179" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="187.0" y="189" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 1</text>
+<rect x="220" y="169" width="42" height="38" rx="3" fill="#ffffff" stroke="#259b72" stroke-width="1.1"/>
+<rect x="223" y="199" width="36" height="7" rx="1" fill="#259b72" fill-opacity="0.35"/>
+<rect x="223" y="193" width="36" height="6" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="220" y1="179" x2="262" y2="179" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="241.0" y="189" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 2</text>
+<rect x="274" y="169" width="42" height="38" rx="3" fill="#ffffff" stroke="#259b72" stroke-width="1.1"/>
+<rect x="277" y="199" width="36" height="7" rx="1" fill="#259b72" fill-opacity="0.35"/>
+<rect x="277" y="193" width="36" height="6" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="274" y1="179" x2="316" y2="179" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="295.0" y="189" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 3</text>
+<rect x="328" y="169" width="42" height="38" rx="3" fill="#ffffff" stroke="#259b72" stroke-width="1.1"/>
+<rect x="331" y="199" width="36" height="7" rx="1" fill="#259b72" fill-opacity="0.35"/>
+<rect x="331" y="193" width="36" height="6" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="328" y1="179" x2="370" y2="179" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="349.0" y="189" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 4</text>
+<rect x="382" y="169" width="42" height="38" rx="3" fill="#ffffff" stroke="#259b72" stroke-width="1.1"/>
+<rect x="385" y="199" width="36" height="7" rx="1" fill="#259b72" fill-opacity="0.35"/>
+<rect x="385" y="193" width="36" height="6" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="382" y1="179" x2="424" y2="179" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="403.0" y="189" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 5</text>
+<rect x="436" y="169" width="42" height="38" rx="3" fill="#ffffff" stroke="#259b72" stroke-width="1.1"/>
+<rect x="439" y="199" width="36" height="7" rx="1" fill="#259b72" fill-opacity="0.35"/>
+<rect x="439" y="193" width="36" height="6" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="436" y1="179" x2="478" y2="179" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="457.0" y="189" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 6</text>
+<rect x="490" y="169" width="42" height="38" rx="3" fill="#ffffff" stroke="#259b72" stroke-width="1.1"/>
+<rect x="493" y="199" width="36" height="7" rx="1" fill="#259b72" fill-opacity="0.35"/>
+<rect x="493" y="193" width="36" height="6" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="490" y1="179" x2="532" y2="179" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="511.0" y="189" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 7</text>
+<text x="612" y="180" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#259b72">每组 7×128K</text>
+<text x="612" y="196" font-size="8.3" text-anchor="middle" fill="#64748b">组内 4 卡协作</text>
+<text x="612" y="210" font-size="8.3" text-anchor="middle" fill="#64748b">容错可隔离</text>
+<rect x="14" y="234" width="652" height="78" rx="7" fill="#dd963d" fill-opacity="0.04" stroke="#dd963d" stroke-opacity="0.35" stroke-width="1.1"/>
+<text x="24" y="250" font-size="10.2" font-weight="bold" fill="#dd963d">TP8 × 1 实例</text>
+<line x1="24" y1="278" x2="94" y2="278" stroke="#dd963d" stroke-width="2.0" marker-end="url(#arr-o)"/>
+<text x="55" y="272" font-size="8.6" font-weight="bold" fill="#dd963d">R0（单发）</text>
+<rect x="108" y="255" width="428" height="50" rx="6" fill="#dd963d" fill-opacity="0.08" stroke="#dd963d" stroke-width="1.3"/>
+<line x1="128" y1="300" x2="516" y2="300" stroke="#dd963d" stroke-width="2.4"/>
+<rect x="112" y="259" width="42" height="38" rx="3" fill="#ffffff" stroke="#dd963d" stroke-width="1.1"/>
+<rect x="115" y="292" width="36" height="4" rx="1" fill="#dd963d" fill-opacity="0.45"/>
+<rect x="115" y="288" width="36" height="4" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="112" y1="269" x2="154" y2="269" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="133.0" y="279" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 0</text>
+<rect x="166" y="259" width="42" height="38" rx="3" fill="#ffffff" stroke="#dd963d" stroke-width="1.1"/>
+<rect x="169" y="292" width="36" height="4" rx="1" fill="#dd963d" fill-opacity="0.45"/>
+<rect x="169" y="288" width="36" height="4" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="166" y1="269" x2="208" y2="269" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="187.0" y="279" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 1</text>
+<rect x="220" y="259" width="42" height="38" rx="3" fill="#ffffff" stroke="#dd963d" stroke-width="1.1"/>
+<rect x="223" y="292" width="36" height="4" rx="1" fill="#dd963d" fill-opacity="0.45"/>
+<rect x="223" y="288" width="36" height="4" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="220" y1="269" x2="262" y2="269" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="241.0" y="279" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 2</text>
+<rect x="274" y="259" width="42" height="38" rx="3" fill="#ffffff" stroke="#dd963d" stroke-width="1.1"/>
+<rect x="277" y="292" width="36" height="4" rx="1" fill="#dd963d" fill-opacity="0.45"/>
+<rect x="277" y="288" width="36" height="4" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="274" y1="269" x2="316" y2="269" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="295.0" y="279" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 3</text>
+<rect x="328" y="259" width="42" height="38" rx="3" fill="#ffffff" stroke="#dd963d" stroke-width="1.1"/>
+<rect x="331" y="292" width="36" height="4" rx="1" fill="#dd963d" fill-opacity="0.45"/>
+<rect x="331" y="288" width="36" height="4" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="328" y1="269" x2="370" y2="269" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="349.0" y="279" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 4</text>
+<rect x="382" y="259" width="42" height="38" rx="3" fill="#ffffff" stroke="#dd963d" stroke-width="1.1"/>
+<rect x="385" y="292" width="36" height="4" rx="1" fill="#dd963d" fill-opacity="0.45"/>
+<rect x="385" y="288" width="36" height="4" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="382" y1="269" x2="424" y2="269" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="403.0" y="279" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 5</text>
+<rect x="436" y="259" width="42" height="38" rx="3" fill="#ffffff" stroke="#dd963d" stroke-width="1.1"/>
+<rect x="439" y="292" width="36" height="4" rx="1" fill="#dd963d" fill-opacity="0.45"/>
+<rect x="439" y="288" width="36" height="4" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="436" y1="269" x2="478" y2="269" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="457.0" y="279" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 6</text>
+<rect x="490" y="259" width="42" height="38" rx="3" fill="#ffffff" stroke="#dd963d" stroke-width="1.1"/>
+<rect x="493" y="292" width="36" height="4" rx="1" fill="#dd963d" fill-opacity="0.45"/>
+<rect x="493" y="288" width="36" height="4" rx="1" fill="#4385d2" fill-opacity="0.35"/>
+<line x1="490" y1="269" x2="532" y2="269" stroke="#64748b" stroke-opacity="0.5" stroke-width="0.9" stroke-dasharray="2 1.5"/>
+<text x="511.0" y="279" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#152a39">GPU 7</text>
+<text x="612" y="270" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#dd963d">全机 16×128K</text>
+<text x="612" y="286" font-size="8.3" text-anchor="middle" fill="#64748b">单发延迟最低</text>
+<text x="612" y="300" font-size="8.3" text-anchor="middle" fill="#64748b">8 卡高频归约</text>
+</g></svg>

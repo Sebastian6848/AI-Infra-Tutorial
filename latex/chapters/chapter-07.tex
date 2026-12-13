@@ -1,0 +1,695 @@
+\chapter[跨出机柜边界后，网络如何不再成为集群拖累？剖析数据中心网络]{跨出机柜边界后，网络如何不再成为集群拖累？\\剖析数据中心网络}\label{chapter:07}
+第 6 章把单张加速器内部的算力与显存边界推进到了一整座紧耦合超节点中：在同机箱或同背板的高速互联（\BookCode{NVLink} 与 \BookCode{NVSwitch}）上，我们算清了多维并行策略如何协同切分、集合通信如何依据报文尺寸在环形与树形算法之间切换，以及单卡故障与硬件成本怎样左右实例规模的选择。然而，超节点的物理半径有限。无论是容纳数千亿乃至数万亿参数的大模型在线服务，还是需要上千张加速卡连续数周协同更新参数的预训练任务，工作负载终究会超过单台服务器乃至单个超节点的显存与算力上限，必须通过标准网络接口步入多机柜共享的数据中心交换网络。
+
+模型结构与总卡数保持不变，仅仅把一部分加速卡挪到另一台服务器上，原本的协同代价就会发生本质变化。此前在机内走每卡每方向 \BookCode{450 GB/s} 高速互联的梯度归约、层间激活交接或专家路由，只要跨过服务器边界，就不得不经过每方向仅有 \BookCode{50 GB/s} 的标准网卡与多跳交换机链路。两者之间隔着 \BookCode{9} 倍的可用带宽落差、微秒级传播与协议开销、共享路径上的队列拥塞以及跨节点的故障域边界。更核心的难点在于，通用数据中心网络承载的是大量互不相关的独立连接，偶发拥塞仅会延迟某一条独立请求；而分布式大模型训练与强同步推理要求同组参与者共同对齐同一批状态，每一轮协作的完成时刻永远受限于最慢的那一条路径。只要跨机链路上有一张网卡成为瓶颈、有一条交换机上联发生哈希冲突，或者接收端请求槽位未能及时释放引发上游阻塞，其余先行算完的加速卡就只能原地等待。
+
+因此，第 7 章要回答的核心主问题是：\textbf{当计算与状态跨出单个超节点、通过标准网卡与共享交换网络协同工作时，系统工程师应当如何规划物理拓扑与分层通信路径、如何凭借合理的访问语义与充足的在途并发跑满链路线速、如何在并发与复用中保证数据读取顺序且避免死锁，并最终把局部网络优化转化为整网任务的端到端有效吞吐？}
+
+\begin{BookGuide}{本章导读}
+\GuideRow{7.1}{从超节点走向集群}{为什么必须跨出单台服务器：训练状态与万亿推理容量账}
+\GuideRow{7.2}{跨节点流量与物理路径}{数据并行的跨服务器梯度归约：连续环、交错环、分层归约与在网归约}
+\GuideRow{7.3}{远程访问的发起路径、内存语义与并发窗口}{数据交接的三层语义：单边读写、双边消息与编码代价}
+\GuideRow{7.4}{数据交接、顺序与状态管理}{发送完成不等于消费完毕：缓冲区生命周期与强制依赖链}
+\GuideRow{7.5}{共享网络中的拥塞、多路径与死锁}{平均值明明很闲，为什么队列照样累积 1 GB 积压？}
+\GuideRow{7.6}{从通信改进到任务完成：关键路径与千卡选型}{就绪偏差与通信分桶：为什么集合通信调快了却没变快？}
+\end{BookGuide}
+全章延续前文约定：张量体积、梯度切片、缓冲区块与片上状态表使用二进制单位（$1\text{ KiB} = 2^{10}\text{ B} = 1,024\text{ B}$，$1\text{ MiB} = 2^{20}\text{ B}$，$1\text{ GiB} = 2^{30}\text{ B}$）；芯片显存标称容量、模型参数计数、网络链路带宽及报文载荷采用十进制单位（$1\text{ KB} = 10^3\text{ B}$，$1\text{ MB} = 10^6\text{ B}$，$1\text{ GB} = 10^9\text{ B}$，$1\text{ GB/s} = 10^9\text{ B/s}$，$400\text{ Gbit/s} = 50\text{ GB/s}$）。为使全章各节的定量算例口径统一且可复核，下面先把反复使用的双机基准平台与对照硬件参数汇总如下：
+
+\begin{BookTable}\begin{longtable}{B{0.15925} B{0.58209} B{0.25866}}\toprule
+平台或场景配置 & 核心物理参数（全章统一口径） & 在本章推导中的核心角色 \\\midrule\endhead
+双机 16 卡基准平台（\BookCode{2 × HGX H100}） & 两台 \BookCode{8} 卡 H100 服务器（参与者 \BookCode{0\textasciitilde{}7} 在服务器 A，\BookCode{8\textasciitilde{}15} 在服务器 B）；机内经 \BookCode{NVSwitch} 与 \BookCode{NVLink} 全连接，单卡单向 \BookCode{450 GB/s}（双向合计 \BookCode{900 GB/s}）；每卡独占 \BookCode{1} 张 \BookCode{400 Gbit/s} \BookCode{ConnectX-7} 网卡（每方向 \BookCode{50 GB/s}），经 \BookCode{PCIe Gen5 x16}（单向 \BookCode{64 GB/s}）直连该卡；同编号网卡接入同一台叶交换机构成 \BookCode{8} 条轨道（\BookCode{Rail}） & 衡量机内与跨机 \BookCode{9} 倍带宽差，拆解分层归约、多轨对齐与整步训练时间线 \\
+\BookCode{PCIe} 对照平台（\BookCode{2 × 4} 卡 \BookCode{A100 PCIe}） & 每台 \BookCode{4} 张 \BookCode{80 GB} A100 PCIe，卡间经 \BookCode{PCIe Gen4 x16} 点对点传输（每方向 \BookCode{32 GB/s}）；整台服务器仅配 \BookCode{1} 张双端口 \BookCode{ConnectX-7}（两个 \BookCode{200 Gbit/s} 端口各 \BookCode{25 GB/s}），共用一条 \BookCode{PCIe Gen4 x16} 插槽（单向总上限 \BookCode{32 GB/s}） & 验证当外网出口变为共享插槽且机内带宽受限时，归约算法优劣如何反转 \\
+交换网与千卡基准（\BookCode{QM9700 / 1024} 卡集群） & \BookCode{64} 端口 \BookCode{400 Gbit/s}（\BookCode{50 GB/s}/端口）\BookCode{NVIDIA Quantum QM9700} 交换机；两层 Clos 拓扑支持无阻塞与 \BookCode{3:1} 超售配置；千卡训练以 \BookCode{Qwen3-32B}（\BookCode{BF16}，\BookCode{64} 层，隐藏维 \BookCode{5120}，参数量近似 \BookCode{32B}）按 \BookCode{TP8×DP128} 组织，单步固定处理 $2^{20}$ 个 token & 计算网络半分带宽与超售代价，评估超节点扩至 \BookCode{64/128/256} 卡时的步时间与故障恢复总账 \\
+\bottomrule\end{longtable}\end{BookTable}
+\section{从超节点走向集群}\label{sec:7.1}
+第 6 章结尾已经在单座超节点内部完成了并行切分与算力、显存和集合通信的协同核算，但真实生产系统很快会遇到物理容量与规模上限：单台服务器放不下完整的训练状态，也容纳不下持续增长的万亿级推理模型。一旦把任务分散到多台服务器上，通信流便会经过机外交换网络，决定整个集群上限的不再只是单卡显存和机内总线，而是跨服务器链路的拓扑、割集宽度以及统一互联接口的开销。
+
+\subsection{为什么必须跨出单台服务器：训练状态与万亿推理容量账}
+对于初学者而言，很容易把大模型占用的显存简单等同于“模型参数量乘以精度字节数”。实际上，在纯推理场景与模型训练场景下，系统需要常驻显存的状态规模截然不同。
+
+在混合精度训练中，常用的 \BookCode{Adam} 优化器需要为每一个模型参数同时维护五类静态张量，原因在于各自承担了不可替代的数值职责：
+
+1. 模型参数与前反向梯度：前向和反向传播计算使用低精度格式（如 \BookCode{BF16}），以充分利用张量核心的高算力并节省激活值带宽。每个参数占 \BookCode{2 bytes}，对应的梯度同样占 \BookCode{2 bytes}。
+
+2. \BookCode{FP32} 主权重（Master Weights）：学习率通常在 $10^{-5}$ 量级。当把这样微小的梯度更新量直接加到 \BookCode{BF16} 权重上时，由于 \BookCode{BF16} 仅有 \BookCode{7} 位尾数（约 $1/128 \approx 0.78\%$ 的相对表示精度），微小更新量会在浮点对齐时发生下溢舍入而丢失精度。因此训练引擎必须在显存中额外保留一份 \BookCode{FP32} 精度的主权重，每次更新都在 \BookCode{FP32} 域累加后再截断回 \BookCode{BF16} 供下步前向使用，这额外占去 \BookCode{4 bytes/参数}。
+
+3. 优化器一阶矩 $m_1$ 与二阶矩 $m_2$：\BookCode{Adam} 需要追踪每个参数历史梯度的滑动均值（一阶动量）和平方均值（二阶方差），为了保证累积统计量与梯度尺度更新稳定，这两项状态通常也以 \BookCode{FP32} 存放，各占 \BookCode{4 bytes/参数}。
+
+将这五项状态相加，常规混合精度 \BookCode{Adam} 训练每参数需要保存的静态状态容量为：
+
+\[ 2\text{ (参数)} + 2\text{ (梯度)} + 4\text{ (FP32 主权重)} + 4\text{ (一阶矩)} + 4\text{ (二阶矩)} = 16\text{ bytes/参数} \]
+顺着这笔账可以直接算出模型何时超出单卡与单机极限。训练一个 \BookCode{8B}（$8 \times 10^9$ 参数）模型，仅上述静态训练状态就需要 $8 \times 10^9 \times 16 = 128\text{ GB}$。单张 \BookCode{80 GB} 显存的 H100 无法完整容纳，至少需要分散到两张卡上（合计 \BookCode{160 GB}，扣除状态后余下 \BookCode{32 GB} 留给前向激活值与计算工作区）。而当模型扩大到 \BookCode{284B} 参数时，同口径静态状态容量就上升到 $284 \times 10^9 \times 16 \approx 4.54\text{ TB}$（约 \BookCode{4.5 TB}），远远超出单台 \BookCode{8} 卡 H100 服务器 \BookCode{640 GB} 的显存总量，必须分散到至少八台乃至更多服务器上协同计算与存储。
+
+转向在线推理场景后，由于不再计算反向传播和更新参数，系统省去了梯度、\BookCode{FP32} 主权重和优化器动量。然而对于万亿参数级的混合专家（MoE）模型，权重本身的绝对体积依然可能突破单机极限。以约 \BookCode{1.6T} 参数的 \BookCode{DeepSeek V4-Pro} 和约 \BookCode{2.8T} 参数的 \BookCode{Kimi K3} 为例，即便使用 \BookCode{4 bit} 量化将权重压缩至每参数 \BookCode{0.5 byte}，纯权重依然分别占据约 \BookCode{800 GB} 与 \BookCode{1.4 TB}。尽管 MoE 路由器在处理每个 token 时只会激活其中一小部分专家来减少当次前向计算量，但其余未被选中的专家权重仍然必须常驻显存随时待命，这就决定了仅放置静态权重就至少需要 \BookCode{2} 台和 \BookCode{3} 台 \BookCode{8} 卡 H100 服务器（每台提供 \BookCode{640 GB} 总显存），更不用说还要为多并发请求预留的 KV Cache 与计算工作区。
+
+把权重与状态分散到多台服务器之后，程序必须通过集合通信与点对点协作将分散的计算连成整体：层内并行需要汇合局部乘加结果，层间流水需要传递激活张量，数据并行副本之间需要汇合梯度。为使后续各节能够逐轮比对不同通信安排，本章以两台 \BookCode{HGX H100} 规格的服务器构成 \BookCode{16} 卡实验平台。这里先明确几个贯穿全章的网络基础概念：
+
+\noindent\textbullet\quad \BookCode{Rank}（参与者编号）：在分布式集合通信语境下，运行在每张加速卡上的通信进程称为一个参与者，按整数 \BookCode{rank} 加以区分。在本章基准平台上，服务器 A 承载 \BookCode{rank 0\textasciitilde{}7}，服务器 B 承载 \BookCode{rank 8\textasciitilde{}15}。
+
+\noindent\textbullet\quad \BookCode{NIC}（Network Interface Card，网络接口卡）：负责把服务器内部显存或主存中的数据按网络协议封装为数据包，发送到外部光纤电缆并接入交换机的物理接口卡。基准平台上每张 GPU 各配 \BookCode{1} 张独立的 \BookCode{400 Gbit/s}（每方向 \BookCode{50 GB/s}）\BookCode{ConnectX-7} 网卡，通过专用的 \BookCode{PCIe Gen5 x16}（单向 \BookCode{64 GB/s}）路径连接，不与其他 GPU 共享；网卡自身每方向 \BookCode{50 GB/s} 低于 \BookCode{PCIe} 接口的 \BookCode{64 GB/s}，因此是该出机路径上的带宽限制环节。
+
+\noindent\textbullet\quad \BookCode{Rail}（通信轨道）：如果把两台（或多台）服务器上所有编号相同的网卡（例如所有机器的 \BookCode{NIC 0}）都连接到同一台顶置叶交换机，这条专属于“同编号网卡互访”的独立网络通路就称为一条 \BookCode{Rail}。基准平台有 \BookCode{8} 张卡/机，因而对应 \BookCode{8} 条并行的 \BookCode{Rail}，每条由一台支持双向并发转发的交换机承载。
+
+\BookFigure{figure-07-01}{双机十六卡实验平台与跨机八条 Rail 通道}
+如上图所示，双机基准平台中机内 \BookCode{NVSwitch} 为每卡提供单向 \BookCode{450 GB/s} 互联（\BookCode{9} 倍于跨机网卡带宽）。另外还需注意每次通信启动的固定延迟开销：公开的 \BookCode{nccl-tests} 实测记录显示，在两台 \BookCode{8} 卡 H100 组成的 \BookCode{16} 卡环境下，对 \BookCode{16 B} 至 \BookCode{128 B} 的极小张量执行一次非原位 \BookCode{AllReduce} 耗时约 \BookCode{25 \ensuremath{\mu}s}（原日志分布在 \BookCode{24.93\textasciitilde{}25.68 \ensuremath{\mu}s}）；由于载荷只有几十字节，传输时间可忽略不计，若按第 7.2.1 节将使用的 \BookCode{16} 卡环形算法总共 \BookCode{30} 轮折算，每轮的基准启动与屏障开销 $\alpha$ 约为 \BookCode{25 \ensuremath{\mu}s / 30 \ensuremath{\approx} 0.833 \ensuremath{\mu}s}（文中简记作 \BookCode{0.83 \ensuremath{\mu}s}）。有了这套基准平台和以 \BookCode{192 MiB} 梯度（在后文例题 7-6 的 \BookCode{20 ms} 训练步中于 \BookCode{17 ms} 就绪，留出 \BookCode{3 ms} 掩盖窗口）为靶标的通信任务，我们就能从物理链路的极限开始定量核算。
+
+\subsection{流量与资源模型、Clos 超售比与半分带宽}
+确定各参与者所在物理位置与需要交换的数据量后，第一步是估算传输时间下界。任何一块数据从源 GPU 显存出发，依次经加速器接口、本端网卡、多级交换网络与远端网卡，最终写入目的 GPU 显存。由于同一份数据必须串行跨过这条路径上的各个串联部件，端到端可持续传输速率永远受限于整条链路上最慢的那一段，绝不能把串行各段的带宽相加。例如单卡面向机内 \BookCode{NVLink} 可送出 \BookCode{450 GB/s}，但只要它经由一张 \BookCode{50 GB/s} 的网卡跨出服务器，对另一台服务器的持续发送速率上限便被约束在 \BookCode{50 GB/s}。
+
+将视野从单条点对点链路扩大到整座集群时，分析工具正是第 6 章建立的割集（Cut Set）模型：把网络节点划分为左右两组，横跨这两组的所有物理连线构成一个割集。设一次通信任务需要沿某方向穿过该割集传送 $V_{\mathcal{C}}$ 字节，割集在该方向提供的有效总带宽为 $B_{\mathcal{C}}$，则无论上层调度算法如何优化，传输时间都不可能低于：
+
+\[ T_{\mathcal{C}} = \frac{V_{\mathcal{C}}}{B_{\mathcal{C}}} \]
+\begin{BookExample}{例题 7-1：跨机通信固定时，仅增加训练卡数为何无法持续缩短训练步时间？}
+已知：延续双机 \BookCode{16} 卡模型切分场景，原始卡数下每步计算耗时 \BookCode{20 ms}。在每步采用环形归约且仅经过单张 \BookCode{50 GB/s} 跨机网卡的假定下，两台服务器各需向对端单向传送 \BookCode{360 MiB} 梯度数据。当把训练卡数扩展到原来的 $x$ 倍时，计算工作量被均匀分摊（耗时变为 $20 / x\text{ ms}$），而跨服务器边界的传输总量与出口链路保持不变。分别计算“计算与通信完全串行”和“两者完全重叠”两种调度策略下的单步时间随 $x$ 的变化曲线与拐点。
+
+\textbf{分步推导}：
+
+1. 统一二进制数据量与十进制链路带宽单位，求解跨机割集传输时间下界 $T_{\mathcal{C}}$：
+
+\[ V_{\mathcal{C}} = 360\text{ MiB} = 360 \times 2^{20}\text{ B} = 377,487,360\text{ B} \]
+\[ T_{\mathcal{C}} = \frac{377,487,360\text{ B}}{50 \times 10^9\text{ B/s}} \approx 0.0075497\text{ s} \approx 7.5\text{ ms} \]
+2. 写出两种执行安排的单步总时间模型：串行方案为 $T_{\text{serial}}(x) = 20 / x + 7.5\text{ ms}$，完全重叠方案为 $T_{\text{overlap}}(x) = \max(20 / x,\ 7.5)\text{ ms}$。
+
+3. 代入卡数倍数 $x$ 验证收益变化：
+
+\noindent\textbullet\quad $x = 1$（基准卡数）：串行需 \BookCode{27.5 ms}，完全重叠需 \BookCode{20.0 ms}。
+
+\noindent\textbullet\quad $x = 2$（卡数翻倍）：计算缩半至 \BookCode{10.0 ms}，串行降至 \BookCode{17.5 ms}，重叠降至 \BookCode{10.0 ms}（重叠方案接近线性提速）。
+
+\noindent\textbullet\quad $x = 4$（卡数四倍）：计算缩至 \BookCode{5.0 ms}，串行降至 \BookCode{12.5 ms}，但重叠方案受限于通信耗时，只能停留在 \BookCode{7.5 ms}。
+
+4. 求解完全重叠方案的物理拐点：令 $20 / x = 7.5$，解得 $x = 20 / 7.5 \approx 2.67$（约 \BookCode{2.6} 倍以上时通信超越计算成为主导项）。
+
+\end{BookExample}
+\BookFigure{figure-07-02}{两层 Clos 与半分割集及强扩展跨机瓶颈曲线}
+如上图右半部分曲线所示，在总任务量固定、不断增多计算卡的强扩展（Strong Scaling）模式下，一旦跨越 $x \approx 2.6$ 倍这个交叉点，哪怕卡数加到 \BookCode{8} 倍（计算仅余 \BookCode{2.5 ms}），完全重叠的步时间依然停滞在 \BookCode{7.5 ms} 原地不动；而在随卡数同比增加批大小的弱扩展（Weak Scaling）下，若每方向跨界流量跟着放大而出口带宽保持不变，通信耗时还会线性膨胀。想要突破强扩展在 \BookCode{2.6} 倍处的瓶颈，只有两条路可走：减少穿过该割集的字节数 $V_{\mathcal{C}}$，或增加同时工作在割集上的有效网卡与链路总带宽 $B_{\mathcal{C}}$。
+
+那么，走出单台服务器之后，整座数据中心交换网络自身能够提供的割集带宽 $B_{\mathcal{C}}$ 究竟有多大？在真实硬件制造中，由于芯片引脚密度与高速串行收发器（\BookCode{SerDes}）规模的限制，工程上难以造出单芯片支持两千甚至上万端口的大型交换机（如常见的商用 InfiniBand 交换机 \BookCode{NVIDIA Quantum QM9700} 单台固定为 $k = 64$ 个端口，每端口单向 \BookCode{50 GB/s}）。为了把几千上万张卡全互联起来，数据中心普遍采用多层 Clos 网络与 Fat-Tree（胖树，指通过逐层对等扩展端口使得网络各层总带宽不随层级升高而收窄的多层 Clos 结构）：
+
+\noindent\textbullet\quad 两层 Clos（Leaf-Spine 架构）：底层的叶交换机（Leaf）直接连接服务器网卡，顶层的脊交换机（Spine）负责互联所有叶交换机。设每台交换机共有 $k$ 个端口，每台叶交换机用 $d$ 个下行端口连接服务器，用 $u$ 个上联端口连接脊交换机（$d + u = k$）。当叶交换机下行与上联带宽完全对等，即 $d = u = k/2$ 时（称为 \BookCode{1:1} 无阻塞配置），每台叶交换机的 $k/2$ 条上联分别连向 $k/2$ 台脊交换机；而每台脊交换机可用满自己的全部 $k$ 个端口去对接最多 $k$ 台叶交换机。由此可以推导出两层 Clos 最多可接入 $k \times (k/2) = k^2 / 2$ 个端点。以 $k = 64$ 的 \BookCode{QM9700} 为例，两层结构可支持 $64^2 / 2 = 2,048$ 个端点，共消耗 $64$ 台叶交换机和 $32$ 台脊交换机，合计 $96$ 台交换机，这与 \BookCode{DGX SuperPOD H100} 参考架构的官方硬件配比一致。
+
+\noindent\textbullet\quad 三层 Fat-Tree 架构：当集群超过两千卡，两层架构容量不足时，需引入中间层交换机：将若干叶交换机与一组中间层（聚集层）交换机打包组成一个标准机柜集群单元，称为 Pod，再由顶层核心交换机把所有 Pod 互联起来。按无阻塞对称连接公式推导，三层结构最多可接入 $k^3 / 4$ 个端点。在 $k = 64$ 口交换机下，满配可达 $64^3 / 4 = 65,536$ 个端点，总计需 $5,120$ 台交换机。
+
+为了直观衡量整个交换网在最极端对半通信负载下的极限吞吐能力，网络工程引入半分带宽（Bisection Bandwidth）这一标尺：设想把所有端点切为数目相等的左右两半，连接这两半的叶与脊之间（或顶层核心）链路的单向总带宽即为半分带宽。在 \BookCode{1:1} 无阻塞网络中，任意一半所有端点的带宽都能无损直达对侧，因此 \BookCode{2,048} 端点的两层网络半分带宽为 $1,024 \times 50\text{ GB/s} = 51.2\text{ TB/s}$，\BookCode{65,536} 端点的三层网络为 $32,768 \times 50\text{ GB/s} = 1,638.4\text{ TB/s}$。
+
+然而，无阻塞网络需要采购大量脊交换机与跨机柜光模块，建网成本高昂。工程中常见的折中方案是在叶交换机层面采用超售比（Oversubscription Ratio） $r = d / u$，即让接入服务器的数量多于上联脊层的链路数量。若将 \BookCode{64} 口叶交换机拆为 $d = 48$ 个下行、$u = 16$ 个上联，就构成 \BookCode{3:1} 超售（单个叶交换机下行总带宽 \BookCode{2.4 TB/s}，上联仅 \BookCode{0.8 TB/s}）。两层网络同样使用 \BookCode{64} 台叶交换机时，仅凭 \BookCode{16} 台脊交换机（合计 \BookCode{80} 台）就能接满 $64 \times 48 = 3,072$ 个端点，硬件成本显著下降，但代价是整个网络 \BookCode{1,024} 条上联形成的半分带宽降为 $512 \times 50\text{ GB/s} = 25.6\text{ TB/s}$（仅同规模 \BookCode{3,072} 端点无阻塞网络 \BookCode{76.8 TB/s} 的三分之一），平均分摊给每个端点的跨叶脊份额从 \BookCode{50 GB/s} 缩减到约 \BookCode{16.7 GB/s}。针对后文第 7.6.4 节的 \BookCode{1024} 卡大作业（假设作业占据整数台叶交换机），其割集吞吐和跨域传输延迟随超售比的变化可以定量核对如下：
+
+\begin{BookTable}\begin{longtable}{B{0.22416} B{0.19389} B{0.24408} B{0.33787}}\toprule
+对比维度（1024 卡作业 / 64 口交换机） & 1:1 无阻塞网络（32 下 / 32 上） & 3:1 超售网络（48 下 / 16 上） & 工程影响与瓶颈分析 \\\midrule\endhead
+占用叶交换机数与上联割集链路数 & 32 台叶，共 1,024 条上联 & $\lceil 1024 / 48 \rceil = 22$ 台叶，共 352 条上联 & 3:1 配置把上联割集物理链路压缩了近三分之二 \\
+整作业上联割集总带宽与单卡份额 & 51.2 TB/s（每卡满额 50 GB/s） & 17.6 TB/s（每卡仅余 17.2 GB/s） & 跨叶跨组流量一旦超过本地化比例限制，立即遭遇排队拥堵 \\
+8 卡超节点 127 GB 跨域出口/传输时间 & 出口 400 GB/s / 0.318 s & 出口 133 GB/s / 0.953 s & 若所有卡跨叶通信，3:1 超售使跨域纯传输时间拉长至 3 倍 \\
+64 卡超节点 120 GB 跨域出口/传输时间 & 出口 3.2 TB/s / 37.5 ms & 出口 1.07 TB/s / 112.5 ms & 同理，128 卡（112 GB）由 17.5 增至 52.5 ms；256 卡（96 GB）由 7.5 增至 22.5 ms \\
+\bottomrule\end{longtable}\end{BookTable}
+注：上表仅核算纯载荷传输时间；即便计入第 7.6.4 节跨超节点轮次的 $2(H - 1)$ 轮启动延迟（\BookCode{128} 卡超节点下 $H = 8$ 共 \BookCode{14} 轮约 \BookCode{12 \ensuremath{\mu}s}），与表中的毫秒级传输耗时相比影响极小。
+
+这一对比也给出了一个非常实用的选型判据：设单张网卡发出的字节中必须离开本叶交换机经上联走脊层的比例为 $f$，则叶交换机上联不成为瓶颈的充要条件是：
+
+\[ f \le \frac{1}{r} \]
+也就是说，在 \BookCode{3:1} 超售（$r = 3$）架构下，只要上层拓扑与通信编排能把三分之二以上的跨机流量（使 $f \le 1/3$）消解在同一台叶交换机所覆盖的服务器群内部（例如后文第 7.2.5 节在同一 \BookCode{32} 机组内的多轨对齐配对使 $f = 0$），网络就能在不增加脊交换机成本的情况下维持无阻塞速率；而一旦两台需要配对通信的服务器跨越了叶交换机边界（$f = 1$），超售比 \BookCode{3} 就会使这段传输变慢整整 \BookCode{3} 倍。
+
+\subsection{统一互联的使命：区分程序抽象与物理路径}
+前面通过割集和超售比模型算清了物理链路的刚性下限。但在软件视角看来，跨机协作还面临另一个工程断裂：同一份激活或 KV 状态在单机内部搬移与跨服务器搬移时，往往迫使程序员面对两套完全不同的编程接口。这根植于早期计算机体系结构中内部总线与外部网络的长期分工：机内互联面向紧耦合共享内存，追求纳秒级细粒度读写；集群网络面向松耦合独立主机，必须自己构造数据包、绑定接收队列并防备链路中断。当大模型跨出机柜后，同一个计算图内部就混杂了这两类路径。
+
+在统一互联体系（如笔者早期参与的 \BookCode{Unified Bus, UB} 架构）设计中，解决这一问题的核心思想是将统一程序抽象与物理资源路径解耦。应用层只需表达清晰的语义：“读取远端这块数据”“通知消费者使用结果”“在计算消费完之前保留这片空间”；CPU、GPU 乃至池化内存设备都可以挂载在同一套寻址与远程访存（如 \BookCode{URMA}）接口上。
+
+不过初学者必须建立一项物理边界意识：统一编程接口并不代表可以无视物理连线。用一条简洁的指令发起一次远程读取，数据载荷依然要按序走过那张每秒 \BookCode{50 GB} 的网卡；把写入请求提前异步排进队列，目标端的下游算子依然要等字节真正落地并可见后才能开工。接口统一的真正红利体现在三处可度量的硬件工作量上：减少非必需的数据重复搬移、消除控制面绕道主机的多余跳转（缩短发起延迟）、以及精简维护连接与完成通知所需的状态管理开销。
+
+\section{跨节点流量与物理路径}\label{sec:7.2}
+看清了跨出服务器所面对的 \BookCode{9} 倍带宽落差以及 Clos 割集的物理约束之后，工程优化的首要动作并不是立刻更换更高规格的网卡，而是重新检查数据流向：面对同样的模型和同样的同步需求，改变参与者在两台服务器上的编号排列与局部汇总顺序，究竟能把跨越那道低速边界的数据量压缩多少，又能否把闲置的网卡都利用起来？
+
+\subsection{数据并行的跨服务器梯度归约：连续环、交错环、分层归约与在网归约}
+数据并行（DP）要求每张卡依据各自采样批次算出局部梯度，再通过 \BookCode{AllReduce} 把所有副本的梯度对应元素累加求和，使每张卡拿到同一份全局平均梯度去更新参数。沿用第 6 章的测试尺寸，我们选取 \BookCode{Qwen3-8B} 第一层前馈网络中门控投影（\BookCode{gate\_proj}）的梯度矩阵作为剖析对象，其形状为 \BookCode{[12288, 4096]}，若采用 \BookCode{FP32}（每元素 \BookCode{4 bytes}）保存与传输，单张卡上的原始梯度体积为：
+
+\[ M = 12288 \times 4096 \times 4\text{ B} = 201,326,592\text{ B} = 192\text{ MiB} \]
+回顾第 6.4.2 节推导过的环形归约（Ring AllReduce）：把张量等分为 $p$ 份（每份 $M / p$），\BookCode{ReduceScatter} 阶段每个参与者沿环向下一位共发送 $p - 1$ 轮使每人持有一片完整的局部和，\BookCode{AllGather} 阶段再发送 $p - 1$ 轮将各片汇合广播给全员。总计 $2(p - 1)$ 轮后，每张卡发出的逻辑总数据量为：
+
+\[ V_{\text{rank}} = 2 \cdot \frac{p - 1}{p} M \]
+在 $p = 16$ 张卡的平台上，单个参与者发出的总流量为 $2 \times (15/16) \times 192\text{ MiB} = 360\text{ MiB}$，整群 \BookCode{16} 张卡合计逻辑发送量达 \BookCode{360 × 16 = 5,760 MiB}，整个过程包含 $2 \times (16 - 1) = 30$ 个严格同步执行的轮次。
+
+虽然算法决定了每个参与者的逻辑总发包量都是 \BookCode{360 MiB}，但这些字节里有多少不得不经过慢速网卡跨出服务器、每张网卡分摊多少字节，则取决于参与者排列顺序和是否利用分层汇总。为了准确核算多方案的时间，我们引入多轮链路时间模型：每一轮 $r$ 中各条有效连线并行传输，全组等待该轮内最慢的一条链路完成，各轮依次累加：
+
+\[ T_{\text{comm}} = \sum_{r} \left( \alpha + \max_{e} \frac{V_{r,e}}{B_e} \right) \]
+其中 $\alpha \approx 0.833\ \mu\text{s}$ 是第 7.1.1 节由实测 \BookCode{nccl-tests} 日志标定的每轮启动与同步开销，$V_{r,e}$ 是第 $r$ 轮在链路 $e$ 上经过的字节数，$B_e$ 是该链路的实际可用带宽（机内 \BookCode{NVLink} 取 \BookCode{450 GB/s}，跨机 \BookCode{NIC} 取 \BookCode{50 GB/s}）。
+
+\begin{BookExample}{例题 7-2：对比连续环、交错环与分层归约，谁能在 3 ms 预算内完成 192 MiB 梯度同步？}
+已知：双机 \BookCode{16} 卡平台（A 机 \BookCode{0\textasciitilde{}7}，B 机 \BookCode{8\textasciitilde{}15}），同步 \BookCode{192 MiB} FP32 梯度，每轮启动 $\alpha = 0.833\ \mu\text{s}$。例题 7-6 的训练步计算 \BookCode{20 ms}，梯度在 \BookCode{17 ms} 就绪，故跨机归约时间预算为 \BookCode{3 ms}。比较以下三种拓扑编排：
+
+\textbf{分步推导}：
+
+1. 连续环（顺序排列 \BookCode{0 -> 1 -> ... -> 7 -> 8 -> ... -> 15 -> 0}）：
+
+环中共有 \BookCode{16} 条有向边，同一台服务器内部的相邻连接全走机内 \BookCode{NVLink}，唯有 \BookCode{7 -> 8}（A 机送 B 机）和 \BookCode{15 -> 0}（B 机送 A 机）两条边真正跨过服务器边界。每轮每条边发送 $192 / 16 = 12\text{ MiB} = 12,582,912\text{ B}$。跨服务器 \BookCode{30} 轮单向发送 \BookCode{30 × 12 = 360 MiB}（双向合计 \BookCode{720 MiB}），而且这 \BookCode{360 MiB} 流量在 A 机上全部集中在参与者 \BookCode{7} 的那张网卡，在 B 机上全部集中在参与者 \BookCode{15} 的网卡，其余 \BookCode{14} 张网卡全程闲置。算单轮最慢耗时：
+
+\[ \text{机内边耗时} = \frac{12 \times 2^{20}}{450 \times 10^9} \approx 0.028\text{ ms},\qquad \text{跨机边耗时} = \frac{12 \times 2^{20}}{50 \times 10^9} \approx 0.2517\text{ ms} \]
+每一轮其余 \BookCode{14} 条机内边都在 \BookCode{0.028 ms} 算完后等待那一条跨机边，于是总耗时为：
+
+\[ T_{\text{seq}} = 30 \times (0.833\ \mu\text{s} + 0.2517\text{ ms}) \approx 7.575\text{ ms} \approx 7.6\text{ ms} \]
+超出 \BookCode{3 ms} 预算。
+
+2. 交错环（交替排列 \BookCode{0 -> 8 -> 1 -> 9 -> ... -> 7 -> 15 -> 0}）：
+
+为了不让 \BookCode{14} 张网卡闲置，交错排列使 \BookCode{16} 条边全部跨过服务器边界，每张网卡都平等承担任务。但代价是原本走机内高速环的载荷全部改走网卡：两方向合计跨服务器发送量增加至 \BookCode{5,760 MiB}（连续环的 \BookCode{8} 倍）。虽然单轮每张网卡各自并发发送 \BookCode{12 MiB}，可每轮瓶颈依然是一条网卡传输 \BookCode{0.2517 ms}，故 \BookCode{30} 轮总耗时依然是 \BookCode{7.6 ms}。仅追求网卡均衡而不控制跨界总量，总耗时无法缩短。
+
+3. 分层归约（先机内 ReduceScatter $\to$ 跨机 2 卡对点 AllReduce $\to$ 机内 AllGather）：
+
+将归约拆为三段依次推进：
+
+\noindent\textbullet\quad 第一段（机内）：A 机 \BookCode{0\textasciitilde{}7} 和 B 机 \BookCode{8\textasciitilde{}15} 各自在机内执行 \BookCode{8} 卡环形 \BookCode{ReduceScatter}（\BookCode{7} 轮），每轮每卡沿 \BookCode{NVLink} 发送 $192 / 8 = 24\text{ MiB}$。\BookCode{7} 轮之后，A 机参与者 $i$ 与 B 机参与者 $i + 8$ 各自持有本机归约结果对应第 $i$ 片的 \BookCode{24 MiB}。
+
+\noindent\textbullet\quad 第二段（跨机）：让编号对齐的跨机搭档（$0 \leftrightarrow 8, 1 \leftrightarrow 9, \dots, 7 \leftrightarrow 15$）分别通过各自对应的 \BookCode{8} 条独立 \BookCode{Rail} 同时发起 \BookCode{2} 卡 \BookCode{AllReduce}。将 \BookCode{24 MiB} 对半拆成两块 \BookCode{12 MiB}，一轮 \BookCode{ReduceScatter} + 一轮 \BookCode{AllGather} 共只需 \BookCode{2} 轮。每张网卡每方向共传 \BookCode{24 MiB}，\BookCode{8} 对双向合计跨服务器仅传 \BookCode{24 × 16 = 384 MiB}，且 \BookCode{8} 张网卡全部并行分担。
+
+\noindent\textbullet\quad 第三段（机内）：各服务器内再执行 \BookCode{7} 轮 \BookCode{AllGather}，每轮发送 \BookCode{24 MiB} 即可拼回完整 \BookCode{192 MiB}。
+
+核算总时间（机内 \BookCode{14} 轮各 \BookCode{24 MiB} 走 \BookCode{450 GB/s}，跨机 \BookCode{2} 轮各 \BookCode{12 MiB} 走 \BookCode{50 GB/s}，共计 \BookCode{16} 轮启动）：
+
+\[ T_{\text{hier}} = 14 \times \frac{24 \times 2^{20}}{450 \times 10^9} + 2 \times \frac{12 \times 2^{20}}{50 \times 10^9} + 16 \times 0.833\ \mu\text{s} \approx 0.783 + 0.503 + 0.013 \approx 1.30\text{ ms} \]
+成功压缩至 \BookCode{1.3 ms}，比 \BookCode{3 ms} 预算还盈余约 \BookCode{1.7 ms}。
+
+\end{BookExample}
+\BookFigure{figure-07-03}{连续环交错环与分层归约路径对比}
+对照计算数字，一个极具启发性的规律浮现出来：相比连续环，分层归约的跨机字节数从 \BookCode{720 MiB} 降到 \BookCode{384 MiB}（降幅约 \BookCode{47\%}），但通信耗时却从 \BookCode{7.6 ms} 降至 \BookCode{1.3 ms}（降幅高达 \BookCode{83\%}）。耗时降幅远大于字节降幅的原因在于路径并发度：连续环的跨界流量集中在单卡出口上串行走 \BookCode{30} 轮（割集带宽利用率仅 \BookCode{50 GB/s}），而分层归约借由“先机内拼片、再跨机对等配对”，将跨界总割集宽度扩展至 \BookCode{8 × 50 = 400 GB/s}，且每张卡发往机内的流量（\BookCode{14 × 24 = 336 MiB}）甚至还略少于连续环的 \BookCode{360 MiB}。
+
+不过初学者不能把“分层归约永远最快”当成通用定论，它的收益严格取决于本地互联带宽 $B_L$ 与跨机出口结构。我们来推算两台 \BookCode{HGX H100} 下的盈利临界点：只要 $B_L \ge 50\text{ GB/s}$，连续环就一定受跨机网卡约束而卡在 \BookCode{7.6 ms}，而分层归约用掉 \BookCode{336 MiB / B\_L + 0.50 ms}。令两者持平：
+
+\[ \frac{336\text{ MiB}}{B_L} + 0.50\text{ ms} = 7.6\text{ ms} \implies B_L \approx 50\text{ GB/s} \]
+只要机内互联速度不低于单张网卡的 \BookCode{50 GB/s}，在独立网卡配置的服务器上启用分层归约便具备明显优势（而 \BookCode{NVLink} 高达 \BookCode{450 GB/s}）。但如果我们切换到前文设定的 \BookCode{PCIe} 对照平台（两台 \BookCode{4} 卡 A100 PCIe，机内 \BookCode{PCIe Gen4 x16} 点对点每方向 \BookCode{32 GB/s}，整台机器仅共享 \BookCode{1} 张双端口网卡插在一条 \BookCode{32 GB/s} 的 \BookCode{PCIe} 插槽上），胜负便反转：
+
+\noindent\textbullet\quad 在 \BookCode{8} 卡上执行连续环共 \BookCode{14} 轮，每轮每条边发送 \BookCode{24 MiB}，无论是机内边还是唯一跨机插槽，瓶颈均是 \BookCode{32 GB/s}，合计耗时约为 \BookCode{14 × (24 MiB / 32 GB/s + 0.833 \ensuremath{\mu}s) \ensuremath{\approx} 11.0 ms}。
+
+\noindent\textbullet\quad 若强行执行分层归约：机内 \BookCode{3} 轮 \BookCode{ReduceScatter} + \BookCode{3} 轮 \BookCode{AllGather}（共 \BookCode{6} 轮各 \BookCode{48 MiB}）走 \BookCode{32 GB/s} 耗时约 \BookCode{9.4 ms}；随后跨机阶段将全机 \BookCode{4} 卡的分片全部集中通过同一条 \BookCode{32 GB/s} 共享插槽执行 \BookCode{2} 轮 \BookCode{96 MiB} 交换，跨机耗时约 \BookCode{6.3 ms}，两者合计升至 \BookCode{15.7 ms}，比不做分层的连续环还要慢出近半。推算该对照配置下的盈亏点，$B_L$ 需要提高到约 \BookCode{64 GB/s}（网卡插槽带宽的两倍）甚至换成每边 \BookCode{300 GB/s} 的 \BookCode{NVLink} 桥接器才能降至 \BookCode{7.3 ms} 扭亏为盈。
+
+在分层归约之上，还有第四种进一步压低跨界轮数与总发包量的方案：在网归约（In-Network Reduction）。前三种算法中交换机都只充当透明转发节点；而以 NVIDIA SHARP（Scalable Hierarchical Aggregation and Reduction Protocol，可扩展分层聚合与归约协议）为代表的在网归约允许交换芯片内置的专用硬件引擎在转发途中顺便做浮点加法聚合。此时，跨服务器阶段只需一轮：所有服务器上的第 $i$ 张卡同时将各自的 \BookCode{24 MiB} 分片上传给交换机归约树并取回聚合后的唯一结果。两台服务器时，跨机字节仍为 \BookCode{24 MiB}，与分层环（\BookCode{2} 轮共 \BookCode{0.505 ms}）相比仅省掉一轮 \BookCode{0.83 \ensuremath{\mu}s} 启动耗时（变为 \BookCode{0.504 ms}）。
+
+可当集群扩大到多台服务器（设持有同一分片的服务器有 $S$ 台）时，两者的表现逐渐拉开差距：环形跨机归约需要绕行 $2(S - 1)$ 轮，单卡外发量呈 $2 \frac{S-1}{S} \times 24\text{ MiB}$ 上升并趋近翻倍；而在网归约始终保持单发单收 \BookCode{1} 轮 \BookCode{24 MiB}：
+
+\begin{BookTable}\begin{longtable}{B{0.20019} B{0.16855} B{0.14793} B{0.13703} B{0.18788} B{0.15842}}\toprule
+参与同一分片归约的服务器数 $S$ & 跨机环形：每网卡外发量 & 跨机环形：执行轮数 & 跨机环形：总耗时 & SHARP 在网归约：每网卡外发量 & SHARP 在网归约：总耗时 \\\midrule\endhead
+2 台 & 24.0 MiB & 2 轮 & 0.505 ms & 24.0 MiB & 0.504 ms \\
+4 台 & 36.0 MiB & 6 轮 & 0.760 ms & 24.0 MiB & 0.504 ms \\
+8 台 & 42.0 MiB & 14 轮 & 0.892 ms & 24.0 MiB & 0.504 ms \\
+16 台 & 45.0 MiB & 30 轮 & 0.969 ms & 24.0 MiB & 0.504 ms \\
+32 台 & 46.5 MiB & 62 轮 & 1.027 ms & 24.0 MiB & 0.504 ms \\
+\bottomrule\end{longtable}\end{BookTable}
+从 $S = 3$ 起，环形归约的外发载荷就已经是 SHARP 的 $2(S-1)/S > 1$ 倍，且多出 $2S - 3$ 轮握手延迟；当扩到 \BookCode{32} 台服务器时，SHARP 只需环形归约 \BookCode{49\%} 的时间（\BookCode{0.504 ms} 对 \BookCode{1.027 ms}）。尤其在极小数据包下，SHARP 省掉同步轮数的优势更加明显：早期 SHARP 论文在 \BookCode{128} 台主机集群上的实测数据显示，\BookCode{8 B} \BookCode{AllReduce} 延迟从 \BookCode{6.01 \ensuremath{\mu}s} 降至 \BookCode{2.83 \ensuremath{\mu}s}，\BookCode{4,096 B} 从 \BookCode{46.93 \ensuremath{\mu}s} 降至 \BookCode{14.48 \ensuremath{\mu}s}。工程上核算在网归约时还需核查交换机内部归约引擎的数据类型支持范围和硬件算力吞吐上限，若全端口并发注入超过交换机引擎聚合能力，瓶颈就会从端点网卡移交至交换机芯片。
+
+\BookFigure{figure-07-04}{跨机流量占比对比与 SHARP 在网归约扩展优势}
+\subsection{张量并行与流水线并行的跨机代价}
+不同于训练步末才同步一次的大块梯度，张量并行（TP）与流水线并行（PP）决定着单次前向和反向传递过程中实时激活跨越服务器边界的频率与形态。因为 TP 必须在每一层的注意力与多层感知机输出处就地合并部分和，后继算子不能提前越过同步屏障，这类层内通信最容易直接阻塞计算关键路径；而 PP 把连续多层封装为一整个阶段（Stage），跨边界通信仅集中在相邻阶段交界处。
+
+为了用统一尺度评估不同载荷下网络延迟与带宽的权重变化，我们对单个消息在单向链路带宽 $B$（网卡取 \BookCode{50 GB/s}）、单次通信启动与接口提交开销 $\alpha$（微秒级软件建链与同步取 \BookCode{5 \ensuremath{\mu}s}）下的传输耗时建立线性消息模型（Alpha-Beta 模型）：
+
+\[ T_{\text{msg}} = \alpha + \frac{M}{B} \]
+取 \BookCode{Qwen3-8B} 隐藏维 \BookCode{4096}（单 token BF16 激活向量占 $4096 \times 2 = 8,192\text{ B} = 8\text{ KiB}$）作对比计算：
+
+\noindent\textbullet\quad 在处理 \BookCode{8,192} 个 token 的长输入 Prefill 阶段，激活块体积高达 \BookCode{8192 × 8 KiB = 64 MiB}，经 \BookCode{50 GB/s} 网卡需要传输 $(64 \times 2^{20}) / (50 \times 10^9) \approx 1.342\text{ ms}$（约 \BookCode{1.3 ms}），此时那 \BookCode{5 \ensuremath{\mu}s} 启动开销仅占约 \BookCode{0.4\%}，总耗时主要受字节数和带宽支配；
+
+\noindent\textbullet\quad 然而切换至单请求逐步生成的 Decode 阶段，每步只需跨机传递 \BookCode{1} 个 token 的 \BookCode{8 KiB} 向量，物理传数仅耗 \BookCode{0.164 \ensuremath{\mu}s}，\BookCode{5 \ensuremath{\mu}s} 的启动等待占据了总耗时（\BookCode{5.164 \ensuremath{\mu}s}，约 \BookCode{5.2 \ensuremath{\mu}s}）的 \BookCode{97\%}。
+
+令启动项等于传输项（$\alpha = M / B$），可以算出带宽与启动的主导转折载荷大小：
+
+\[ M_{\text{cross}} = \alpha B = 5 \times 10^{-6}\text{ s} \times 50 \times 10^9\text{ B/s} = 250,000\text{ B} \approx 244\text{ KiB} \]
+凡远大于 \BookCode{244 KiB} 的大张量（如梯度、Prefill 激活），工程重心是压缩跨界字节与扩宽物理网卡带宽；凡远小于 \BookCode{244 KiB} 的频密小激活（如低并发 Decode），则应尽可能将频繁同步的 TP 切分保留在单机高速域内部，优先削减通信次数或降低每次启动的软件协议开销。
+
+把视角转向流水线并行（PP），激活只跨越阶段边界，但我们需要回答：如何让不同服务器阶段上的加速卡尽量持续运转？假设流水线共有 $p$ 个等耗时阶段，每阶段单次执行时间 $\tau$，连续放入 $m$ 个互相独立的微批次（\BookCode{micro-batch}）。在理想流水条件下（暂忽略阶段交接传输耗时），首个微批次花费 $p \tau$ 穿透流水线，随后每经过一个 $\tau$ 就有一个新微批次到达终点，总共需耗时 $(m + p - 1)\tau$。由于每个阶段自身真正忙于计算的时间只有 $m \tau$，流水线的硬件稳态利用率及总时长公式分别为：
+
+\[ T_{\text{pipe}} = (m + p - 1)\tau, \qquad U_{\text{pipe}} = \frac{m}{m + p - 1} \]
+例如采用 \BookCode{4} 阶段流水（$p = 4$）处理 $m = 8$ 个独立微批次（假设每阶段 $\tau = 1\text{ ms}$），全程共耗时 $(8 + 4 - 1) = 11\text{ ms}$，各卡在左下启动期与右上排空期合计空转 $3\text{ ms}$（称为流水线气泡，Bubble），算力利用率 $U_{\text{pipe}} = 8 / 11 \approx 72.7\%$（约 \BookCode{73\%}）。若工程目标要求把利用率提升到 \BookCode{90\%}，代回不等式：
+
+\[ \frac{m}{m + 3} \ge 0.9 \implies m \ge 0.9m + 2.7 \implies m \ge 27 \]
+这就需要系统至少并发汇聚 \BookCode{27} 个独立的微批次才能缩小气泡占比。这一公式清晰地解释了低并发推理的局限：对于单条自回归 Decode 请求，第 $t+1$ 步 token 必须等第 $t$ 步完成并更新 KV 才能展开，单凭增加串联跨机的服务器数量不会产生更多独立微批次，唯有提高线上并发请求数，才能提高流水线利用率。
+
+\subsection{专家并行的不规则负载与流量矩阵}
+前两种并行的通信对象与大小在编译建图时就已确定；而混合专家模型（MoE）引入的专家并行（EP）会因门控路由器根据每个 token 语义动态选派专家，在运行时产生极不均匀的多对多（All-to-All）突发通信。
+
+把通信流程拆解为前向分发（\BookCode{Dispatch}，把输入激活发往各目标专家所在卡）与结果回收（\BookCode{Combine}，把专家输出传回原卡）。沿用常见教学算例参数：单批 \BookCode{n = 1,024} 个 token，每 token 选择 \BookCode{k = 8} 个专家（合计 \BookCode{8,192} 次路由分发），每份激活占 \BookCode{d = 8 KiB}，设跨出服务器边界的比例为 $f = 0.5$。如果按逐次分发独立传输计，跨界 \BookCode{Dispatch} 发送量为：
+
+\[ V_{\text{disp}} = n \cdot k \cdot f \cdot d = 1024 \times 8 \times 0.5 \times 8\text{ KiB} = 4096 \times 8\text{ KiB} = 32\text{ MiB} \]
+算上 \BookCode{Combine} 返回同样尺寸向量，单层通信双向跨机总量即为 $2 n k f d = 64\text{ MiB}$。在模型部署实践中，将热门专家就近放置于请求高发服务器是为了压低跨界比例 $f$；在 \BookCode{Dispatch} 阶段先将激活量化为 \BookCode{FP8} 再以 \BookCode{BF16} 传回则是为了压低单份载荷尺寸 $d$（不过若对同一张远端卡上的多个专家分别发送同一个 token 副本，去重合并同样也能把冗余载荷压低到 \BookCode{1} 份）。
+
+总传输量哪怕只有 \BookCode{32 MiB}，这些字节在接收端怎么分布也同样决定等待耗时。为了分析这种非对称动态通信，需要为系统建立一张二维通信流量矩阵 $V_{ij}$（第 $i$ 行代表卡 $i$ 发往各卡的流量，第 $j$ 列代表卡 $j$ 接收来自各卡的总载荷）：
+
+\noindent\textbullet\quad 集中与分散落点差异：倘若被路由集中的少数专家全部位于服务器 B 的 \BookCode{1} 张卡上，接收方这一列元素之和汇总了全部 \BookCode{32 MiB}（$32 \times 2^{20} / (50 \times 10^9) \approx 0.671\text{ ms}$）；若通过专家分布均衡使之平摊给接收服务器全部 \BookCode{8} 张独立网卡，每张卡仅收 \BookCode{4 MiB}，单侧接收时间下界降至 \BookCode{0.084 ms}（约 \BookCode{0.08 ms}）。
+
+\noindent\textbullet\quad 共享入口约束：一旦切换到前述 \BookCode{PCIe} 对照服务器，虽然双端口网卡分头把 \BookCode{32 MiB} 拆给两口各 \BookCode{16 MiB}，但数据在进入显存前必须合流穿过唯一一条 \BookCode{32 GB/s} 的 \BookCode{PCIe Gen4 x16} 插槽，因此接收阶段依然至少需要 $32\text{ MiB} / 32\text{ GB/s} \approx 1.049\text{ ms}$（约 \BookCode{1.05 ms}），多口并未产生收益。
+
+\noindent\textbullet\quad \BookCode{Dispatch} 与 \BookCode{Combine} 的转置共生：在不做去重合并、载荷尺寸对称的基准假设下，\BookCode{Combine} 的流量矩阵正好是 \BookCode{Dispatch} 流量矩阵的转置 $V^{\top}$：\BookCode{Dispatch} 阶段的焦点接收卡，会在 \BookCode{Combine} 阶段变为承受高负荷发出压力的焦点发送卡；而实际工程中常以 \BookCode{FP8} 做 \BookCode{Dispatch}、以高精度 \BookCode{BF16} 做 \BookCode{Combine}，这会导致返回载荷体积放大到去程的两倍（硬件量化尺度 scale 等额外元数据另计），在调度与切分评估时必须分开核算往返两个方向的时间。
+
+\BookFigure{figure-07-05}{MoE 跨机入口拥挤与网卡借用中继}
+\subsection{多网卡中继与相邻空闲出口的协同调度}
+无论是连续环下只有一张网卡发送数据，还是热门专家把单张加速卡的直连网卡占满，都会出现同一台机器里“一张网卡满载排队、相邻几张网卡却完全空闲”的不均衡局面。既然前面我们算过共享出口插槽会限制多端口加倍（例如双端口甚至四端口卡插在单条 \BookCode{32 GB/s} PCIe 上，把连续环从单端口的 \BookCode{14.1 ms} 加速到 \BookCode{11.0 ms} 后，再启用第三个端口也无法突破 \BookCode{32 GB/s} 降到理论 \BookCode{7.1 ms}），那么在基准 HGX 平台每卡各自拥有独立物理 \BookCode{ConnectX-7} 的前提下，能否让高负载 GPU 借用同伴网卡分担积压流量？
+
+这正是多网卡协同系统 \BookCode{FuseLink} 的工作机制：源 GPU 一边继续利用自己直连的那张 \BookCode{50 GB/s} 网卡向外直发，同时经由 \BookCode{450 GB/s} 高速 \BookCode{NVLink} 先把另一半网络缓冲转移给机内空闲的相邻 GPU，再借用对方的 \BookCode{50 GB/s} 网卡一并向外中继发送（如图 7-5 右栏所示）。以借用 \BookCode{2} 张相邻闲置网卡为例（两张中继网卡合计带宽 \BookCode{100 GB/s}），这条并行加串联混合拓扑的发送端合力上界为 $50 + \min(450,\ 100) = 150\text{ GB/s}$。再将外部网络及远端接收路径共同允许的可用带宽记为 $B_D$，源端实际能推向对岸的有效吞吐即为：
+
+\[ B_{\text{eff}} = \min\bigl(B_D,\ 50 + \min(450,\ 100)\bigr)\text{ GB/s} \]
+沿这条公式分段观测，不同下游条件下的物理限制界限分明：若下游只能接收 $B_D \le 50\text{ GB/s}$，直连网卡自己就能打满下游，启用中继徒增本机通信开销而毫无益处；当下游扩宽到 $50 < B_D < 150\text{ GB/s}$ 区间时，中继能够有效放宽发送瓶颈；当下游能力突破 \BookCode{150 GB/s} 后，瓶颈回到两张借用网卡合计 \BookCode{100 GB/s}（除非机内 \BookCode{NVLink} 同时承载着极重的本地归约流量，使得留给中继的余量低于 \BookCode{100 GB/s}，否则 \BookCode{450 GB/s} 的本地互联通常充裕有余）。定量算一笔大块传输账：发送 \BookCode{1.125 GiB}（$1.125 \times 2^{30} \approx 1.208 \times 10^9\text{ B}$）数据，单靠直连需约 \BookCode{24.2 ms}；借道释放至 \BookCode{100 GB/s} 后缩为 \BookCode{12.1 ms}；下游放开至 \BookCode{150 GB/s} 即可降至 \BookCode{8.1 ms}。
+
+值得注意的是，这种“按字节比例拆分借网口”的思路隐含了一个载荷条件：每笔网络消息不能过于微碎。如第 7.3.4 节所推导的，在 \BookCode{RoCE} 可靠连接典型启动节拍 $\delta \approx 18.63\text{ ns}$ 约束下，单卡硬件单元每秒大约最多启动 \BookCode{5,400} 万笔独立请求；把它换算到 \BookCode{50 GB/s} 的链路上，\textbf{发包速率先于带宽成为制约瓶颈的交叉载荷尺寸仅为 $\delta \cdot B \approx 18.63\text{ ns} \times 50\text{ GB/s} \approx 931\text{ B}$（不到 \BookCode{1 KB}）}。在实际 MoE 推理中（例如隐藏维 \BookCode{7168} 场景下），即便用 \BookCode{FP8} 做 \BookCode{Dispatch}，单 token 隐藏向量也重达 \BookCode{7 KiB}，用 \BookCode{BF16} 做 \BookCode{Combine} 更达 \BookCode{14 KiB}，全部远超 \BookCode{931 B} 转折点。这意味着大模型 MoE 热点通常卡在链路带宽而非发包计数上，借用网卡分摊载荷行之有效；唯独当消息缩窄到只有几十至几百字节的纯控制信号时，才需要反过来重点防备接收处理单元和网卡报文吞吐速率（PPS）过载。
+
+\subsection{多轨拓扑（Rail-Optimized）与跨机对齐配对}
+前几节一直抽象地画着“每台机器连到八台交换机”，真实数据中心为了大规模扩张且降低脊层流量压力，广泛采用了 \BookCode{Rail-Optimized}（多轨拓扑）：让每台服务器内部编号为 $i$ 的网卡（$i \in \{0,\dots,7\}$）一律统一连入集群中第 $i$ 台叶交换机。同一台叶交换机与其下所有跨机器同编号网卡共同组成一条独立的轨道（\BookCode{Rail i}）。只要是在由 \BookCode{32} 台同叶服务器（对应叶交换机无阻塞下行端口数）构成的组内通信，任意两台机器的 \BookCode{NIC i} 之间发包只需经过本地那一台叶交换机一跳直达，完全不会经过成本高且易受超售比和哈希冲突影响的上联脊层。
+
+\BookFigure{figure-07-06}{多轨拓扑车道视图与对齐配对}
+对照图 7-6 中的八条竖直车道，就能立刻看清“对齐”与“错位”在多轨网上的显著性能差异：
+
+\noindent\textbullet\quad 对齐配对（\BookCode{rank i} 对接 \BookCode{rank i + 8}）：在双机基准平台上，服务器 A 的 \BookCode{rank i} 使用 \BookCode{NIC i}，服务器 B 的 \BookCode{rank i + 8} 在本机内部恰好也是第 $i$ 张卡、连着 \BookCode{NIC i}。两张网卡落在同一条轨道车道 \BookCode{Rail i} 中，经同一台叶交换机一跳即可直连。分层归约跨机阶段 \BookCode{8} 对搭档各自在自己的轨道上对称交换 \BookCode{24 MiB}，全机跨界双向合计 \BookCode{384 MiB}、耗时 \BookCode{0.505 ms}（相比集中于一张网卡的 \BookCode{4.03 ms} 加快至 \BookCode{8} 倍），并且没有任何一个字节经过脊交换机。哪怕底层采用的是 \BookCode{3:1} 超售叶交换机（上文第 7.1.2 节公式 $f \le 1/r$），此时的跨叶比例为 $f = 0$，网络无额外上联压力即可通过。
+
+\noindent\textbullet\quad 错位配对（如 \BookCode{rank i} 对接 \BookCode{rank i + 9}）：只要两端参与者所在服务器内的相对编号错开哪怕一位（即满足 $(i \bmod 8) \ne (j \bmod 8)$），\BookCode{rank i} 发的包进入第 $i$ 台叶交换机后发现目标不在本地，必须沿着上联链路一路爬上脊交换机，再转发到第 $i+1$ 台叶交换机交接。所有 \BookCode{8} 对通信流全部经此链路，单向 \BookCode{192 MiB}（双向 \BookCode{384 MiB}）流量全盘穿行脊层，不仅受上联超售比压制，还将与集群里所有其他训练作业争抢脊层链路与承受多路径哈希冲突。同理，交错环的 \BookCode{16} 条边中有一半编号错位，同样会导致半数流量绕道脊层。
+
+将 \BookCode{i mod 8} 对齐法则推广到第 7.6.4 节的 \BookCode{128} 卡超节点训练集群（\BookCode{16} 台 \BookCode{8} 卡机、机内运行 \BookCode{TP8}）上分析：处于同一个 \BookCode{TP} 坐标 $t$ 上的所有卡在各自机柜内都是第 $t$ 张卡（同属 \BookCode{Rail t}）。跨超节点做梯度 \BookCode{AllReduce} 时，不同坐标互不串轨，每个超节点往外发送的 \BookCode{112 GB} 流量精确地按各占八分之一（每轨恰好 \BookCode{14 GB}）均匀落在 \BookCode{8} 条轨道上。只有在 \BookCode{TP} 切分不对称或者单张网卡突发故障需要 \BookCode{FuseLink} 借用相邻网卡（如 \BookCode{NIC 3} 失效后把一半流量转移给 \BookCode{NIC 2} 和 \BookCode{NIC 4}）时，不同轨道之间才不得不重新分流或跨轨。
+
+\section{远程访问的发起路径、内存语义与并发窗口}\label{sec:7.3}
+借助分层归约与多轨拓扑把跨越机器边界的字节降到了下限、又把各条物理车道平均用起来之后，数据中心网络并没有立刻进入高速稳态。真正发起一笔通信请求时，数据在发出端与接收端软件队列之间是如何完成通知、搬移、对齐并记账的？从 CPU 参与控制到片上总线直发，这笔仅读 \BookCode{64 B} 的延迟为何能在相同光纤下差出 \BookCode{5} 倍之多？而当链路跑起连续流水后，为什么硬件明明给了足够带宽，软件却因为槽位或标签不够用而达不到线速？本节深入单个节点的微架构提交与完成链路。
+
+\subsection{数据交接的三层语义：单边读写、双边消息与编码代价}
+在上一节只核算字节总数时，我们隐含着假设数据送到对端后自然可用。可在真实的并行程序里，完成一笔数据交接其实包含了性质迥异的两个动作：搬移数据载荷（把计算产生的字节流写进接收方指定物理地址）和发送就绪通知（告诉接收方的后续算子“字节已写好，现在可以安全读取”）。围绕这两件事的配合方式，通信抽象分为三大层级：
+
+1. 双边消息（\BookCode{Two-Sided Send/Recv}）：发送方调用 \BookCode{Send} 发出一包信息，与此同时，接收方程序必须预先显式调用 \BookCode{Recv} 挂出一块接收缓冲区；通信协议栈在接收方内存中检索、匹配发送标签与接收请求，确认对应后才把载荷写入并触发完成标志。因为双方都需要应用线程介入匹配，这类语义天然适合承载轻量短小的控制信号、任务元数据，以及由多个未知发送方随时发来的排队消息（队列天然能隔离汇聚不同源端的短消息）。
+
+2. 单边内存读写（\BookCode{One-Sided RDMA / URMA Write/Read}）：既然诸如梯度分片、大块 KV Cache 等对象的目标地址早已被编译框架提前算好且授权注册在远端物理内存中，发送方可以绕过对端 CPU 线程匹配过程，由本端硬件网卡直接发起向对端指定虚拟或物理地址的写入或读取，对方应用进程全程甚至无需在当前时刻执行任何 \BookCode{Recv} 代码。在实际高性能引擎中，常把大宗数据拆用单边写直接送入预定地址，最后再用极短的双边消息或原子写发出消费就绪信号（甚至硬件上将两者合并为单一门铃提交以省一次发起）。
+
+3. 远程过程调用（\BookCode{RPC}）：当发送方不仅想传递字节，还希望远端进程立刻按特定逻辑处理数据并把计算结果回传时，便借助序列化与 \BookCode{RPC}。这里容易被初学工程师忽视的隐性瓶颈是文本序列化与编码放大开销：例如通用软件习惯将二进制数据采用 \BookCode{base64} 编码写入文本 \BookCode{JSON} 载荷中。由于 \BookCode{base64} 将每 \BookCode{3} 个原始二进制字节映射为 \BookCode{4} 个 ASCII 字符，相当于把跨网有效载荷体积凭空膨胀了 \BookCode{33\%}（\BookCode{1.00 MiB -> 1.33 MiB}）。在本书参考配套记录的一项横跨主机的 \BookCode{RPC} 对比实测（统计 \BookCode{264} 次调用、\BookCode{20} 对同载荷正式配对样本）中，单纯去掉文本 \BookCode{JSON+base64} 改为紧致二进制请求，除了使线上传输载荷缩回 \BookCode{1.00 MiB}，客户端单机 CPU 编解码耗时中位数更是从 \BookCode{9.8 ms} 显著降至 \BookCode{1.1 ms}（配对端到端整步节省中位数达 \BookCode{10.1 ms}，\BookCode{20} 对调用中 \BookCode{11} 对整体更快，其余受跨机 SSH 转发和网络波动干扰而起伏更大）。编码优化省下的是发送端 CPU 算力时间，而通信传输与远端服务排队仍受物理链路与调度限制。
+
+\subsection{从主机代办到加速器直发：四类物理发起通路}
+看清交互语义后，发送端还必须回答一个决定启动延时的核心问题：既然计算出的梯度与激活都位于 GPU 显存里，到底由谁负责构造通信请求、按下发包门铃并检查完成标志？
+
+传统主机代办链路最冗长：GPU 算完一个张量后先发中断通知主控 CPU，CPU 驱动构造通信描述符写入主存、再跨 PCIe 敲网卡门铃；即便数据后来借由 \BookCode{GPUDirect RDMA}（让支持直访的网卡绕开主存 DDR、直接经 PCIe 读写已注册授权的 GPU 显存，仅跳过载荷中转，控制提交依然由 CPU 代劳）不需要再经过主机内存中转，控制面反复交接于 CPU 与 GPU 之间产生的微秒级中断与同步依然存在。
+
+为了让数据在算出瞬间立刻发出，硬件架构一步步将发起权限下沉至设备内部：既包括让处于同一超节点内的 GPU 通过专用高带宽 \BookCode{NVLink} 直接触发对端显存读写，也包括 \BookCode{UB} 统一互联架构下由加速器自身经由片上控制器发起 \BookCode{URMA}（Unified Remote Memory Access，统一远程内存访问）异步读写请求。
+
+\BookFigure{figure-07-07}{四种远程访问控制面与数据面路径对比}
+如上图所示，通过两条核心区分（控制提交虚线与数据载荷实线）能定性四类物理通路：沿第 7.2.2 节那条 $T_{\text{msg}} = \alpha + M/B$ 算例看，将发起方式从主机控制（$\alpha = 5\ \mu\text{s}$）改进为加速器直发（$\alpha = 2\ \mu\text{s}$），如果传送的是 \BookCode{64 MiB} 大块 Prefill 张量，传数本身耗 \BookCode{1.3 ms}，省出的 \BookCode{3 \ensuremath{\mu}s} 不足百分之一；可一旦换作只有 \BookCode{8 KiB} 的 Decode 单步激活（\BookCode{0.16 \ensuremath{\mu}s} 载荷传输），\BookCode{3 \ensuremath{\mu}s} 的控制精简直接让总通信时间由 \BookCode{5.2 \ensuremath{\mu}s} 降至 \BookCode{2.2 \ensuremath{\mu}s}（节省一半以上）。工程上各司其职由此确立：系统操作系统与初始化阶段仅需负责一次性的地址映射与授权建立，把高频发包的指令发起权与状态收集全数下放至运行期直接执行。
+
+\subsection{同步 Load/Store 与异步 Read/Write：一次 64 B 读取的纳秒级拆解}
+控制引擎下沉后，硬件向上提供两类截然不同的远端访存指令语义：处理器同步访存指令 \BookCode{Load / Store}，以及显式提交的异步请求 \BookCode{Read / Write}。这里首先需要消除初学者常有的两个认识误区：
+
+\noindent\textbullet\quad 第一，“同步 \BookCode{Load / Store}”并非指处理器发完一次 \BookCode{Load} 便停下等待、整颗芯片同时只能有一个访存在途。现代乱序处理器保留站会自动记录哪条后继计算指令依赖该寄存器返回，硬件照样能够连续并发发射多笔互不相关的 \BookCode{Load}（\BookCode{Store} 亦可先进写缓冲队列），这里的“同步”特指依赖关系由硬件微架构跟踪管理，而非人工管理完成事件。
+
+\noindent\textbullet\quad 第二，\textbf{接口名叫 \BookCode{Load / Store} 并不意味着系统自动维护跨节点全局硬件缓存一致性（Cache Coherency）}。以 \BookCode{OpenURMA} 原型实现为例，它提供的跨节点 \BookCode{Load / Store} 路径并不跨越网线运行硬件一致性嗅探协议，先写数据、刷出可见性、发就绪信号与远端读取新值的因果先后序，仍必须靠程序显式同步约束。控制路径缩短所得的性能红利源自物理控制器挪到片上总线（避开了多层 PCIe 地址边界跳跃），而不是仅凭修改函数名称即可自动获得。
+
+两者的核心差异与适用场景可按系统设计要点归纳如下：
+
+\begin{BookTable}\begin{longtable}{B{0.16844} B{0.41476} B{0.41680}}\toprule
+比较维度 & 处理器 \BookCode{Load / Store} 指令（硬件管理依赖） & 显式异步 \BookCode{Read / Write} 队列（软件/事件管理依赖） \\\midrule\endhead
+发起机制与通路 & 处理器访存指令经片上地址翻译后直达片上 UB 控制器 & 填写源目地址与长度构造描述符入提交队列（SQ），再敲门铃或由设备触发 \\
+依赖与完成跟踪 & 硬件保留站追踪消费该返回值的算子；远端写入可见性仍须显式保序 & 软件或运行时显式等待/轮询完成队列（CQ）事件，确认后再读或释放缓冲 \\
+最适用的业务形态 & 稀疏查表、指针链跳转、载荷极小且无法承受软件队列构造与轮询开销的数据 & 梯度分片、大型激活块、KV Cache 快照与权重等大宗批量流水搬运 \\
+核心并发约束与故障应对 & 受限片上未完成访存保留槽位、页表地址翻译缓冲（TLB）与指令重排窗口；靠平台访存超时异常兜底 & 受限硬件提交/完成队列深度、预注册内存段数量与发射周期；可按独立请求号排查超时与部分写风险 \\
+\bottomrule\end{longtable}\end{BookTable}
+为了把“控制器放到片上总线到底省在了哪里”展示到每一纳秒，我们把 \BookCode{OpenURMA} 论文周期级仿真的标准参数接入算式，逐阶段累加一条仅仅 \BookCode{64 B} 极小远程读取的关键路径耗时。统一输入设定：\BookCode{322 MHz} 硬件时钟周期约为 \BookCode{3.106 ns}，其中片上总线单程穿越 \BookCode{30 ns}；外设 PCIe 敲门铃 \BookCode{150 ns}，PCIe DMA 读主存 \BookCode{500 ns}，DMA 写主存 \BookCode{250 ns}；物理光纤单程延迟 $L = 100\text{ ns}$；远端 DRAM 行命中访问 \BookCode{30 ns}；网卡发送/接收流水线分别需要：传统外设式网卡 \BookCode{9} 周期（\BookCode{\ensuremath{\approx} 28 ns}）、片上 \BookCode{UB} 异步路径 \BookCode{25} 周期（\BookCode{\ensuremath{\approx} 78 ns}）、片上 \BookCode{UB Load} 路径 \BookCode{8} 周期（\BookCode{\ensuremath{\approx} 25 ns}）。四条对比路径按顺序每步明细如下（空格表示该路径消除了此阶段，累加合计取精确未舍入浮点之和）：
+
+\begin{BookTable}\begin{longtable}{B{0.27115} B{0.09583} B{0.15195} B{0.18133} B{0.16699} B{0.13276}}\toprule
+关键路径顺序阶段（单位：ns，单项取整显示） & 环节分类 & 1. 传统 \BookCode{PCIe} 外设式网卡 & 2. 网卡内置处理器代办（推算） & 3. 片上 \BookCode{UB} 异步读取（URMA） & 4. 片上 \BookCode{UB Load} 直访 \\\midrule\endhead
+接口库提交 + 构造描述符（各 \BookCode{50 / 30}） & 软件提交 & 80 & 80（网卡内建） & 80 &  \\
+门铃写通知网卡 & PCIe 穿越 & 150 &  &  &  \\
+网卡 DMA 读取主机中描述符 & PCIe 穿越 & 500 &  &  &  \\
+发起端片上总线提交 & 片上总线 &  &  & 30 & 30 \\
+发送端 NIC 流水线 + 去程线延 + 目标端接收流水线 & NIC 与线路 & 28 + 100 + 28 & 28 + 100 + 28 & 78 + 100 + 78 & 25 + 100 + 25 \\
+目标端读取数据（DMA 读 vs 片上总线 + DRAM 命中） & 访存/PCIe & 500 + 30 & 500 + 30 & 30 + 30 & 30 + 30 \\
+目标端发送流水线 + 回程线延 + 源端接收流水线 & NIC 与线路 & 28 + 100 + 28 & 28 + 100 + 28 & 78 + 100 + 78 & 25 + 100 + 25 \\
+响应载荷 DMA 写 + 完成记录 DMA 写回主机（各 \BookCode{250}） & PCIe 穿越 & 500 & 500 &  &  \\
+源端片上总线写回完成 + CQ 轮询 + 接口库轮询 + 序号串行化 & 完成与内存 & 0 + 70 + 30 + 50 & 0 + 70 + 30 + 50 & 30 + 5 + 30 + 0 & 30 + 0 + 0 + 0 \\
+串行理论推导总耗时（精准累加） & 理论参考 & 2,222 ns & 1,572 ns & 746 ns & 419 ns \\
+两节点 \BookCode{OpenURMA} 周期级仿真实测 & 仿真校对 & 2,236 ns & 未单独仿真仅推算 & 757 ns & 500 ns \\
+\bottomrule\end{longtable}\end{BookTable}
+\BookFigure{figure-07-08}{一次 64B 远程读取的关键路径拆解与线路距离敏感度}
+观察表格与图 7-8 左栏的堆叠构成，传统 \BookCode{PCIe} 架构多出来的延迟并非九个彼此孤立的低效环节，而是深植在三大结构性边界上：
+
+1. 跨总线构造描述符开销：因为控制器不在处理器内部，必须先把请求写进主机内存构造描述符并敲门铃让外设 DMA 读取；这一组仅为了传话就耗去 \BookCode{150 + 500 = 650 ns}；哪怕换成自带嵌入处理器的智能网卡在卡内代建（第 2 列推导路径），也只省去这前两次穿越降到 \BookCode{1,572 ns}。
+
+2. 双地址空间数据往返穿越：目标端从主存取出数据跨一次 PCIe \BookCode{500 ns} 读，回程拿到手再经过两次 \BookCode{250 ns} DMA 写入写载荷与完成标志。统算这 \BookCode{5} 次跨越 PCIe 地址空间的 DMA 与门铃穿越（\BookCode{150 + 500 + 500 + 250 + 250 = 1,650 ns}），单这一类边界开销就占去了 \BookCode{2,222 ns} 总耗时的 \BookCode{74\%}。把控制器集成在处理器片上总线后（第 3 列 \BookCode{UB} 异步），这五次跨边界跳转合并为两次仅 \BookCode{30 ns} 的片上穿越，总时延减至 \BookCode{746 ns}。
+
+3. 软件排队与完成轮询负担：进一步换为处理器 \BookCode{Load} 指令（第 4 列）后，芯片自身的寄存器依赖追踪机构替代了接口库打包和软件轮询完成队列，\BookCode{80 ns} 软件提交和 \BookCode{100+ ns} 完成轮询全数消除，理论时延降至 \BookCode{419 ns}。至于理论推算与仿真实测之间分别存在的 \BookCode{14 ns}、\BookCode{11 ns} 与 \BookCode{81 ns} 差值，来源于仿真器内部各功能单元之间交接传递的固定基准节拍（属于第 1 章定位的一阶模型漏计固定项，在最精简的 Load 路径上所占相对比例才略为显现）。
+
+不过当我们把目光投向更广阔的机房跨机柜光缆时（图 7-8 右栏），另一层规律浮出水面：设任意单程线路传播时延为 $L$，上述三条主要路径的总时延随线长表现为 \BookCode{2022 + 2L}、\BookCode{546 + 2L} 和 \BookCode{219 + 2L}。随着单程线延 $L$ 从机柜内级（\BookCode{100 ns}，对应约 \BookCode{20 m} 光缆）延伸到跨大型集群长距传输（\BookCode{500 ns}，约 \BookCode{100 m}），三条斜率同为 \BookCode{2} 的平行直线之间的绝对距离虽一直维持在约 \BookCode{1.8 \ensuremath{\mu}s} 不变，但 \BookCode{PCIe} 外设网卡相对 \BookCode{UB Load} 的性能劣势倍数却从 \BookCode{L = 100 ns} 时的 \BookCode{5.3} 倍（\BookCode{2222 / 419}）收敛为 \BookCode{L = 500 ns} 时的 \BookCode{2.5} 倍（\BookCode{3022 / 1219}）。因为 $2L$ 代表着光信号沿光纤往返的物理下限，距离越近（如单座超节点机柜内部），削减软件与接口截距越显著；一旦进入跨大厅长链，长距离传播本身就会主导主要延迟。
+
+掌握单笔访存时延后，面临多条请求或多次复用的数据块，开发者还会做另一重系统级抉择：对于同一份远端静态数据，是每次计算现场按需发包远程读取，还是先一次性搬回本地显存反复复用？
+
+以 \BookCode{Qwen3-8B} 共 \BookCode{1,024} 个 token 的全层 BF16 不变 KV 快照（合计大小 \BookCode{144 MiB}）为例定量求解：跨机路径经 \BookCode{50 GB/s} 网卡（按 \BookCode{391} 个 \BookCode{256 B} 事务填满流水线），单次完整远程读取耗时 $T_{\text{read}} \approx 3.025\text{ ms}$（简记 \BookCode{3.02 ms}）；若先将其整块拉取并写入本地 HBM（\BookCode{H100} 本地带宽高达 \BookCode{3,350 GB/s}），计入建链启动与远近端写放的固定搬回成本 $T_{\text{copy}} \approx 3.075\text{ ms}$（简记 \BookCode{3.07 ms}），之后每一次在本地 HBM 上重读全部快照仅耗时 $T_{\text{local}} \approx 0.046\text{ ms}$。令全份读取重复 $r$ 次：
+
+\[ T_{\text{remote}}(r) = 3.02 r\text{ ms}, \qquad T_{\text{stage}}(r) = (3.07 + 0.046 r)\text{ ms} \]
+解搬回方案开始盈利的交点方程 $3.07 + 0.046 r < 3.02 r$：
+
+\[ r > \frac{3.07}{3.02 - 0.046} \approx 1.03 \]
+也就是说，只要这份 \BookCode{144 MiB} 快照会被全量访问 \BookCode{2} 次及以上，第 \BookCode{1} 次就付出 \BookCode{3.07 ms} 搬回本地更为划算：访问 \BookCode{4} 次的总时间直接从 \BookCode{12.1 ms} 缩减至 \BookCode{3.3 ms}，网络往返载荷也从 \BookCode{576 MiB} 降回 \BookCode{144 MiB}。反之，如果上层程序利用了稀疏检索（例如通过 \BookCode{URPC} 按引用传递指针，每次算子平均只读整份快照中 \BookCode{10\%} 的零星位置），而搬回策略依然需要复制 \BookCode{100\%} 整份文件，那么单次按需远读代价按比例降至 \BookCode{0.302 ms}、局部读降至 \BookCode{0.0046 ms} 后，盈亏拐点跃升至：
+
+\[ r > \frac{3.07}{0.302 - 0.0046} \approx 10.3 \]
+必须复用达到 \BookCode{11} 次以上才合算整块搬迁（图 7-9 右栏）。这与我们在第 7.2.2 节对比串行与重叠时的思路完全同源：按访问范围比例和预期复用次数权衡一次性搬移与按需点读，正是架构师调度长上下文 KV 缓存位置的基础依据。
+
+\BookFigure{figure-07-09}{144 MiB 不变 KV 快照远程直读与搬回本地的复用拐点}
+\subsection{并发与吞吐模型：带宽时延积、发射间隔与 PCIe 标签争用}
+打通单笔读取路径并决定好哪些数据就近缓存后，剩下的直连网络流量仍然面临一个让无数初学开发者困惑的问题：硬件网卡标称带宽有 \BookCode{50 GB/s}，每次发送也只有微秒级的等待，为什么实际监测出来的吞吐有时连 \BookCode{15 GB/s} 都达不到？
+
+答案在于链路的流水线吞吐并不仅仅由单次速度决定，而是由同时在途的字节总量决定。通信引擎每发射一笔还没收到完成回复的事务，都必须在硬件里占据一个请求槽位（In-Flight Request Slot）来保存它的目的地址、长度与校验标签；直到远端完成并将状态写回原端处理完毕，这个槽位才能被释放给下一笔事务复用。倘若每次事务仅仅承载小块载荷 $m = 256\text{ B}$，从发出占槽到收回释放总共经历时间 $T = 2\ \mu\text{s}$，而链路每秒线速高达 $B = 50\text{ GB/s}$，则在这 \BookCode{2 \ensuremath{\mu}s} 等待期内，全速运转的链路上应当同时保持在途的总数据量，即带宽时延积（Bandwidth-Delay Product, BDP）为：
+
+\[ \text{BDP} = B \cdot T = 50 \times 10^9\text{ B/s} \times 2 \times 10^{-6}\text{ s} = 100,000\text{ B} \]
+将它按每笔 \BookCode{256 B} 划分，算出维持链路无空隙饱和至少需同时保有的活跃在途事务数量：
+
+\[ N \ge \left\lceil \frac{B \cdot T}{m} \right\rceil = \left\lceil \frac{100,000}{256} \right\rceil = \lceil 390.625 \rceil = 391 \]
+此外，即便硬件留出了充足的在途槽位空间，引擎前端芯片单位时间内能组装发射新事务的物理节拍也存在极限，记两笔连续请求间最短允许发射间隔为 $\delta$。综合路径自身物理宽带 $B_{\text{path}}$、活跃在途窗口周转 $N m / T$ 以及请求发射率 $m / \delta$，实际能达到的有效吞吐上限公式为三者中的最小值：
+
+\[ B_{\text{eff}} \le \min \left( B_{\text{path}},\ \frac{N \cdot m}{T},\ \frac{m}{\delta} \right) \]
+\begin{BookExample}{例题 7-3：为何 128 个活跃槽位只能跑出 16.4 GB/s，补齐 391 个槽位后又依然停在 13.7 GB/s？}
+已知：\BookCode{50 GB/s} 物理链路，每笔请求读写载荷 $m = 256\text{ B}$，每笔事务完整占用槽位时间 $T = 2\ \mu\text{s}$。先限定只分配 $N = 128$ 个硬件在途槽位；再扩容槽位数量到 $391$ 个以上充分覆盖 BDP，但同时计入 \BookCode{OpenURMA} 工具链标定的 \BookCode{RoCE} 可靠连接每笔序号依赖所消耗的 \BookCode{6} 个周期，即 $\delta = 6 / 322\text{ MHz} \approx 18.63\text{ ns}$（约 \BookCode{18.6 ns}）。核算两种条件下的吞吐限度并寻求优化方法。
+
+\textbf{分步推导}：
+
+1. 若仅允许 \BookCode{1} 个事务在途，吞吐仅为 $256\text{ B} / 2\ \mu\text{s} = 1.28 \times 10^8\text{ B/s} \approx 0.128\text{ GB/s}$。当开启 $N = 128$ 个活跃槽位（不计发射间隔）时，硬件会在开跑约 $0.66\ \mu\text{s}$ 内占满这 \BookCode{128} 枚槽位，随后停止发包并等待最早那一笔在第 \BookCode{2 \ensuremath{\mu}s} 返回释放：
+
+\[ B_{\text{window}} = \frac{128 \times 256\text{ B}}{2 \times 10^{-6}\text{ s}} = 16,384,000,000\text{ B/s} \approx 16.4\text{ GB/s} \]
+2. 为解决槽位耗尽等待，系统把并发窗口扩充到 \BookCode{391} 个乃至上千个槽位。但此时第三道约束 $\delta = 18.63\text{ ns}$ 开始起作用：发送端每微秒最多发射约 \BookCode{53.7} 项（每秒约 \BookCode{5,400} 万项），在 \BookCode{256 B} 载荷下的发射速率上限只有：
+
+\[ B_{\text{issue}} = \frac{256\text{ B}}{18.63 \times 10^{-9}\text{ s}} \approx 13,741,277,509\text{ B/s} \approx 13.7\text{ GB/s} \]
+可见此时即便继续增加缓冲槽位，链路有效读取也无法突破 \BookCode{13.7 GB/s}。
+
+3. 寻求解法：想要让 \BookCode{256 B} 小事务运行满 \BookCode{50 GB/s}，发送间隔需压短至 $256 / (50 \times 10^9) = 5.12\text{ ns}$ 以内；实际硬件工程里更常见且低成本的选择是聚拢合包：只要把单次请求载荷由 \BookCode{256 B} 合并到 \BookCode{4 KiB}（$4,096\text{ B}$），发射率上限即提高至 $4096 / 18.63\text{ ns} \approx 220\text{ GB/s}$（远超 \BookCode{50 GB/s} 物理线速），且所需的在途维持槽位也降至 $\lceil 100,000 / 4096 \rceil = 25$ 个，轻松跑满线速。
+
+\end{BookExample}
+\BookFigure{figure-07-10}{并发槽位发射速率极限与 PCIe 读写不对称争用}
+这套公式里的发包节拍 $\delta$ 与在途数 $N$ 在真实芯片与总线协议上都有对应实体：
+
+\noindent\textbullet\quad 在 \BookCode{OpenURMA} 工具链 \BookCode{322 MHz} 硬件流水线评估中，因为片上 \BookCode{UB} 支持无连接序号串行耦合的极简通道，\BookCode{2} 个周期即可接纳一笔新请求（$\delta_{\text{UB}} \approx 6.2\text{ ns}$，每秒上限约 \BookCode{1.61} 亿项）；而作为对照的 \BookCode{RoCE} 可靠连接由于每笔需经顺序编号串行校验，流水线占满 \BookCode{6} 个周期（$\delta_{\text{RoCE}} \approx 18.6\text{ ns}$，约 \BookCode{0.54} 亿项/秒）。用 \BookCode{256} 笔连续突发流跑周期级仿真，实测持续速率分别为 \BookCode{150} 项/\BookCode{\ensuremath{\mu}s} 与 \BookCode{54} 项/\BookCode{\ensuremath{\mu}s}（\BookCode{RoCE} 与理论 \BookCode{53.7} 完全吻合，\BookCode{UB} 因起步阶段只差约 \BookCode{7\%}，将突发长度加大到 \BookCode{1,000} 笔后 \BookCode{UB} 即攀升至 \BookCode{159} 项/\BookCode{\ensuremath{\mu}s}，逼近理论限 \BookCode{1\%} 以内）。乘以不同大小代入 $m / \delta$：当载荷仅 \BookCode{64 B} 时，\BookCode{UB} 与 \BookCode{RoCE} 仅能给出 \BookCode{10.3 GB/s} 与 \BookCode{3.4 GB/s}，发射速率主导全局；载荷扩大至 \BookCode{4 KiB} 后两者对应升达 \BookCode{660 GB/s} 与 \BookCode{220 GB/s}，均超出网卡线速，瓶颈退回物理光纤本身。
+
+\noindent\textbullet\quad 在 \BookCode{PCIe} 分组交换总线的底层 \BookCode{TLP}（事务层报文）协议中，写与读受到完全不同的约束限制（见图 7-10 右栏）。写操作是 \BookCode{Posted} 事务：报文携带目标地址和待写数据发出即被发送方认定完成，无需等待对方回复，也不耗费硬件序号标签，主要受报文头占比与发包节拍 $m / \delta$ 牵制；而读操作是 \BookCode{Non-Posted} 事务：先发出一包只带目标地址和一枚专属事务标签（\BookCode{Tag}）的读请求，远端随后发回带着同一枚 \BookCode{Tag} 的完成报文（Completion）以带回读数，在完成报文到达前这枚 \BookCode{Tag} 无法回收，同时请求还必须受限接收方提前授出的流控信用（\BookCode{Credit}）。
+
+笔者在设计可编程网卡系统 \BookCode{KV-Direct}（当年实验平台基于 \BookCode{FPGA} 挂载于 \BookCode{PCIe Gen3 x8}，标明年代规格以便观察硬件机理层次）时，实测数据极佳地复现了公式里的“三道逐级收敛约束”：
+
+1. 总线物理线速 \BookCode{7.87 GB/s}，纯按 \BookCode{64 B} 换算理论极限约为 \BookCode{1.23} 亿次/秒；
+
+2. 计入每笔 \BookCode{64 B} DMA 均强制附带 \BookCode{26 B} PCIe TLP 报头与填充开销后，报文头开销封顶降为 \BookCode{5.6 GB/s}（约 \BookCode{8,700} 万次/秒）；
+
+3. \BookCode{64 B} 随机读单次往返延迟实测约 \BookCode{1,050 ns}，原本填满窗口需 \BookCode{92} 笔在途读，但主机芯片侧仅发放 \BookCode{84} 个 \BookCode{Credit}、且网卡 FPGA 引擎只配置 \BookCode{64} 个硬件 \BookCode{Tag}，于是随机读硬件在途上限被限制在 $64 / (1050 \times 10^{-9}\text{ s}) \approx 6,100\text{ 万次/秒}$。实测结果：\BookCode{64 B} 随机读跑出 \BookCode{6,000} 万次/秒（与三层分析模型结果仅差 \BookCode{1.6\%}，误差已收窄，无需再怀疑下层异常），而全无需等待的 \BookCode{Posted} 随机写实测直接达到了 \BookCode{8,700} 万次/秒的报文开销极限。这恰恰为第 6.7.4 节在分析 \BookCode{DeepSeek V4.1} 向主机内存高频预取 \BookCode{Engram} 时采信 \BookCode{6,100 万次/s} 随机读能力给出了第一手总线机理注解（即使在当今 \BookCode{Gen5} 主机上绝对吞吐会按代际同步提升，但写看报头率、读看 \BookCode{Tag×RTT} 积的三层排查方法保持一致）。
+
+此外，当 \BookCode{Posted} 写与 \BookCode{Non-Posted} 读同时走在同一条物理 \BookCode{PCIe} 通路上时，还会触发显著的不对称带宽争用（详见图 7-10 与前述 \BookCode{rPCIeBench} 研究结论）：
+
+\noindent\textbullet\quad 在进入 GPU 方向上，外部网卡收到远端数据正以 \BookCode{Posted} 写直接写入 GPU 显存，同时 GPU 复制引擎正从主机内存拉取参数（即 \BookCode{H2D} 复制，这在总线上实际上是由 GPU 主动向主机发出的 \BookCode{Non-Posted} 读，靠完成报文传回显存）。一旦下行带宽饱和，\BookCode{Posted} 写凭协议规则可不停向前抢占发送时间窗，而 \BookCode{H2D} 读请求在耗尽手中仅有的有限 \BookCode{Tag} 后只能停发等待完成包回流，导致读方向抢到的带宽往往远远低于一半；
+
+\noindent\textbullet\quad 在离开 GPU 方向上，GPU 向主机回传的 \BookCode{D2H} 复制（由 GPU 发出的 \BookCode{Posted} 写）与远端节点过来读 GPU 显存后回发的完成报文，两者都必须先从本地同一个 \BookCode{HBM} 取出数据并汇入 GPU 内部的同一条向外发送流水线。此时瓶颈落在了 GPU 内部取数发送通路而非外侧链路上，两路吞吐随负载上升呈现相对对等的协同退化。
+
+\section{数据交接、顺序与状态管理}\label{sec:7.4}
+借着充足的并发槽位和直发链路把字节流推向千卡网络后，一个比带宽跑不满更隐蔽的问题紧接着浮出水面：即便每一笔传输字节都准确到达了对端，怎么保证接收方既不错读还没更新完的陈旧数值，又不把尚未被算子消化的空间提前覆写毁坏？并且当网络扩张到几千个端到端并发对话时，网卡片上有限的几十万字节快速缓存该如何容纳下如此庞杂的状态记录而不发生溢出崩溃或循环等待？
+
+\subsection{发送完成不等于消费完毕：缓冲区生命周期与强制依赖链}
+在工业级通信代码中，一类隐蔽且严重的数据损坏错误，往往源于把“发送方发出调用返回成功”等同于“目标缓冲区已经可供下一次安全覆写”。实际上，一块数据分片从计算生成到安全回收，分别经历三项性质完全不同的时间事件，必须画出明确的逻辑依赖边界：
+
+1. 源缓冲可复用时刻：只要网卡或 DMA 控制器发回确认表明硬件已彻底读空发送缓冲区中的数据（或将其拷贝进发送内部暂存队列），发送方在发送刚完成时即可自由修改、复用源缓冲（如下图中发生在 \BookCode{5 \ensuremath{\mu}s}）。
+
+2. 目的缓冲可安全读取时刻：网卡把载荷写入目的端显存地址并不等于对端计算核就立刻能读。物理层面必须确保这条写入已经刷过桥接总线写缓冲并真正落地可见，随后发出的就绪通知才能生效；接收端消费算子在看到通知后方能开始读取处理（如从 \BookCode{8 \ensuremath{\mu}s} 起读至 \BookCode{12 \ensuremath{\mu}s} 结束）。
+
+3. 目的缓冲可安全覆写时刻：即便网络早在 \BookCode{5 \ensuremath{\mu}s} 就宣称传输结束，在目的算子尚未读取消费完毕的 \BookCode{8\textasciitilde{}12 \ensuremath{\mu}s} 期间，这块目的区域依然处于锁定状态。任何外来的新分片写入只有等待至 \BookCode{12 \ensuremath{\mu}s} 后才被允许覆盖此处。假使上游在 \BookCode{6 \ensuremath{\mu}s} 时看见发送早完便贸然启动新一轮覆写（图 7-11 虚线所示），网络里的每一个比特虽然都准确无误地经过链路到达，但目标端算子最终算出来的却是前后两个训练步混合在一起的错乱值。
+
+\BookFigure{figure-07-11}{缓冲区复用生命周期与正确交接依赖链}
+因此，用数学有向无环图（DAG）来规范正确交接是必不可少的：一条边 $u \to v$ 表示任务 $v$ 必须等事件 $u$ 落定后才允许起步；缺失“写数据可见 $\to$ 发通知”这一链条会导致消费者读到半成品，缺失“消费完毕 $\to$ 允许下次覆写”则触发静默数据覆盖，而反之若给毫无因果关系的独立流之间强加等待边，则会平白拉长关键路径。此外，这块缓冲区的存放归属也牵动着算力余量：在诸如 \BookCode{DeepEP} 的实际通信库设计中，如果单独开辟一块已注册通信缓冲中转，GPU 计算完就得耗费宝贵的流处理器（SM）时间去额外执行拷贝与元数据打包，接收方还需再行拆包；若追求零拷贝让计算算子直接把结果写进已注册网卡的收发缓冲区域，虽然免除拷贝占用算力，但对上述事件链条的精确控制也就不能有半毫差池：写完可见才能发信、发完才能覆写。
+
+\subsection{事务层与传输层分离：Jetty 与状态缓存溢出墙}
+将上述依赖进度、序号记录和缓冲控制落实到硬件里，芯片必须在网卡或总线控制器里持续追踪通信上下文状态。在只有 \BookCode{16} 张卡的简单环里，每个参与者只需维持两三条相邻连接的状态，占用很少；可当网络扩张成一个个多线程、多实例同时全连接互访的千卡矩阵时，通信关系的个数会顺着本地端点数 $L$ 与远端目标数 $P$ 的乘积 $L \times P$ 快速增长。
+
+为把这张状态表从“按端点乘积扩张”拉回可控范畴，以 \BookCode{UB} 为代表的新型高扩展互联体系（以及同构思想的 \BookCode{OpenURMA} 原型实现）彻底贯彻了事务层与应用端点、传输通道彻底解耦原则（第 6.5.5 节引出的 \BookCode{Jetty} 架构）：
+
+\noindent\textbullet\quad 应用端点（Endpoint / Jetty）与关系绑定：纯粹保存应用上层的局部逻辑身份、本地地址注册权限及完成通知归属，属于轻量级的事务上下文。
+
+\noindent\textbullet\quad 共享传输通道（Transport Channel）：集中维护物理报文序号、丢失重传确认（ACK）、发包计时器以及端到端拥塞退避速率等繁重协议状态。\textbf{凡发往同一物理目标节点（或同一隔离组）的大量不同应用关系，只需共用唯一一份传输通道}，各自保持轻便的身份句柄指向即可。
+
+\BookFigure{figure-07-12}{Jetty 状态解耦隔离占用与片上溢出延迟跃升曲线}
+我们先用一组直白的教学参数检验解耦效益：设本机有 $L = 64$ 个应用端点需分别互访 $P = 128$ 个远端目标，形成合计 $8,192$ 条通信关系。规定每个端点记录占 $e = 256\text{ B}$，每条关系绑定占 $r = 64\text{ B}$，每份传输通道状态重达 $t = 1\text{ KiB}$（\BookCode{1,024 B}）。若依传统设计让每条关系独占一套传输状态（\BookCode{S\_private}）与改为按目标共享传输状态（\BookCode{S\_shared}），两种方式的总容量公式与定量核算对比为：
+
+\[ S_{\text{private}} = L e + L P (r + t) = 16\text{ KiB} + 512\text{ KiB} + 8\text{ MiB} \approx 8.52\text{ MiB} \]
+\[ S_{\text{shared}} = L e + L P r + P t = 16\text{ KiB} + 512\text{ KiB} + 128\text{ KiB} = 656\text{ KiB} \approx 0.64\text{ MiB} \]
+仅这一步复用共享，传输状态的份数瞬间降至 \BookCode{1/64}，总空间直接压低了约 \BookCode{13} 倍（\BookCode{OpenURMA} 硬件上把绑定关系挪由软件映射维护时，连 $LP r$ 项亦一并移除，核心硬件态直接从 $O(LP)$ 降至 $O(L + P)$ 量级）。
+
+不过凡事有利有弊：无数条流合用同唯一一条传输通道，如果实现里恰好采用共用先进先出队列或统一等待窗口，一条长流丢包重传或者海量积压时，同一信道后方的无关短流照样会被堵住并产生停滞等待，这正是网络设计极力规避的队头阻塞（Head-of-Line Blocking, HoL，就像单通道结账时前方出现异常会导致后方短任务全数停滞）。折中解药是为不同重要级别或业务域配置 $K$ 组相互独立的传输状态通道：
+
+\[ S(K) = L e + L P r + K \cdot P t = 528\text{ KiB} + 128 K\text{ KiB} \]
+假设网卡快速片上缓存仅有 \BookCode{1 MiB}（\BookCode{1,024 KiB}），求解可支持互不干扰的最大独立通道组数：固定开支占走 \BookCode{528 KiB}，剩余 \BookCode{496 KiB} 仅容得下最多 $K = 3$ 组完整独立通道（占用 \BookCode{912 KiB}）；一经切分 \BookCode{4} 组就会涨到 \BookCode{1,040 KiB} 直接突破 \BookCode{1 MiB} 墙，切至 \BookCode{8} 组更是膨胀达 \BookCode{1.52 MiB}。因此隔离必须量力而行，把少数高优短流（例如调度控制信号与推理尾延敏感流）放进专属独占组，把批量后台搬运聚在共享通道。
+
+一旦片上高速 \BookCode{SRAM} 缓存容量用尽、状态表被迫溢出写回慢速主机主存后，每一次网络操作都不再能仅查询片上缓存，硬件必须额外去主机内存现场读取回上下文。沿用 \BookCode{OpenURMA} 论文核定的精确硬件记录尺寸校验这种片上溢出峭壁：每个 \BookCode{Jetty} 占 \BookCode{20 B}、每段注册内存占 \BookCode{32 B}、每条通道状态占 \BookCode{56 B}（绑定全在软件映射，$e = 52\text{ B}, t = 56\text{ B}, r = 0$）；而作为对比的 \BookCode{RoCE} 可靠连接为每一对点对点 QP 独占保存 \BookCode{512 B} 上下文。设本地 $N$ 端点访问远端 $M$ 端点（令 $M = N$），两者消耗网卡硬件态分别为：
+
+\[ S_{\text{pair}} = 512 N M + 32 N, \qquad S_{\text{UB}} = 52 N + 56 M \]
+当 $N = M = 1,024$ 规模全互连时，逐对连接需要保存约 \BookCode{512 MiB} 状态，而端点加通道架构仅需区区 \BookCode{108 KiB}（两者相差达到 \BookCode{4,855} 倍；哪怕按 UB 标准把每个 Jetty 字段补全至 \BookCode{48 B}，差异仍在 \BookCode{3,000} 倍之上）。更关键的是当网卡配备典型的 \BookCode{256 KiB}（\BookCode{262,144 B}）片上快速缓存时（见图 7-12 右半曲线）：
+
+\noindent\textbullet\quad 传统 \BookCode{RoCE} 在仅仅 $N \ge 23$（即 $512 \times 23^2 + 32 \times 23 = 271,584 > 262,144$）个活跃端点时便突破缓存防线全面溢出，外设网卡发起端和目标端各自加做一次跨 PCIe 主机读上下文，单笔仅仅 \BookCode{64 B} 读取额外增加约 \BookCode{1,000 ns}（延迟几乎翻倍）；
+
+\noindent\textbullet\quad \BookCode{UB} 端点通道一直延展到 $N \ge 2,428$（$108 \times 2428 = 262,224$）才会触顶，且哪怕最终溢出，控制芯片只需跑在本地片上总线取回本地内存，两端合计仅多付约 \BookCode{200 ns}。若按 \BookCode{OpenURMA} 仿真器按条数门限估算（RoCE 限 \BookCode{512} 条对 UB 限 \BookCode{2,048} 条对应 $N = 1,024$），两种口径得出的工程规律完全一致：分布式集群的千卡、数百卡 All-to-All 正好密集落在几十至上千端点这一片区；连接状态解耦不仅让片上溢出点推迟了一两个数量级，也让溢出后的性能降级幅度缩减了一个数量级。
+
+\subsection{放宽无关顺序约束与“延迟返回旧值”陷阱}
+状态记录容量稳住之后，通道内部的执行保序机制也决定着系统是否被不必要地拖慢。为了简化编程，许多分布式通信框架选择一条省力却僵硬的做法：要求同一连接上发射的所有事务必须严格按先后提交次序全部执行完毕，哪怕后一条事务和前一条在业务上毫不相干。
+
+\begin{BookExample}{例题 7-4：放宽与主链无关的顺序依赖，能给等待下游任务节省多少微秒？}
+已知：延续交接模型，存在三个事务：事务 $A$ 写入数据 $D$ 耗 \BookCode{20 \ensuremath{\mu}s}（随后在网络丢包故障或校验恢复中消耗 \BookCode{80 \ensuremath{\mu}s} 才让 $D$ 最终对远端可见）；事务 $B$ 发布“$D$ 已就绪”信号耗 \BookCode{2 \ensuremath{\mu}s}；事务 $C$ 利用另一条可用网络通道搬运一套与 $D$ 完全无关的数据块，耗时 \BookCode{10 \ensuremath{\mu}s}。对比“全局强按 \BookCode{A -> B -> C} 顺序串行”与“仅严格强制 \BookCode{A -> B} 顺序、对 $C$ 解绑并发”两种机制的时间收益与临界差距。
+
+\textbf{分步推导}：
+
+1. 主链耗时固定不可省：数据发布必须等待写与恢复彻底落实后再发通知，该因果链总长度为 $T_{A \to B} = 20 + 80 + 2 = 102\ \mu\text{s}$。
+
+2. 全局强串行模式：哪怕 $C$ 的通道完全空着，由于框架要求按发送队列出队保序，$C$ 被约束在 $102\ \mu\text{s}$ 后才能动身，于第 $102 + 10 = 112\ \mu\text{s}$ 完成。
+
+3. 按需精准保序模式：运行时明确标识仅需保障 $A \to B$，允许 $C$ 从 \BookCode{0 \ensuremath{\mu}s} 起点即刻发出，则在 \BookCode{10 \ensuremath{\mu}s} 时 $C$ 就已经完成交付。虽说全组全部任务收尾时刻只前移了 \BookCode{10 \ensuremath{\mu}s}（由 \BookCode{112} 到 \BookCode{102}），但对正等待数据 $C$ 开展工作的后续计算图算子而言，它实际提前了整整 \BookCode{102 \ensuremath{\mu}s} 拿到数据；倘若刚才那段故障恢复时间扩大至 \BookCode{200 \ensuremath{\mu}s}，全局串行会让无关者 $C$ 拖延到 \BookCode{232 \ensuremath{\mu}s}，而精准解绑方案下的 $C$ 依然保持在 \BookCode{10 \ensuremath{\mu}s} 完工，将异常抖动隔离在单一路径内。
+
+\end{BookExample}
+\BookFigure{figure-07-13}{依赖松绑与延迟返回旧值反例时间线}
+然而，上层解除了程序顺序约束后，工程师仍须警惕隐藏的物理资源死区：假如刚才例题中的 $A$、$B$、$C$ 因为系统配置了同一条低容量硬件发包引擎，或由唯一的调度槽位锁住发射权，那么哪怕软件层面取消了 $B \to C$ 依赖边，硬件资源的物理串行争用照样会重新加上一条资源依赖边，把完成时间拉回 \BookCode{112 \ensuremath{\mu}s}。因此评估性能时必须把逻辑依赖与物理资源约束画在同一张依赖图上。\BookCode{OpenURMA} 硬件实验直观检验了硬件按需保序的代价：将 UB 的 \BookCode{4} 种顺序服务模式合并在单条 \BookCode{24} 周期基础流水线上后，未请求严格顺序约束的流从提交到首报文出线稳在 \BookCode{24} 周期零负担；仅在明确要求等待前序操作的请求上，顺序跟踪器最多追踪 \BookCode{4} 项未竟任务并付出不超 \BookCode{50} 周期（约 \BookCode{155 ns}）的隔离等待；更重要的是当刻意人为把某个发起方的请求阻滞卡在等待位上时，其余 \BookCode{4} 个发起方并发提交的 \BookCode{8} 个乱序请求全部在 \BookCode{78} 周期（约 \BookCode{242 ns}）内悉数发送出去，未受牵连。相反，在传统的 \BookCode{RoCE} 同条可靠连接队列里，只要前排一个请求因等待停顿，所有排在后面的请求只能全队僵直（这也印证了在分布式全序通信系统 \BookCode{1Pipe} 中的设计反思：在网络层面提供全局一致的有序视图虽能大幅简化上层状态机复制协议，但若把交付、顺序与故障局部恢复合并成单一不可分割层，一条连接跌倒就会绑架全局，必须向系统清晰交底真正必需的独立依赖集合）。
+
+既然要放开无关顺序让读写尽早推进，还有另一个最容易误导初学者的编程反例必须辨明：把指令“按序返回给用户”错当成指令“在正确的时刻真正读到内存”（见图 7-13 下半图）。假设共享变量 $D$ 初值为 \BookCode{0}：
+
+\noindent\textbullet\quad 在 \BookCode{1 \ensuremath{\mu}s}：提前发起乱序执行的消费者进程率先向远端读取了 $D$ 的内容，实际抓回硬件寄存器的数值是陈旧的 \BookCode{0}；
+
+\noindent\textbullet\quad 在 \BookCode{2 \ensuremath{\mu}s}：远端生产者终于把最新值 \BookCode{1} 写入 $D$；
+
+\noindent\textbullet\quad 在 \BookCode{3 \ensuremath{\mu}s}：生产者刷新写可见性，将“数据就绪标志 \BookCode{flag}”置为真；
+
+\noindent\textbullet\quad 在 \BookCode{4 \ensuremath{\mu}s}：消费者读取并检查 \BookCode{flag}，发现标志已经就绪。随后它在 \BookCode{5 \ensuremath{\mu}s} 才把自己在 \BookCode{1 \ensuremath{\mu}s} 读完锁定的那个 $D$ 结果变量按“\BookCode{flag} 先、\BookCode{D} 后”的逻辑次序提交给用户代码：可此时取到的依然是早在 \BookCode{1 \ensuremath{\mu}s} 读取到的旧值 \BookCode{0}。
+
+这个反例揭示了一个底层的并发规律：\textbf{把对外呈交（或结果返回）空心点向右延后，绝对改变不了数据真正从内存被取出来的实心采样时刻。} 顺序依赖的强制约束必须卡在真正去总线执行内存读取动作的前端时刻。如果希望为了隐蔽跨网延迟而提前预读，那软件就必须在观察到新标志或写序列版本号变更后（如 \BookCode{4 \ensuremath{\mu}s} 检查出版本冲突时），果断弃置提前读来的废结果并在 \BookCode{6 \ensuremath{\mu}s} 完成重新读取（哪怕多花 \BookCode{2 \ensuremath{\mu}s} 重读开销），由此才能兼顾预读吞吐与绝对数值正确。
+
+\subsection{槽位释放慢引发的跨设备背压与故障安全清理}
+即便前几小节全部配置正确，数据顺畅到达、顺序毫不错乱，但如果接收端应用程序处理完成通知并释放硬件槽位的节奏不够快，整套高并发系统照样会逐步减速乃至触发全局停滞。
+
+取一组由 \BookCode{16} 笔各 \BookCode{8 KiB} 异步传输组成的突发流实验加以量化：硬件以最快每 \BookCode{1 \ensuremath{\mu}s} 发出一笔、发出 \BookCode{5 \ensuremath{\mu}s} 后传完的节奏运转，但负责汇总处理完成队列（CQ）的后端线程因为还忙着其他运算，规定只能每隔 \BookCode{20 \ensuremath{\mu}s} 才批量扫一次队列并释放其中 \BookCode{4} 个槽位（即每轮释放耗尽 \BookCode{20 \ensuremath{\mu}s}，\BookCode{16} 笔通知需历经整整 \BookCode{4} 轮至 \BookCode{80 \ensuremath{\mu}s} 方能全部回收）。对比仅给 \BookCode{8} 个活跃槽位与扩增一倍至 \BookCode{16} 个槽位的全周期表现（见图 7-14）：
+
+\noindent\textbullet\quad 当仅开 \BookCode{8} 个槽位时，头 \BookCode{8} 笔传输在 \BookCode{0\textasciitilde{}7 \ensuremath{\mu}s} 快速占满全部名额。第 \BookCode{9} 笔由于手里无槽，被迫等待到第 \BookCode{20 \ensuremath{\mu}s} 迎来第一波 \BookCode{4} 个空位释放后才填入提交队列；后续批次同样被 \BookCode{20 \ensuremath{\mu}s} 节奏切碎，直到 \BookCode{48 \ensuremath{\mu}s} 整批数据的网络传播工作才全部传完。
+
+\noindent\textbullet\quad 直觉上容易认为只要多开缓冲槽位即可消除阻塞，于是将窗口翻倍成 \BookCode{16} 个槽位：开局 \BookCode{16} 笔传输连贯发出，于 \BookCode{20 \ensuremath{\mu}s} 便尽数在光纤上传完（传输结束大幅提前了 \BookCode{28 \ensuremath{\mu}s}）；然而观察图中长长的橙色尾带就能看清，最后一个占用的请求槽位依然要熬到 \BookCode{80 \ensuremath{\mu}s} 才完成释放。
+
+\BookFigure{figure-07-14}{请求槽位占用等待释放与背压对比图}
+这组时间线对照把“短期缓存容量”与“长期稳态吞吐”的界限划得一清二楚：增大活跃槽位只是暂借空间接住短期突发（Burst），真正决定长期稳态吞吐极限的，是最下游完成通知处理与资源释放的回收率。算一笔流水账：每 \BookCode{20 \ensuremath{\mu}s} 才释放 \BookCode{4} 项，对应槽位持续周转速率仅区区 \BookCode{200,000} 项/秒；乘上每项 \BookCode{8 KiB} 后，系统稳态上限被限制在仅 \BookCode{1.64 GB/s}。在这般大小的操作块上想要跑出满载一张 \BookCode{50 GB/s} 网卡的速度，后台完成线程每秒必须收割约 \BookCode{610} 万项完成通告（即平均每 \BookCode{0.164 \ensuremath{\mu}s} 释放一位）：要么显著增强完成处理的批扫与中断并发速率，要么将零星 \BookCode{8 KiB} 合并为大包提高单槽载荷。
+
+倘若下游释放继续迟滞、槽位终归告罄，端点唯一合规的自保反应便是向上游传递第 5 章谈及的背压（Backpressure）：强制上游算子放慢乃至暂停新请求生成，直到拿到释放槽位才准放行。更麻烦的是，如果第 7.4.1 节所述“目的缓冲要等算子消费完才允许覆盖”的规则与槽位关联，这股停滞还会顺着共享通信通道与依赖链跨过网络逆流蔓延到对面发送方整机停工。
+
+最后再看一旦有远端节点意外宕机断网时该如何安全清理现场。分布式系统中风险很高的错误操作，莫过于超时报错后就地立刻把原来的接收缓冲与槽位删掉重分给下一个新作业。因为老路上一半可能还滞留着上一笔正沿着备用路由缓缓传来的迟到写报文，一旦缓冲被草率回收覆写给了新任务，新算子的显存就会遭遇过期报文污染。严谨的故障清理必须坚守四步顺序：1. 立刻封锁阻止新提交 $\to$ 2. 撤销并屏蔽失联或超时连接的内存远程访问权限（\BookCode{Key/RKey} 失效） $\to$ 3. 等待老旧在途事务彻底排空或从交换物理层强行隔离老旧端点 $\to$ 4. 为重新分配复用同一块空间赋予递增的全新版本世代号（Generation/Epoch ID）后再予以释放回收。
+
+\section{共享网络中的拥塞、多路径与死锁}\label{sec:7.5}
+前面四节我们主要盯着单组训练任务在理想空闲网络上拆解链路、并发和顺序。但在多租户共享的企业级大模型集群中，多个作业并发跑在同一套 Clos 脊叶交换网络上：即使单张纸面计算显示整条主干道的平均流量极为空闲，为什么交换机内部缓存照样会动辄积压起上千兆字节的等待队列？多条路径并行传包时怎么应对路径时延波动、哈希冲突，乃至一旦出现环状缓冲区互相等待又该如何破环解死锁？
+
+\subsection{平均值明明很闲，为什么队列照样累积 1 GB 积压？}
+用“平均值足够低”来保证不会拥塞，是分布式集群容量规划中最常见也最容易失效的思维盲区。考虑将两项独立的双机训练作业放置到第 7.2.5 节的多轨拓扑上，恰好分处不同 \BookCode{32} 机大组，必须绕经脊层，并经由哈希落在了同一条单向 \BookCode{50 GB/s} 的脊层上联链路上。它们每轮都在计算完成后发出 \BookCode{20 ms} 的全速跨机归约高峰（各发 \BookCode{50 GB/s}），随后安静计算 \BookCode{80 ms}（整个周期为 \BookCode{100 ms}）。
+
+\begin{BookExample}{例题 7-5：链路平均利用率才 40\%，共享交换机队列怎么会累积出 1 GB 的积压？}
+已知：两个周期一致（\BookCode{100 ms}）的作业各自拥有 \BookCode{20 ms} 全速发射期（各 \BookCode{50 GB/s}），其余 \BookCode{80 ms} 无外发流量，共享唯一的 \BookCode{50 GB/s} 物理出口，设交换机缓冲足够容下一切积压。核算两项平均负载、并发高峰排队深度及错峰调整效应。
+
+\textbf{分步推导}：
+
+1. 计算长周期时间平均到达速率：在一个 \BookCode{100 ms} 周期内，两作业各自占空 \BookCode{20\%} 时间发送 \BookCode{50 GB/s}，平均总流量需求为：
+
+\[ \bar{\lambda} = 2 \times 50\text{ GB/s} \times \frac{20\text{ ms}}{100\text{ ms}} = 20\text{ GB/s} \]
+对照 \BookCode{50 GB/s} 物理出口，平均利用率仅为 \BookCode{40\%}，表面看来余量充裕。
+
+2. 核算周期高峰同频叠加峰值积压：由于两作业在同一毫秒齐步进入通信相，从 $t = 0$ 到 \BookCode{20 ms} 之间物理端口面临总计 \BookCode{100 GB/s} 的来流，每秒比 \BookCode{50 GB/s} 出口净多出来 \BookCode{50 GB/s} 无法发出的超额包，于是在第 \BookCode{20 ms} 高峰结束瞬间，交换机缓存里垒起的峰值积压高达：
+
+\[ Q_{\max} = (100 - 50)\text{ GB/s} \times 20\text{ ms} = 1\text{ GB} \]
+即使两作业算完沟通并停止发送，交换机这口出口仍须连续再满速倾泻 $1\text{ GB} / 50\text{ GB/s} = 20\text{ ms}$ 方能将积压彻底排净，实际通信周期拖长至双倍 \BookCode{40 ms}。
+
+3. 错峰与相移的脆弱敏感度：若精确调度第二项作业推迟 \BookCode{20 ms} 后再发起通信，两者错落交错，全程队列保持净空 \BookCode{0 MB}。但注意如果换作真实交换芯片那通常仅在 \BookCode{512 KiB} 量级的可用余量来承受这种突发：只要两个作业重合时间超过 $512\text{ KiB} / 50\text{ GB/s} \approx \mathbf{10.5}\ {\mu\text{s}}$，有限队列立刻瞬间撑满溢流。哪怕区区 \BookCode{5 ms} 的偶发对齐重叠也会垒出 \BookCode{250 MB} 的滞留数据。
+
+\end{BookExample}
+\BookFigure{figure-07-15}{周期波峰重叠反馈延迟溢流与 Incast 两级防线}
+正是看准了训练作业周期的高度重复性，以 \BookCode{CASSINI} 为代表的新一代集群感知调度系统尝试自动摸清各作业通信相位差、在放置阶段编排错开高峰并持续动态追踪漂移重新修正对齐。不过我们自己运行在共享设备上的配套验证试验也直接揭示了“一次性静态错峰”的局限：在一组双任务同步 CPU \BookCode{DDP} 训练实测中，仅简单靠启动时一次性强行推迟其中一项任务 \BookCode{50 ms}，由于后续操作系统调度抖动与资源抢占导致两者运行节奏重新发生相位漂移并在高峰偶然重合，三轮复测中全局完工耗时反而比不错峰还变慢了 \BookCode{2.27\% \textasciitilde{} 3.32\%}（约 \BookCode{2\% \textasciitilde{} 3\%}）。因此工程上不能只依赖一次性的先验排班，必须配置能够实时感知排队并及时反压减速的闭环拥塞控制系统。
+
+\subsection{反馈延迟、队长流体方程与 Incast 下的两级防线}
+要把漂移或者突发的排队压回去，必须先用精确的流体近似微分方程描写交换机队列长度 $Q(t)$ 随到达流速率 $\lambda(t)$ 与物理出线速度 $B$ 之间的消长规律（队列未空亦未满时）：
+
+\[ \frac{dQ}{dt} = \lambda(t) - B \]
+只要到达速率超越出口速率，差额正斜率积分便不断填充缓冲；唯有当有效反馈让所有上游降速，甚至压得 $\lambda(t) < B$ 留出排空净空间时，积压队列才会以负数斜率逐渐消融。沿用刚才例题的双倍超载（\BookCode{100 GB/s} 来流涌向 \BookCode{50 GB/s} 出口），假定交换机总缓冲总共只有 \BookCode{512 KiB}（约 \BookCode{524.3 KB}）且当下已被先前普通流量占用一半、仅余 $Q_{\text{free}} = 256\text{ KiB}$（约 \BookCode{262.1 KB}）：超额来流率为 \BookCode{50 GB/s}（即每微秒净多 \BookCode{50 KB}），这剩下来的缝隙只能维持约：
+
+\[ T_{\text{fill}} = \frac{256\text{ KiB}}{50\text{ GB/s}} = \frac{262,144\text{ B}}{50 \times 10^9\text{ B/s}} \approx 5.24\ \mu\text{s} \]
+于是从监测发现拥塞发出警报、到信号一路顺网线返回源头使源头真正执行降速的总反馈延迟 $T_f$ 必须严守：
+
+\[ T_f \le \frac{Q_{\text{free}}}{\lambda - B} \]
+如果等到整整 \BookCode{20 \ensuremath{\mu}s} 后端到端反馈才生效降速，超额数据早已经再灌进 $50\text{ GB/s} \times 20\ \mu\text{s} = 1\text{ MB}$；扣除最初那 \BookCode{262 KB} 残余空间，多出来的约 \BookCode{738 KB} 只能当场在交换机门外被丢弃（见图 7-15 中栏红色阴影区；倘若迟至 \BookCode{50 \ensuremath{\mu}s} 才起效，超额丢失更扩为 \BookCode{2.5 MB}）。而且反馈生效后的降速幅度也很讲究：如果源端仅把发射速率平齐压回和出口一模一样的 \BookCode{50 GB/s}，队列只能永远滞留在 \BookCode{512 KiB} 满水线上维持高位排队；唯有将发送速率进一步压低到小于 \BookCode{B}（例如压到 \BookCode{40 GB/s} 腾出 \BookCode{10 GB/s} 排水富余度），积压 \BookCode{512 KiB} 队列方能在接下来的 \BookCode{52.4 \ensuremath{\mu}s} 内缓缓泄干，于起点后 \BookCode{72 \ensuremath{\mu}s} 处回归畅通无阻的零队列。
+
+这种单靠远端反馈的应对速度，在面对大模型分布式集合通信特有的多对一剧烈汇聚，即 \BookCode{Incast}（例如在直接实现 All-to-All 或 ReduceScatter 时，$N - 1$ 台服务器在同一时刻朝向同一张目标接收网卡全速各以 \BookCode{50 GB/s} 发送，而目标卡单根入线却仅区区 \BookCode{50 GB/s}）时更显得力不从心。把 $N = 8, 16, 64$ 、可用余量放大至 $Q_{\text{free}} = 1\text{ MiB}$（\BookCode{1,048,576 B}）代回缓冲容忍计算：
+
+\begin{BookTable}\begin{longtable}{B{0.10491} B{0.11695} B{0.15474} B{0.15724} B{0.15724} B{0.16705} B{0.14187}}\toprule
+并行并发规模 $N$ & 同步发送方数 ($N-1$) & 涌向单端口总到达速率 $\lambda$ & 超额速率 ($\lambda - 50\text{ GB/s}$) & \BookCode{1 MiB} 余量填满时刻 ($T_f$ 红线) & 一跳 PFC 余量消耗 (Headroom \BookCode{0.33 \ensuremath{\mu}s}) & 端到端 \BookCode{20 \ensuremath{\mu}s} RTT 超额漏量 \\\midrule\endhead
+$N = 8$ & 7 个发送方 & 350 GB/s & 300 GB/s & 3.50 \ensuremath{\mu}s & 99 KB & 6.0 MB（5.7 MiB） \\
+$N = 16$ & 15 个发送方 & 750 GB/s & 700 GB/s & 1.50 \ensuremath{\mu}s & 231 KB & 14.0 MB（13.4 MiB） \\
+$N = 64$ & 63 个发送方 & 3,150 GB/s & 3,100 GB/s & 0.34 \ensuremath{\mu}s & 1.02 MB & 62.0 MB（59.1 MiB） \\
+\bottomrule\end{longtable}\end{BookTable}
+这张量化清单以巨大的时间尺度差距解释了现代无损 RDMA 数据中心网络采用“近端链路流控 + 远端拥塞降速”两级协同防线的深层必要性（图 7-15 右栏）：
+
+\noindent\textbullet\quad 第二道防线：端到端拥塞控制（如 \BookCode{ECN} 标红配合 \BookCode{DCQCN}，或基于测时延调整与交换端点协作主动队列管理 \BookCode{C-AQM}）。由沿途队列满载的交换机在数据包头打上标记（\BookCode{ECN}），包传至接收方后再反向通知源头减速。走完这样一圈集群级环路的典型往返（RTT）约 \BookCode{20 \ensuremath{\mu}s}。在这段等待源头调整发送速率的 \BookCode{20 \ensuremath{\mu}s} 里，即便是区区 \BookCode{8} 卡规模的 Incast 也已经灌出 \BookCode{6.0 MB} 超额数据（反解不溢流上限 $(N-2) \times 50\text{ GB/s} \times 20\ \mu\text{s} \le Q_{\text{free}}$ 可知，在 \BookCode{1 MiB} 缓冲下最多承受 $N \le 3$，即便花巨资把交换芯片每口余量堆到 \BookCode{4 MiB} 也仅支撑到 $N \le 6$，对于千卡规模显然力有不逮）。
+
+\noindent\textbullet\quad 第一道防线：基于优先级的单跳链路流控（IEEE 802.1Qbb \BookCode{PFC}）。一旦接收端口积压越过警戒水位，它不绕道全网去通知远端源头，而是直接朝上一跳相邻发射端口发送一个专属优先级的暂停控制帧（\BookCode{Pause Frame}），暂停上游一跳向本端口继续发包。它的物理反馈距离只有这短短一跳的物理传播与单包串行化（以 \BookCode{30 m} 机房光缆按 \BookCode{5 ns/m} 算往返传 \BookCode{300 ns} 再加一个 \BookCode{1500 B} 最大传输单元 \BookCode{MTU} 在 \BookCode{50 GB/s} 下的发射时间 \BookCode{30 ns}，精确合计 \BookCode{0.33 \ensuremath{\mu}s}）。而在发出暂停后这 \BookCode{0.33 \ensuremath{\mu}s} 内已在线路传输中的数据必须由交换机预先保留一块专用缓冲来接收，称为 \BookCode{Headroom}（缓冲余量）：当 \BookCode{N = 8} 与 \BookCode{16} 时各自只需 \BookCode{99 KB} 和 \BookCode{231 KB}（而在常规大包均匀多流条件下，经典 \BookCode{DCQCN} 论文按 \BookCode{1500 B} MTU 估算仅需每口每优先级保留 \BookCode{22.4 KB} 即可满足要求），完全安稳落在一兆字节级交换缓存护城河内；唯有当 \BookCode{64} 卡在同微秒扑向单点时才触及 \BookCode{1.02 MB} 极值警戒。\BookCode{PFC} 成功在微秒之内替后方的 \BookCode{DCQCN} 争得了宝贵的 \BookCode{20 \ensuremath{\mu}s} 安全调整缓冲窗，待源头真降下速率，这级近端暂停才会解除。
+
+\subsection{多路径取舍：ECMP 哈希碰撞 vs 逐包熵喷洒与选择性重传}
+除了限速与暂停，在具备海量并行脊交换机通路的 Clos 网里，另一种自然想到的疏堵手段是把流量分散推给其他清闲的并行路径。可一旦落进工程实现，通信系统立刻陷入“按连接哈希分流怕碰撞，把单一消息打散喷洒怕乱序”的两难抉择：
+
+1. 流级分配的代价：等价多路径（\BookCode{ECMP}）的哈希碰撞。传统的负载均衡协议不拆包，它按报文五元组（源目 IP/端口等头部字段）算哈希值，保证属于同一条 TCP/RDMA 流的全部数据包全程只走同一条选定脊层上联链路，从而免除了接收端的乱序烦恼。可正如我们在多轨章尾所见，假如没有通过轨道对齐把跨组流压回一跳内，同一台叶交换机上并发冲出 $n$ 条等速跨组流被随机抛进 $m$ 条并行上联中（记住 $m = 32$ 对应无阻塞叶，$m = 16$ 对应 \BookCode{3:1} 超售叶），虽然每条流平均期望负载看似只是 $\lceil n / m \rceil$，但因为哈希具有独立随机涨落，整组同步训练必须等待冲突流数最多、运行最慢的那一条“最忙上联（$L_{\max}$）”收尾。沿截断指数多项式精确统计流数分配模型计算 $L_{\max}$ 的期望与 \BookCode{p99} 极端拖尾结果如下：
+
+\begin{BookTable}\begin{longtable}{B{0.11831} B{0.10990} B{0.13164} B{0.17911} B{0.12103} B{0.11554} B{0.22446}}\toprule
+本叶并行跨组流数 $n$ & 本叶可用上联数 $m$ & 绝对均匀无冲突理想流数 & 实际最忙上联期望流数 $\mathrm{E}[L_{\max}]$ & 极端长尾 p99 上联流数 & 零碰撞完整畅通概率 & 整组通信平均相对速率 ($\lceil n/m \rceil / \mathrm{E}[L_{\max}]$) \\\midrule\endhead
+8 条流 & 32 条 (1:1) & 1 & 1.66 条 & 3 条 & 38.6\% & 60.1\% \\
+8 条流 & 16 条 (3:1) & 1 & 2.06 条 & 4 条 & 12.1\% & 48.5\% \\
+32 条流 & 32 条 (1:1) & 1 & 3.53 条 & 6 条 & 1.8×10$^{-13}$ & 28.3\% \\
+32 条流 & 16 条 (3:1) & 2 & 4.83 条 & 8 条 & 0\% & 41.4\% \\
+128 条流 & 16 条 (3:1) & 8 & 13.36 条 & 18 条 & 0\% & 59.9\% \\
+\bottomrule\end{longtable}\end{BookTable}
+数字揭示了一个容易被忽视的最差共振区：\textbf{当并行的流数正好与上联链路数量相等（$n = m = 32$）时，哈希碰撞代价最高。} 此时会有多条链路上空跑而部分链路聚集了三四条流乃至高达 \BookCode{6} 条流，导致整群带宽利用率大缩水，仅仅跑出无冲突理想速度的 \BookCode{28.3\%}。反而当大并发流数远多于上联数（如 \BookCode{128} 流散入 \BookCode{16} 联）时大数定律拉平了波动相对恢复到 \BookCode{59.9\%}。因此破局唯有两策：靠前文 \BookCode{Rail} 对齐压低单叶并发跨组流总数，或者改用打破单路流绑定约束的逐包喷洒策略。
+
+\BookFigure{figure-07-16}{多路径乱序等待与 ECMP 流冲突及逐包喷洒对比}
+2. 包级分流之界：路径时延差下的“乱序缺口”与选择性重传。把同一条数据流切成等宽数据包依次交替分散到多条不同上联路径（\BookCode{Packet Spraying}），能够填满平行光纤并消除哈希冲突。但这样一来，走慢路（或途经突发丢包重传）的早期报文序号迟迟不来，走快路后面序号已经提前到达接收网卡的数据包就必须停在乱序缓冲区里等待前面那个缺口被补齐，方可按序把完整数据交接给算子。我们以一组精简算例厘清两条核心边界：
+
+\noindent\textbullet\quad 小报文下切多路反而极易适得其反（图 7-16 左/中）：把 \BookCode{4} 个 token 的 BF16 向量（\BookCode{32 KiB}）拆为 \BookCode{8} 个 \BookCode{4 KiB} 报文，轮流走两条 \BookCode{50 GB/s} 路径（每条各扛 \BookCode{4} 包，每包在 \BookCode{50 GB/s} 线上串行发射时间仅 $4096 / (50 \times 10^9) \approx 81.9\text{ ns}$，\BookCode{4} 包发射共 \BookCode{0.33 \ensuremath{\mu}s}）。当两条路传播延迟同样都是 \BookCode{1 \ensuremath{\mu}s} 时，双路合并在 \BookCode{1.33 \ensuremath{\mu}s} 顺利交付（微胜走单路的 \BookCode{1.66 \ensuremath{\mu}s}）；可但凡第二条路径传播延迟延长至 \BookCode{9 \ensuremath{\mu}s}（哪怕其余四个快路包早早就到达并在缓存占去 \BookCode{12 KiB} 等着前排），整个数据包也必须等到 \BookCode{9.33 \ensuremath{\mu}s} 方能拼齐交付。这是因为双路平摊一共仅节省 \BookCode{0.33 \ensuremath{\mu}s} 发包时间（仅相当于多出几十米光缆延），稍微一点路径波动或延迟偏置（若非严格按比例降低慢路径配载权重）就把多路径红利抵消成几倍耗时。
+
+\noindent\textbullet\quad 大块传输中喷洒加速算例与超以太网（\BookCode{UEC}）：把对象换成 \BookCode{8 MiB}（\BookCode{1,024} 个 token 的 Prefill 激活）切作 \BookCode{2,048} 个 \BookCode{4 KiB} 报文，均匀交替分发到 \BookCode{8} 条传播延时分布于 \BookCode{1 \textasciitilde{} 8 \ensuremath{\mu}s} 之间的并行 \BookCode{50 GB/s} 通道：每条只需承担 \BookCode{1 MiB}（串行耗时 \BookCode{20.97 \ensuremath{\mu}s}），加上最慢通道 \BookCode{8 \ensuremath{\mu}s} 传播，总计只需 \BookCode{28.97 \ensuremath{\mu}s}（约 \BookCode{29.0 \ensuremath{\mu}s}）全部就位，相比单一通道耗时 \BookCode{167.8 + 1 = 168.8 \ensuremath{\mu}s} 取得了接近 \BookCode{6} 倍的加速（只要最慢路径延迟不超过 \BookCode{168.8 - 21.0 = 147.8 \ensuremath{\mu}s} 均具备净收益），接收端仅需在乱序期付出至多 \BookCode{339} 个数据包（约 \BookCode{1.39 MB}）的乱序缓冲成本。正因大块高收益极其显著，超以太网规范（\BookCode{Ultra Ethernet, UEC} v1.0.1）将基于熵值（\BookCode{Entropy}）的多路径喷洒深度写入底层传输层：每个报头携带 \BookCode{64\textasciitilde{}256} 组轮换熵标签借此散落经由各组脊层链路，一旦某路径丢包反馈拥塞即调小它分配权重；而真遇某编号报文（如序号 \BookCode{0} 丢失并于 \BookCode{20 \ensuremath{\mu}s} 后发现启动重传，终在 \BookCode{21.2 \ensuremath{\mu}s} 齐集交付）发生丢失时，采用保留其余 \BookCode{7} 包（\BookCode{28 KiB}）并只精准补发唯一缺失 \BookCode{4 KiB} 报文的选择性确认重传（\BookCode{SACK}），彻底杜绝了传统协议回退 N 步（\BookCode{Go-Back-N}）把后续已到的全窗口 \BookCode{32 KiB} 无端连坐重发一遍的冗余消耗（正如 \BookCode{OpenURMA} 仿真所映照：面对同幅升高的丢包率，选传吞吐平滑降落而 Go-Back-N 迅速下坠）。当然重传判决的定时窗口需贴合路径延时离散度设准：等待太短易把慢途包误判为丢包并引入无效重传，过长则延长故障卡顿。
+
+\subsection{环形依赖死锁与虚拟通道（Virtual Channel）破解法}
+把视野拔到多级共享网络最极端的失效态：前面为了防丢包我们在第 7.5.2 节启用了刚性的近端链路流控 \BookCode{PFC}，在第 7.4.4 节允许槽位背压逐级向上传播。倘若某条物理流在流控和缓冲等待之间编织出一个首尾相连的闭合循环等待，全网便会立刻锁死成停滞状态，即网络死锁（Deadlock）。
+
+它的数学本质用一句模型即可定格：画出一张资源依赖有向图，把每个“现正占有旧资源、却还必须再额外申领某项紧缺新资源方能做完释放手续”的动作画为一条依赖边。考察极简双请求对峙（图 7-17 左栏）：请求 \BookCode{0} 手中占有缓冲区域 \BookCode{A} 并等待释放 \BookCode{B}，同时请求 \BookCode{1} 正占用资源 \BookCode{B} 并等待获取 \BookCode{A}；或更普遍的归约与访问死锁循环：例如在无分离通道的网格中，满负荷的“请求报文”填满了接收池，\BookCode{CPU/DMA} 处理它们后企图回发的“释放确认响应包”却因为必须共用同一套已占满的公共收发队列而无法发出，源头没收到回复包便不会空出槽位。另一个复杂的隐蔽死锁源于远程内存地址转换：某远端读取事务滞留在途，它需要先去查询远端内存页表完成地址翻译，可偏偏这笔查页表动作自身也要再次通过网络发起远程访问，如果两类请求正共用同一个早已占满的有限硬件在途槽位池，二者便相互占用所需资源而原地停滞。
+
+\BookFigure{figure-07-17}{分布式网络死锁根源与独立虚拟通道破环}
+彻底拆解任何层级死锁的数学方法归根结底只有两招（图 7-17 右栏）：
+
+1. 强制制定偏序无环加锁顺序：如规定全部业务永远先占 \BookCode{A} 后申领 \BookCode{B}，不允许逆序反向申请（消除有向图闭合环存在的拓扑可能）；
+
+2. \textbf{引入逻辑隔离的虚拟通道（Virtual Channel, \BookCode{VC}）与专用响应预留}：在同一根物理光纤和芯片缓冲区内从硬件层面划分出几套相互独立的缓冲队列（例如单独剥离出 \BookCode{VC0} 供前向计算请求专用、独立划分出专供处理后的响应通知发回与释放槽位的 \BookCode{VC1} 通道，乃至额外隔离给页面地址转换及故障恢复保底通道的 \BookCode{VC2}）。即使 \BookCode{VC0} 中装满全集群所有 \BookCode{8} 个请求槽位毫无空余，下游消化计算完毕生成的释放响应包依然可以通过毫无堵滞且预先留足专用发送窗的 \BookCode{VC1} 顺畅退返上游、逐个激活槽位释放并重转数据流转。真正消弭死锁并保证高优先级恢复通道畅通的核心，正是这笔相互独立隔离容量的缓冲队列配给与严格的层级申请次序。
+
+\section{从通信改进到任务完成：关键路径与千卡选型}\label{sec:7.6}
+历经前面五节从物理网络拓扑、分层路由削减跨机字节、控制下沉、槽位并发和防抖防死锁的全方位调优，单个通信原语的实测耗时已经显著降低。可部署在真正生产线上的架构师常常会遭遇一种反差：我们已经将跨机梯度同步调快了 \BookCode{80\%}，怎么最后端到端看总训练步时间几乎纹丝不动？当从训练切换到推理低并发生成时，到底该优先提升链路带宽还是压低单步启动开销？放大单个超节点的半径规模扩到千卡集群，真的能无限制带来整机吞吐攀升并把故障恢复费用盖过去吗？这一节将把局部的通信计算无缝嵌回整步大局，做最后的总账核算。
+
+\subsection{就绪偏差与通信分桶：为什么集合通信调快了却没变快？}
+理解局部加速无效的第一步，是把网络时钟往前回拨：\textbf{通信关键路径的物理起点，并非算子调起 \BookCode{AllReduce} API 的那一毫秒，而是最晚那位卡算完手头梯度、正式备齐发包数据的那一瞬。}
+
+设想 \BookCode{4} 个并行参与者执行仅需 \BookCode{0.4 ms} 即可完成的本地归约。其中前三张卡早在 \BookCode{0 ms} 时刻便算好数据进入了集合通信调用函数，停在同步屏障里等待；唯独第 \BookCode{4} 张卡因为前面的矩阵计算略慢或主控 CPU 突发调度抖动直到 \BookCode{2.0 ms} 才准备好最后一份载荷（图 7-18 上排）。按全组对齐依赖，实质交换只能在最晚的 \BookCode{2.0 ms} 开始，整组在 \BookCode{2.4 ms} 结束。试想此时网络团队投入大量预算进行链路改造，把交换通信减半缩减到 \BookCode{0.2 ms}，整组收官点也只是极微弱地由 \BookCode{2.4 ms} 前挪到 \BookCode{2.2 ms}（提速仅 \BookCode{8\%}）；而反过来只要让系统层通过消除主机端同步毛刺使第 \BookCode{4} 张卡也能准点在 \BookCode{0 ms} 就绪，就算通信保持原本的 \BookCode{0.4 ms} 不变，整组却由 \BookCode{2.4 ms} 缩减至 \BookCode{0.4 ms}（提速 \BookCode{6} 倍）。
+
+这一现象在超万卡工业实战中反复重演。万卡集群系统 \BookCode{MegaScale} 在诊断集群长期偏低的算力利用率时定位到了主要原因：表面监控统计图表显示“通信耗时不断拉长”，后台带宽监测却显示光纤通信速度一直保持稳定，追根溯源后发现竟是因为前向算子中间插穿了不当的主机系统协调、导致不同卡之间发生严重就绪偏差（Readiness Skew），使大部队卡早早进入函数等待那一张最晚完成的卡，把前序计算的等待时间归入了通信统计之中。本书随附的四进程实测（基于桌面或 CPU 环回 \BookCode{Gloo} 库测量 \BookCode{180} 组样本，\BookCode{4 KiB} 微小载荷）直接印证了此物理直觉：当全体就绪平稳时，全组通信中位数维持在 \BookCode{1.6 ms}；而仅仅对其中 \BookCode{1} 个进程制造约 \BookCode{25.1 ms} 晚到偏差，全体完成等待时间中位数当场线性膨胀至 \BookCode{26.6 ms}，真正用于通信传递和唤醒的尾段耗时仍然维持在原先的 \BookCode{1.6 ms}。
+
+除了压齐各卡计算就绪时间外，现代大模型训练（如 \BookCode{PyTorch DDP}）普遍在网络层之上叠加了梯度分桶（Gradient Bucketing）与计算通信重叠机制：不要等待几百层反向传播把最后一层全部求完才统一开始同步所有梯度。既然越靠后的大模型浅层梯度还在逐层向回算，前面深层刚算出的一批权重梯度就可以按指定字节桶体积率先分装并立即交由网卡提前起步；后一桶正计算期间前几桶已在网线并发穿梭，直至最后完成更新前全组仅等待收尾一桶就位，以此大幅抢跑时间窗。
+
+\subsection{六种调度策略下的整步耗时对照：从局部压缩到掩盖关键路径}
+为了把全书涉及的多重变量（如网络算法选择的连续环 vs 分层归约、芯片在途窗口 \BookCode{128} vs \BookCode{391} 槽位、执行调度的串行 vs 计算重叠，以及多轨仅余单卡的降级状态）收束到同一条真实单步训练时间线上作直观全盘比照，让我们逐帧核算例题 7-6。
+
+\begin{BookExample}{例题 7-6：沿用 192 MiB 梯度配置，六种调度与硬件条件下单步到底卡在哪一项？}
+已知：延续双机基准模型，单步总计算持续耗时 \BookCode{20 ms}，全部梯度在第 \BookCode{17 ms} 已准备就绪（意味着尾部尚余 \BookCode{3 ms} 计算可供无争用隐藏通信重叠），参数优化更新环节占末尾 \BookCode{2 ms}（需待计算和通信双双完结方可动工）。对表列六种演化情形进行全步时间分解并导出加速比法则。
+
+\textbf{分步推导}：
+
+首先写出不受局部优化影响的计算基准时间 $T_c$ 与受调网络耗时 $T_n$ 的系统整体加速比（Amdahl 定律的分布式体现）：
+
+\[ S = \frac{T_c + T_n}{T_c + T_n / s} \]
+当硬件支持计算算子与网卡通信各走互不冲突通路实现重叠时，第 \BookCode{17 ms} 发车的通信只需与尾部 \BookCode{3 ms} 计算竞争最晚关门点，单步总时间变身为：
+
+\[ T_{\text{step}} = \max(20,\ 17 + T_n) + 2\text{ ms} \]
+依次代入例题 7-2 与 7-3 推导成果，得六种情景耗时清单：
+
+1. 连续环完全串行（基准起点）：\BookCode{20 + 7.6 + 2 = 29.6 ms}。
+
+2. 改为分层归约但仍串行执行：通信由 \BookCode{7.6} 压去 \BookCode{83\%} 降到 \BookCode{1.3 ms}，整步降到 \BookCode{20 + 1.3 + 2 = 23.3 ms}（注意：虽然网络优化出 \BookCode{5.8} 倍显著提速，但占据大头的 \BookCode{20 ms} 计算加 \BookCode{2 ms} 更新纹丝未动，导致全步只缩减 \BookCode{21\%}）。
+
+3. 分层归约串行但受限并发在途槽位（只有 \BookCode{128} 槽位）：跨机网卡有效带宽受 \BookCode{16.4 GB/s} 制约，每网卡外传 \BookCode{24 MiB} 远端段拉长至 \BookCode{1.5 ms}，加本地段与启动，总通信胀大回 \BookCode{2.3 ms}，整步随之反弹到 \BookCode{24.3 ms}。唯有将窗口开齐至 \BookCode{391} 且确保发包速率合格，算法潜能才恢复落回 \BookCode{23.3 ms}。
+
+4. 连续环但计算重叠（提前在 \BookCode{17 ms} 发起）：虽然提前起步掩盖掉了结尾的 \BookCode{3 ms} 计算，但 \BookCode{7.6 ms} 长通信一直拖到 \BookCode{24.6 ms} 方才竣工，仍旧多突出了 \BookCode{4.6 ms} 露出水面，全步需 \BookCode{26.6 ms}。
+
+5. 分层归约加上提前计算重叠（理想最优点）：分层归约从 \BookCode{17 ms} 发动并在 \BookCode{18.3 ms} 完成，完整隐身在 \BookCode{20 ms} 计算结束前。优化更新准点在第 \BookCode{20 ms} 紧接着启动，整步耗时压抵计算物理极限 \BookCode{22.0 ms}（此时哪怕梯度迟到至多 \BookCode{18.7 ms} 才备齐，网络依然全程不露头；此时再去购买翻倍带宽网卡也对 \BookCode{22.0 ms} 无任何贡献，因为关键路径已全部移交回算力和参数更新内核）。
+
+6. 重算容错退化态（重叠分层下双机 \BookCode{8} 张网卡只剩 \BookCode{1} 张存活可用）：虽然同样是 \BookCode{17 ms} 起跑的重叠调度，可全机 \BookCode{8} 份 \BookCode{24 MiB} 分片总共 \BookCode{192 MiB} 双向每轮 \BookCode{96 MiB} 被迫合流通过同一根存活网卡，跨机段从 \BookCode{0.5 ms} 膨胀至 \BookCode{4.0 ms}，整段通信延至 \BookCode{4.8 ms}（收于 \BookCode{21.8 ms} 溢出计算区 \BookCode{1.8 ms}），使总步长反弹折损为 \BookCode{23.8 ms}。
+
+\end{BookExample}
+\BookFigure{figure-07-18}{关键路径起点就绪偏差与例题 7-6 六种配置时间线}
+图 7-18 下半栏的六条等长对比时间线为集群系统工程师勾勒出一条明确的\textbf{性能排查优先级序}：首先靠拓扑分层架构把跨界总量压低并把全网卡发包均衡度拉平（把蓝色条带截短）；其次靠足额 BDP 在途窗口和合适封包粒度打满链路线速（防止蓝色条带拉长）；再借助分桶将通信尽可能向左平移进计算区间形成重叠掩蔽；而唯有当蓝条完全落在灰条之内不再突出后，才轮到算子工程与显存优化接棒主攻灰色算力与绿色更新条带。
+
+\subsection{负载性质反转：大梯度训练、低并发推理与长上下文迁移}
+切忌将上节“加带宽缩减蓝色条带”的训练优化剧本照搬至所有在线推理业务，因为当任务从百兆级梯度切换为低并发自回归生成（Decode）时，主导网络耗时的要素会发生彻底反转。
+
+取 \BookCode{8} 个参与者组成一个局部环形 \BookCode{AllReduce}（共 $2 \times (8 - 1) = 14$ 轮同步），每轮启动 $\alpha = 5\ \mu\text{s}$，每卡可用链路带宽为 $B$。总计发包量 \BookCode{2 × (7/8) M = 1.75 M}，则一次通信总时间为：
+
+\[ T_{\text{AR}} = 14 \times 5\ \mu\text{s} + \frac{1.75 M}{B} = 70\ \mu\text{s} + \frac{1.75 M}{B} \]
+将基准网卡 \BookCode{B = 50 GB/s} 代入并令载荷传输时间追平 \BookCode{70 \ensuremath{\mu}s} 固定启动开销：
+
+\[ \frac{1.75 M}{50 \times 10^9\text{ B/s}} = 70 \times 10^{-6}\text{ s} \implies M = 2,000,000\text{ B} = 2\text{ MB} \approx 1.91\text{ MiB} \]
+这一近 \BookCode{2 MB}（\BookCode{1.91 MiB}）的交界线清楚地劈开了两个性质截然对立的世界（见后文图 7-19 左栏的对数曲线拐点）：
+
+\noindent\textbullet\quad 当载荷大至 \BookCode{8 MiB} 时（典型训练分桶梯度或长 Prefill 块）：把有效带宽从 \BookCode{50 GB/s} 增至 \BookCode{3} 倍（\BookCode{150 GB/s}），单次归约耗时果断从 \BookCode{364 \ensuremath{\mu}s} 缩减到 \BookCode{168 \ensuremath{\mu}s}（缩半提速显著）；
+
+\noindent\textbullet\quad 可一旦切换到低并发在线 Decode（单 token 隐藏层向量仅区区 \BookCode{8 KiB}）：即便投入高昂硬件成本将带宽扩至 \BookCode{3} 倍（\BookCode{150 GB/s}），一次归约耗费时间只是微不足道地从 \BookCode{70.3 \ensuremath{\mu}s} 降到 \BookCode{70.1 \ensuremath{\mu}s}。放在一套 \BookCode{36} 层的模型推理中（每层自注意力和前馈网各做一次同步，一跳步累计执行 \BookCode{72} 次串行归约），加 \BookCode{3} 倍物理带宽跑完这 \BookCode{72} 次归约仍旧要耗费 \BookCode{5.1 ms}（合计仅仅快了 \BookCode{14 \ensuremath{\mu}s}，对用户体验完全察觉不到）；但只要软件配合片上硬件直发成功将每轮固定启动 $\alpha$ 由 \BookCode{5 \ensuremath{\mu}s} 压到 \BookCode{2 \ensuremath{\mu}s}，整整 \BookCode{72} 次累计通信直接大幅缩短 \BookCode{3.0 ms}（平坦区整条曲线整体下移）。
+
+此外，系统工程评价绝不能只看均值的表面表现，还要关注由就绪抖动与故障恢复构成的尾部延时（\BookCode{p99}）：对 \BookCode{100} 次通信采样，若 \BookCode{98} 次表现极佳仅为 \BookCode{0.4 ms}，只要有 \BookCode{1} 次因计算晚到多耗 \BookCode{2 ms}、\BookCode{1} 次遭遇轻度网络重传恢复拖至 \BookCode{10.4 ms}，表面均值虽仅为 \BookCode{0.52 ms}，但排序第 \BookCode{99} 项的 \BookCode{p99} 已经处于 \BookCode{2.4 ms}；此时哪怕令那 \BookCode{98} 次正常时间均再减半，p99 也仅仅微弱由 \BookCode{2.4} 降至 \BookCode{2.2 ms}；可一旦意外恢复事件从 \BookCode{1} 次增成 \BookCode{2} 次，p99 会当场被拖到整整 \BookCode{10.4 ms}。缩小故障域和加快局部自愈，比极限降低日常正常路径几微秒更能决定线上 SLAs。
+
+同一套定量分析手段同样可直接迁移验证分布式推理中的长上下文状态迁移耗时（第 9 章详述）。继续追踪贯穿全书各章的同款 \BookCode{DeepSeek V4.1} \BookCode{128K} 长对话会话：将该长文本积累下来的全局 KV Cache 状态经一张跑在 \BookCode{200 Gbit/s}（有效带宽 \BookCode{25 GB/s}）的 \BookCode{ConnectX-7} 网卡跨机迁移给另一座无缓存空闲节点，比对老构架 \BookCode{V4-Flash}（需移 \BookCode{439.281 MiB}）与经新型压缩后的 \BookCode{V4.1}（只需移 \BookCode{111.250 MiB}）：
+
+\noindent\textbullet\quad 经该网卡迁移 \BookCode{439.281 MiB} 耗时约为 \BookCode{18.425 ms}，而迁移压缩后的 \BookCode{111.250 MiB} 仅需要 \BookCode{4.666 ms}。仅仅因算法和系统对状态进行了针对性精简，单此跨机传输一环就实实在在省下了整整 \BookCode{13.759 ms}。这节省下来的十几毫秒，最终会在第 9 章用来和留在原队列继续等待或是原地从头重算的恢复路径进行定量比较。
+
+\subsection{固定 1024 卡，扩大超节点规模如何改写集群效率与恢复总账}
+走出 \BookCode{16} 卡实验室模型，本节将工程视野拉升至千卡级工业核心阵地：固定集群总卡数为 \BookCode{1,024} 张 H100 SXM 80 GB、固定训练 \BookCode{Qwen3-32B}（\BookCode{64} 层、隐藏维 \BookCode{5120}，参数总量取 $P = 32 \times 10^9$，梯度以 BF16 传输）、固定全局步处理 $2^{20}$ 个 token（\BookCode{DP} 各副本处理单 micro-batch \BookCode{8,192} token），全卡组织为 \BookCode{TP8 × DP128}（每个 \BookCode{8} 卡张量并行副本不跨超节点）。唯一变化的是单座紧耦合超节点的规模 $S$：由标配单机 \BookCode{8} 卡（\BookCode{HGX H100}）逐步升级扩充至 \BookCode{64}、\BookCode{128}、乃至 \BookCode{256} 卡的 \BookCode{NVLink Switch System} 全交换超域（在 \BookCode{NVLink} 单卡单向 \BookCode{450 GB/s} 口径下，最高可连 \BookCode{256} 卡全交叉带宽达 \BookCode{256 × 450 = 115.2 TB/s}）。
+
+先核定容量合法性：全模型 \BookCode{32B} 训练静态状态每卡占据 $32\text{B} \times 16 / 8 = 64\text{ GB}$（余下充足空间假定暂容 \BookCode{8 GB} 激活区而不引入 ZeRO 切分，免去多余干扰项），每张卡上持有的 BF16 局部梯度分片规模为 $G = 2 P / 8 = 8\text{ GB}$。
+
+\BookFigure{figure-07-19}{小消息启动延迟拐点与 1024 卡超节点扩展吞吐曲线}
+当单座超节点扩大至 $S$ 张卡时，整个千卡矩阵由 $H = 1024 / S$ 座超节点拼成；单座内部横向坐落着 $q = S / 8$ 个平行的 \BookCode{TP8} 副本组，同一列上的 $q$ 个张量坐标对齐成员构成同胞本地同步组。采用分层归约后（本地 $q$ 个成员先行 \BookCode{ReduceScatter}，节点间对应的 $H$ 个节点再同步 \BookCode{AllReduce}，最后机内 \BookCode{AllGather}），单卡跨出节点网线送信量降为 $2 \frac{H - 1}{H q} G$；乘以整个超节点内一共分布的 $8 q$ 张卡，每座超节点对外发送的总载荷为：
+
+\[ V_{\text{out}} = 2 \frac{H - 1}{H} \cdot 8 G \]
+注意这行公式里藏着一个反直觉数字变化：节点哪怕从 \BookCode{8} 卡扩大 \BookCode{16} 倍到 \BookCode{128} 卡（内部并行同胞 $q$ 从 \BookCode{1} 涨到 \BookCode{16}），整座超节点外吐的跨界总量 $V_{\text{out}}$ 不过仅仅微弱地从 \BookCode{127 GB} 略降为 \BookCode{112 GB}（仅仅因 $H$ 减小由 \BookCode{128 -> 8} 带来 $(H-1)/H$ 的边界系数变化，而非按 $q$ 成倍缩水 \BookCode{16} 倍）。将节点内轮次 $\alpha_L$ 与外网轮次 $\alpha_R$（均取 \BookCode{0.83 \ensuremath{\mu}s}）、本机卡宽 $B_L = 450\text{ GB/s}$、单网卡 $B_{\text{NIC}} = 50\text{ GB/s}$ 以及整个超节点跨机可用总出口宽度 $B_{\text{out}}$ 全部纳入同步总公式：
+
+\[ T_{\text{grad}} = 2(q - 1)\alpha_L + \frac{2(q - 1)G}{q B_L} + 2(H - 1)\alpha_R + \max\left( \frac{2(H - 1)G}{H q B_{\text{NIC}}},\ \frac{V_{\text{out}}}{B_{\text{out}}} \right) \]
+随后把算力与层内计算全部折合为统一的训练步总时间模型：参考大规模真实训练论文对标，每张 H100 \BookCode{BF16} 稠密峰值 \BookCode{989.4 TFLOP/s} 乘以主流 \BookCode{41\% MFU}（有效算力折合约 \BookCode{405.7 TFLOP/s}，如前文所述扣除掉了大量注意二次方、激活重算与就绪等杂耗），计得一阶计算步耗约为 $6 P \cdot 2^{20} / (1024 \times 405.7 \times 10^{12}) \approx 0.485\text{ s}$；叠加 \BookCode{64} 层每层前反向共计 \BookCode{4} 次 \BookCode{TP8} 通信（单次 \BookCode{8,192} token 隐藏块重 \BookCode{80 MiB}）总计约 \BookCode{0.086 s} 与 \BookCode{0.050 s} 优化器更新，得到串接估算的吞吐率 $\Theta = 2^{20} / T_{\text{step}}$：
+
+\[ T_{\text{step}} = 0.485 + 0.086 + T_{\text{grad}} + 0.050\text{ s} \]
+以这一公式把“每台超节点外部出口带宽跟着卡数扩充 $B_{\text{out}} = S \times 50\text{ GB/s}$”与“出口封死在仅仅单台 \BookCode{400 GB/s} 水平”（两者并在本地不敌连续环时自动切回较快环模型）两项苛刻条件展开对照演算，输出总账结果如下：
+
+\begin{BookTable}\begin{longtable}{B{0.12902} B{0.11395} B{0.12902} B{0.17880} B{0.23272} B{0.21649}}\toprule
+超节点卡数 $S$ & 集群节点数 $H$ & 节点内 DP 成员 $q$ & 单节点跨域总量 $V_{\text{out}}$ & 出口随卡数无阻塞同步扩展（步时 / 吞吐） & 出口受限于固定 400 GB/s（步时 / 吞吐） \\\midrule\endhead
+8 卡（标准单机） & 128 座 & 1 组 & 127 GB & 0.939 s / 111.7 万 tok/s & 0.939 s / 111.7 万 tok/s \\
+64 卡超节点 & 16 座 & 8 组 & 120 GB & 0.690 s / 152.0 万 tok/s & 0.939 s / 111.7 万 tok/s \\
+128 卡超节点 & 8 座 & 16 组 & 112 GB & 0.672 s / 156.0 万 tok/s & 0.935 s / 112.2 万 tok/s \\
+256 卡超节点 & 4 座 & 32 组 & 96 GB & 0.663 s / 158.1 万 tok/s & 0.896 s / 117.1 万 tok/s \\
+\bottomrule\end{longtable}\end{BookTable}
+上表与图 7-19 右栏曲线共同揭示出三条核心系统规律：
+
+1. 外部出口带宽必须跟上超节点放大同步，否则超节点扩展难以兑现端到端增速：观察出口固定封顶 \BookCode{400 GB/s} 的那一条灰橙底线，在 \BookCode{64} 卡规模时，若照旧用分层归约会把 \BookCode{8} 个成员全部压往固定 \BookCode{400 GB/s} 窄口导致总传输延拖为 \BookCode{31.1 + 300.0 = 331.1 ms}，耗时反而超过不经本地合并直接连环的 \BookCode{317.7 ms}（表中已为其切换回较快的连续环）。把单座机箱做大绝不自动变宽机外出口，不伴随全网卡足额接入无阻塞交换网，多出来的本地超高速互连域几乎拿不到额外跨节点总提速。
+
+2. 高速域扩张的收益存在快速递减拐点：只有在出口随之放宽的前提下，从 \BookCode{8} 卡升级到 \BookCode{64} 卡才让跨机梯度耗时从拖累全步近 \BookCode{1/3}（\BookCode{0.318 s}）大幅降至仅剩 \BookCode{69 ms}，带来约 \BookCode{36\%} 的总吞吐提升（\BookCode{111.7} 涨为 \BookCode{152.0} 万 tok/s）。可再往上由 \BookCode{128} 卡推进到 \BookCode{256} 卡时，因为纯计算与 TP 内耗早已占据全步时间的 \BookCode{86\%}，总吞吐仅微弱提升 \BookCode{1.3\%}；倘若此时将单卡内连升级为第五代 \BookCode{NVLink}（单向加倍至 \BookCode{900 GB/s}），\BookCode{128} 卡节点吞吐才能跃上 \BookCode{170.9 万 tok/s}（步长降至 \BookCode{0.614 s}）。记住，这部分收益源于物理机内连换代，而非超节点规模扩大本身。
+
+3. 拥有大高速域后切忌盲目放大并行度，且务必把故障恢复损耗算清进总账：既然手里握有足足 \BookCode{128} 卡全互联超域，把 \BookCode{TP} 扩大到 \BookCode{TP16}、\BookCode{TP32} 甚至 \BookCode{TP64} 是否更好？保持同样全局工作量重新推演，\BookCode{TP8 / TP16 / TP32 / TP64} 对应的全步耗时分别为 \BookCode{0.672 s / 0.753 s / 0.942 s / 1.333 s}，最初的 \BookCode{TP8} 保持最短耗时。原因十分明确：切越大张量并行，层间每一步前反向必须同步转发的激活次数与总额越多，由此显著上升的激活同步开销超过了梯度节省的收益（更不用说超过 \BookCode{8} 个 KV 头后需要复制 KV 所引入的多余显存开销）。最后算上工业生产不可避免的故障中断与检查点（Checkpoint）恢复总账：设每隔 $I$ 秒正常计算暂停 $C$ 秒保存断点，集群卡故障中断率 $\lambda$，一旦出事平均拉回重载恢复时间 $R$，一阶有效开销比例 $\epsilon$ 及折后真实有效吞吐 $\Theta_{\text{effective}}$ 估算公式为：
+
+\[ \epsilon \approx \frac{C}{I} + \lambda \left(\frac{I}{2} + R\right), \qquad \Theta_{\text{effective}} \approx \frac{\Theta}{1 + \epsilon} \]
+引入 Meta 千卡级研究集群实测可靠性参数（\BookCode{1,024} 卡大作业平均 \BookCode{7.9 小时}遭遇 \BookCode{1} 次致命故障中断，约合单卡每 \BookCode{337} 天发生一次故障，且该集群口径已囊括机柜交换等公用基础设施损毁率，第 10 章沿用分析），定为每计算 $I = 600\text{ s}$ 暂停 $C = 10\text{ s}$ 打断点，每逢出故障另设固定调度重建耗时 \BookCode{60 s} 加受影响单座超节点每张卡通过单向 \BookCode{64 GB/s} 的 \BookCode{PCIe Gen5 x16} 拉回 \BookCode{64 GB} 全量状态。核算结果显示：\BookCode{128} 卡节点恢复需耗 \BookCode{188 s}（折损率 $\epsilon \approx 3.4\%$），折后净有效吞吐 \BookCode{150.9} 万 tok/s；扩展到 \BookCode{256} 卡超域虽然发生连带重启波及范围加倍令恢复拉长到 \BookCode{316 s}（折损 $\epsilon \approx 3.8\%$），但由于常规加速底数也略高，折算后真实有效进度依然小幅跑在 \BookCode{152.3} 万 tok/s。选型决策时刻必须把正常加速比、故障域波及系数和检查点重装开销并列在同一个平面上评估。
+
+\subsection{部署与常见误区}
+在大规模集群交付验收时，不能停留在 \BookCode{InfiniBand}、\BookCode{RoCE} 和 \BookCode{UB} 协议名称的表面对比，而应结合“大块高吞吐训练 vs 小报文高频推理 vs 长流恢复”的载荷特征，依照本章建立的三重分析链条对齐检查：物理连线和接口复用模式决定实际出入口带宽（例如在诸如昇腾 \BookCode{Ascend 950} 芯片中，\BookCode{UBoE} 与 \BookCode{UB Link} 高速端口在芯片底层其实共享了同一组 \BookCode{SerDes} 物理信道池，工程上必须依照明确指定的端口模式拆分计算双向各分得了多少有效带宽，切忌将复用信道重复相加）；请求在途槽位与处理发射能力决定流水线是否空转；同步原语依赖边界、错峰与虚拟通道决定了复杂共享场景下是否出现尾延迟拖累或循环堵塞。再照应工业实测日志：同样是用非原位独立双缓冲执行高达 \BookCode{16 GiB} 巨型张量 \BookCode{AllReduce}，将集群从双机 \BookCode{16} 卡扩为四机 \BookCode{32} 卡后，耗时由 \BookCode{68.7 ms} 攀升为 \BookCode{91.0 ms}（因为节点加倍带来了成倍延长的协作跨度与多段调度轮转代价）。
+
+\BookUnnumberedSection{常见误区与排雷}
+1. \textbf{误区一：只要各方案每张卡逻辑上发出的总字节一样，通信耗时就一定完全一样。}
+
+定量排雷：在 \BookCode{16} 卡 \BookCode{192 MiB} 梯度归约（例题 7-2）里，连续环、交错环、分层归约三者每位参与者逻辑总发送量全部一模一样（各 \BookCode{360 MiB}，全群共 \BookCode{5,760 MiB}）。可实际跑出的时间却相差近 \BookCode{6} 倍（\BookCode{7.6 ms} 对 \BookCode{7.6 ms} 对 \BookCode{1.3 ms}）。根本分水岭不在逻辑总数，而在字节实际经过了哪段低速硬件（分别是 \BookCode{720 MiB} 集中在 \BookCode{2} 张网卡、\BookCode{5,760 MiB} 铺在全网卡、\BookCode{384 MiB} 均匀分布进 \BookCode{8} 条独立 Rail 并行）。
+
+2. \textbf{误区二：跨层或全局监控显示网络平均利用率极低，集群就绝不会突发排队丢包。}
+
+定量排雷：在两个各自占比仅两成的周期性作业算例（例题 7-5）中，长周期链路平均负载甚至不到总容量的 \BookCode{40\%}（\BookCode{20 GB/s} 对比 \BookCode{50 GB/s}）。可但凡两者的突发发送窗口重合同行了 \BookCode{20 ms}，就会在出口上累积出整整 \BookCode{1 GB} 的滞留队列（而在常见 \BookCode{512 KiB} 小缓存上只需要区区 \BookCode{10.5 \ensuremath{\mu}s} 重合就将当场溢流）。网络队列只受短时瞬态到达率与反馈速度差支配，绝不能按长周期平均值计算缓冲需求。
+
+3. \textbf{误区三：先不管条件提前预读数据，只要把结果严格按通知先后的顺序交给程序，就能保证读到正确新值。}
+
+定量排雷：在 7.4.3 节时间线反例里，消费者提前于 \BookCode{1 \ensuremath{\mu}s} 从总线上先取走旧值 \BookCode{0}，等 \BookCode{2 \ensuremath{\mu}s} 生产者写进新值 \BookCode{1}、\BookCode{3 \ensuremath{\mu}s} 刷亮通知标志、\BookCode{4 \ensuremath{\mu}s} 检查通告后，直到 \BookCode{5 \ensuremath{\mu}s} 才把值传给计算函数。延迟返回动作只会改变应用界面看见结果的表象，改变不了早在 \BookCode{1 \ensuremath{\mu}s} 物理读总线的那个瞬间已经读到旧值的既成事实。真正保证正确的强制边必须限定在实际读内存之前，若要预读就必须建立 \BookCode{6 \ensuremath{\mu}s} 冲突检查与重读保底机制。
+
+4. \textbf{误区四：一旦遇到发包速率上不去或阻塞，盲目翻倍硬件并发缓冲槽位即可恢复高吞吐。}
+
+定量排雷：如第 7.3.4 节算例 \BookCode{256 B} 交易揭示的：从 \BookCode{128} 槽位补齐到 \BookCode{391} 甚至 \BookCode{1,000} 个槽位后，吞吐反而停滞在 \BookCode{13.7 GB/s}（因为发送方本身按每 \BookCode{18.63 ns} 只能建发一包的硬件节拍已经到达上限）；而在第 7.4.4 节把窗口翻倍成 \BookCode{16} 槽位后，尽管蓝色网络发包提前至 \BookCode{20 \ensuremath{\mu}s} 完成，但下游每 \BookCode{20 \ensuremath{\mu}s} 只能释放 \BookCode{4} 项完成通知的卡顿限制仍把整组槽位释放末期拖在 \BookCode{80 \ensuremath{\mu}s}（持续吞吐限定在 \BookCode{1.64 GB/s}），单纯扩槽仅仅能接住瞬时波峰脉冲，稳态高吞吐全仰赖后台释放速率或大载荷合包。
+
+5. \textbf{误区五：网络算法将通信压缩了 5 倍甚至 80\%，整套训练单步速度也能等幅加速几倍。}
+
+定量排雷：在例题 7-6 的全串行算例里，即便把分层归约缩减出 \BookCode{83\%} 的网络时间（\BookCode{7.6 ms} 降至 \BookCode{1.3 ms}），放到 \BookCode{20 ms} 计算 + \BookCode{2 ms} 更新的完整训练步里总提速也只兑现约 \BookCode{21\%}（\BookCode{29.6 -> 23.3 ms}）；并且一经配合良好计算掩蔽重叠进 \BookCode{17 ms} 后，只要通信收在 \BookCode{20 ms} 关门点以内，它甚至直接从总时长公式里隐身（\BookCode{22.0 ms} 定型），继续压缩网络耗时将无法带来额外的总步加速。
+
+\BookUnnumberedSection{本章小结}
+本章沿着数据真正跨出单一机柜与超节点边界的物理之旅，把前面单机内部建立的数量级核算工具全面拓展到了大型交换网与多节点协同之上：先通过跨机割集与 Clos 超售比认清了标准网卡相较片内互联高达 \BookCode{9} 倍的带宽陡崖与脊层缩水代价；接着分别依靠分层归约削减跨边界流量、依靠多轨拓扑与对齐配对消除不必要的脊层绕行与哈希碰撞、借助借道空闲网卡化解极值热点；随后沉入芯片总线底层，拆解了 \BookCode{64 B} 跨机读因跨界 PCIe 穿越耗掉的 \BookCode{74\%} 延迟开销，并依 \BookCode{BDP}、发射周期 $\delta$ 与 \BookCode{Posted/Non-Posted} 标签机制建立了满载吞吐边界，同时以“状态分层共享（\BookCode{Jetty}）+ 精准依赖松绑 + \BookCode{PFC} 与 \BookCode{DCQCN} 两级防御 + 虚拟通道（\BookCode{VC}）破循环”彻底封堵了大规模连接溢出、数据误覆与网状死锁；最后通过将千卡超节点缩扩、多相重叠关键路径及故障恢复一并纳入大局算账，看清不同通信优化到底何时才能转化为模型真切可见的端到端提速。
+
+截至第 7 章为止，我们已经完整打通了由最底层的算子访存与微架构调度（第 4–5 章）、单超节点协同并行切分（第 6 章），一路向上至千卡集群物理数据中心高速互联网络底盘（第 7 章）的整座算力基础工程基座。但基础设施自身运转稳当并不等于就能直接兑现理想的线上商业 SLA 收益：在真实的线上推理集群内部，请求长度随机参差、提示词前缀大量重复、首字延迟（TTFT）与字间平滑度（TPOT）指标相互制约、大量显存还在不断碎片化浪费，即便底层芯片、内核算子与互联网卡全数定型不变，仅从系统调度层着手究竟还有多大的挖潜余地？在接下来的 [\href{第 8 章：硬件和底层算子都定型了，单实例吞吐还能翻多少倍？深入推理系统优化.md) 中，我们将把底座拉回单推理节点系统调度与显存编排层面，看连续批处理、分页 KV（PagedAttention）、前缀树复用与投机解码如何成倍提升推理系统的真实产能}{ 8 章：硬件和底层算子都定型了，单实例吞吐还能翻多少倍？深入推理系统优化}
+

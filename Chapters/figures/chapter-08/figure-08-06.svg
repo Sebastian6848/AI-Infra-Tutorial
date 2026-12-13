@@ -1,0 +1,78 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 450" width="1140" height="450">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340" y="19" font-size="11.5" font-weight="700" text-anchor="middle">写时复制 (CoW)、12 GiB 共享扩容与异步双条件安全释放</text>
+<rect x="14" y="30" width="320" height="126" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="174.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">1. 写时复制：满块共享 + 尾块分叉拷贝</text>
+
+<rect x="26" y="60" width="90" height="28" rx="4" fill="#259b72" fill-opacity="0.16" stroke="#259b72"/>
+<text x="71" y="77" font-size="7.8" font-weight="700" text-anchor="middle">满前缀块 (ref=2)</text>
+<rect x="130" y="60" width="84" height="28" rx="4" fill="#dd963d" fill-opacity="0.14" stroke="#dd963d"/>
+<text x="172" y="77" font-size="7.8" text-anchor="middle">尾块 [a,b,c,_]</text>
+<rect x="234" y="54" width="88" height="24" rx="4" fill="#4385d2" fill-opacity="0.14" stroke="#4385d2"/>
+<text x="278" y="69" font-size="7.8" text-anchor="middle">A: [a,b,c,x]</text>
+<rect x="234" y="88" width="88" height="24" rx="4" fill="#9174c4" fill-opacity="0.14" stroke="#9174c4"/>
+<text x="278" y="103" font-size="7.8" text-anchor="middle">B: [a,b,c,y]</text>
+<path d="M 116 74 H 128" stroke="#152a39" marker-end="url(#arr-k)"/>
+<path d="M 214 68 L 232 66" stroke="#4385d2" marker-end="url(#arr-b)"/>
+<path d="M 214 80 L 232 100" stroke="#9174c4" marker-end="url(#arr-p)"/>
+<text x="174" y="140" font-size="8.0" font-weight="700" text-anchor="middle" fill="#259b72">4 分支实测：416 -&gt; 131 块 (-69%)</text>
+<rect x="14" y="166" width="320" height="90" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="174.0" y="183" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">2. 16 条 8K 并发扩容 (10 -&gt; 35 条) 与抢占</text>
+
+<text x="22" y="198" font-size="7.8">独立16条:</text>
+<rect x="86" y="188" width="186" height="14" rx="2" fill="#d1495b" fill-opacity="0.24" stroke="#d1495b"/>
+<text x="277" y="198" font-size="7.6" font-weight="700" fill="#d1495b">18.56 GiB</text>
+<text x="22" y="220" font-size="7.8">共享16条:</text>
+<rect x="86" y="210" width="59" height="14" rx="2" fill="#259b72" fill-opacity="0.28" stroke="#259b72"/>
+<line x1="206" y1="184" x2="206" y2="230" stroke="#d1495b" stroke-width="1.3" stroke-dasharray="3 2"/>
+<rect x="148" y="210" width="90" height="13" rx="2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="150" y="220" font-size="7.6" font-weight="700" fill="#259b72">5.91 GiB (可容35)</text>
+<text x="248" y="242" font-size="7.5" text-anchor="middle" fill="#d1495b">红线: 12 GiB</text>
+<text x="22" y="242" font-size="7.5" fill="#64748b">1G池抢占+1,805 tok | 2G零重算</text>
+<rect x="346" y="30" width="320" height="226" rx="6" fill="#9174c4" fill-opacity="0.03" stroke="#9174c4" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="506.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">3. 引用计数门控与异步取消双轨道窗口</text>
+
+<rect x="360" y="58" width="84" height="24" rx="3" fill="#ffffff" stroke="#4385d2"/>
+<text x="402" y="73" font-size="7.6" text-anchor="middle">A,B共享 ref=2</text>
+<rect x="462" y="58" width="84" height="24" rx="3" fill="#ffffff" stroke="#dd963d"/>
+<text x="504" y="73" font-size="7.6" text-anchor="middle">A 退出 ref=1</text>
+<rect x="564" y="58" width="88" height="24" rx="3" fill="#ffffff" stroke="#259b72"/>
+<text x="608" y="73" font-size="7.6" text-anchor="middle">B 退出 ref=0</text>
+<path d="M 444 70 H 460" stroke="#152a39" marker-end="url(#arr-k)"/>
+<path d="M 546 70 H 562" stroke="#152a39" marker-end="url(#arr-k)"/>
+<rect x="364" y="96" width="112" height="22" rx="3" fill="#4385d2" fill-opacity="0.12" stroke="#4385d2"/>
+<text x="420" y="110" font-size="7.8" text-anchor="middle">条件1: ref == 0</text>
+<rect x="364" y="124" width="112" height="22" rx="3" fill="#dd963d" fill-opacity="0.12" stroke="#dd963d"/>
+<text x="420" y="138" font-size="7.8" text-anchor="middle">条件2: 核全部退尽</text>
+<rect x="502" y="108" width="44" height="26" rx="4" fill="#9174c4" fill-opacity="0.18" stroke="#9174c4"/>
+<text x="524" y="124" font-size="8.2" font-weight="700" text-anchor="middle">AND</text>
+<rect x="570" y="108" width="82" height="26" rx="4" fill="#259b72" fill-opacity="0.22" stroke="#259b72"/>
+<text x="611" y="124" font-size="7.8" font-weight="700" text-anchor="middle">归还自由池</text>
+<path d="M 476 107 L 500 116" stroke="#152a39" marker-end="url(#arr-k)"/>
+<path d="M 476 135 L 500 126" stroke="#152a39" marker-end="url(#arr-k)"/>
+<path d="M 546 121 H 568" stroke="#259b72" stroke-width="1.4" marker-end="url(#arr-g)"/>
+<text x="506" y="166" font-size="8.0" font-weight="700" text-anchor="middle">异步取消两轨道 (1.6 ms 返回 vs 31 ms 排空)</text>
+<text x="418" y="186" font-size="7.6" text-anchor="end">CPU API</text>
+<rect x="426" y="176" width="11" height="14" rx="1.5" fill="#4385d2" fill-opacity="0.80"/>
+<text x="442" y="186" font-size="7.6" fill="#4385d2">1.6 ms 同步返回</text>
+<text x="418" y="210" font-size="7.6" text-anchor="end">GPU Stream</text>
+<rect x="426" y="200" width="207.2" height="14" rx="2" fill="#d1495b" fill-opacity="0.16" stroke="#d1495b"/>
+<text x="529.6" y="210" font-size="7.6" font-weight="700" text-anchor="middle" fill="#d1495b">禁止覆写 (读取中)</text>
+<text x="617.2" y="226" font-size="7.6" text-anchor="middle" fill="#259b72">31 ms 释放 104 块</text>
+<line x1="426" y1="234" x2="637.2" y2="234" stroke="#152a39" stroke-width="1"/>
+<text x="426.0" y="246" font-size="7.6" text-anchor="middle" fill="#64748b">0ms</text>
+<text x="492.0" y="246" font-size="7.6" text-anchor="middle" fill="#64748b">10ms</text>
+<text x="558.0" y="246" font-size="7.6" text-anchor="middle" fill="#64748b">20ms</text>
+<text x="624.0" y="246" font-size="7.6" text-anchor="middle" fill="#64748b">30ms</text>
+</g>
+</svg>

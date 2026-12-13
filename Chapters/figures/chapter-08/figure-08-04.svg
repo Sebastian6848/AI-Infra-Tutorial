@@ -1,0 +1,111 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 430" width="1140" height="430">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340" y="19" font-size="11.5" font-weight="700" text-anchor="middle">分块注意力配对增长几何与 Token 预算 / CUDA Graph 分桶权衡</text>
+<rect x="14" y="30" width="332" height="214" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="180.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">1. 因果配对 N_pair = ch + c(c+1)/2 与权重重读</text>
+
+<text x="30" y="64" font-size="8.0" font-weight="700">首块 h=0, c=4: 10 格</text>
+<rect x="34" y="70" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="34" y="82" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="46" y="82" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="34" y="94" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="46" y="94" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="58" y="94" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="34" y="106" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="46" y="106" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="58" y="106" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="70" y="106" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<text x="90" y="92" font-size="7.8" fill="#64748b">c=512: 131K 对</text>
+<text x="90" y="106" font-size="7.8" font-weight="700" fill="#259b72">中位 25.3 ms (1x)</text>
+<text x="190" y="64" font-size="8.0" font-weight="700">末块 h=8, c=4: 32 + 10 格</text>
+<rect x="186" y="70" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="198" y="70" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="210" y="70" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="222" y="70" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="234" y="70" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="246" y="70" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="258" y="70" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="270" y="70" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="282" y="70" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="186" y="82" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="198" y="82" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="210" y="82" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="222" y="82" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="234" y="82" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="246" y="82" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="258" y="82" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="270" y="82" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="282" y="82" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="294" y="82" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="186" y="94" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="198" y="94" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="210" y="94" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="222" y="94" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="234" y="94" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="246" y="94" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="258" y="94" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="270" y="94" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="282" y="94" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="294" y="94" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="306" y="94" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="186" y="106" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="198" y="106" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="210" y="106" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="222" y="106" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="234" y="106" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="246" y="106" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="258" y="106" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="270" y="106" width="11" height="11" rx="1.5" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.7"/>
+<rect x="282" y="106" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="294" y="106" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="306" y="106" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<rect x="318" y="106" width="11" height="11" rx="1.5" fill="#259b72" fill-opacity="0.30" stroke="#259b72" stroke-width="0.8"/>
+<text x="234" y="130" font-size="7.6" text-anchor="middle" fill="#4385d2">历史 ch (随 h 增长)</text>
+<text x="306" y="130" font-size="7.6" text-anchor="middle" fill="#259b72">c(c+1)/2</text>
+<text x="252" y="144" font-size="7.5" font-weight="700" text-anchor="middle" fill="#d1495b">c=512, h=7680: 4.06M对 (31x) -&gt; 35.1ms</text>
+<rect x="26" y="156" width="308" height="78" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="180" y="172" font-size="8.2" font-weight="700" text-anchor="middle">256 token 切块导致的单层 FFN 重读代价</text>
+<text x="34" y="194" font-size="7.8">1 x 256:</text>
+<rect x="86" y="184" width="110" height="14" rx="2" fill="#259b72" fill-opacity="0.25" stroke="#259b72"/>
+<text x="141" y="194" font-size="7.6" text-anchor="middle">读 1 次 = 288 MiB</text>
+<text x="34" y="218" font-size="7.8">2 x 128:</text>
+<rect x="86" y="208" width="102" height="14" rx="2" fill="#d1495b" fill-opacity="0.20" stroke="#d1495b"/>
+<rect x="192" y="208" width="102" height="14" rx="2" fill="#d1495b" fill-opacity="0.20" stroke="#d1495b"/>
+<rect x="140" y="209" width="102" height="12" rx="2" fill="#ffffff" fill-opacity="0.88"/>
+<text x="191" y="218" font-size="7.6" font-weight="700" text-anchor="middle" fill="#d1495b">读 2 次 = 576 MiB (翻倍)</text>
+<rect x="358" y="30" width="308" height="214" rx="6" fill="#dd963d" fill-opacity="0.03" stroke="#dd963d" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="512.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">2. CUDA Graph 分桶对齐与 Budget 权衡</text>
+
+<rect x="370" y="54" width="284" height="62" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="512" y="68" font-size="8.0" font-weight="700" text-anchor="middle">静态图分桶 (16 行图 vs 32 行图)</text>
+<text x="378" y="86" font-size="7.8">16 行:</text>
+<rect x="416" y="76" width="96" height="13" rx="2" fill="#259b72" fill-opacity="0.25" stroke="#259b72"/>
+<text x="464" y="86" font-size="7.6" text-anchor="middle">16 有效 (16桶)</text>
+<text x="378" y="106" font-size="7.8">17 行:</text>
+<rect x="416" y="96" width="102" height="13" rx="2" fill="#4385d2" fill-opacity="0.25" stroke="#4385d2"/>
+<rect x="520" y="96" width="90" height="13" rx="2" fill="#dd963d" fill-opacity="0.22" stroke="#dd963d" stroke-dasharray="3 2"/>
+<text x="565" y="106" font-size="7.6" text-anchor="middle" fill="#dd963d">+15 填充 (32桶)</text>
+<text x="512" y="135" font-size="8.2" font-weight="700" text-anchor="middle">六请求 80ms 间隔实测对比 (Budget 512 vs 8192)</text>
+<text x="370" y="158" font-size="7.8" font-weight="700" fill="#4385d2">Budget 512:</text>
+<rect x="446" y="148" width="118" height="13" rx="2" fill="#dd963d" fill-opacity="0.26" stroke="#dd963d"/>
+<text x="569" y="158" font-size="7.6" fill="#dd963d">排队 149 ms</text>
+<rect x="446" y="165" width="26" height="13" rx="2" fill="#259b72" fill-opacity="0.30" stroke="#259b72"/>
+<text x="477" y="175" font-size="7.6" font-weight="700" fill="#259b72">Max ITL 32 ms</text>
+<text x="370" y="200" font-size="7.8" font-weight="700" fill="#d1495b">Budget 8192:</text>
+<rect x="446" y="190" width="4" height="13" rx="1" fill="#dd963d"/>
+<text x="456" y="200" font-size="7.6" fill="#259b72">排队 &lt; 0.1 ms</text>
+<rect x="446" y="207" width="146" height="13" rx="2" fill="#d1495b" fill-opacity="0.24" stroke="#d1495b"/>
+<text x="597" y="217" font-size="7.6" font-weight="700" fill="#d1495b">Max ITL 183 ms</text>
+<text x="512" y="236" font-size="7.8" text-anchor="middle" fill="#64748b">需从 Max ITL 反推 iter_max，再按 h 定块长</text>
+</g>
+</svg>

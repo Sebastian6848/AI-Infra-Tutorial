@@ -1,0 +1,142 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 486" width="1140" height="486"><defs>
+<marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39" fill-opacity="0.72"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+</defs><g transform="scale(1.6285714285714286)">
+<text x="350" y="21" font-size="11.6" font-weight="bold" text-anchor="middle" fill="#152a39">负载类型切换与千卡超节点扩展：小包降启动 vs 大梯度扩带宽与 1024 卡选型</text>
+<rect x="14" y="34" width="320" height="254" rx="7" fill="#ffffff" stroke="#7f8c98" stroke-opacity="0.45"/>
+<text x="174" y="53" font-size="9.2" font-weight="bold" text-anchor="middle" fill="#152a39">1. 八卡环 AllReduce：1.91 MiB 拐点两侧优劣反转</text>
+<line x1="62" y1="244" x2="314" y2="244" stroke="#152a39" stroke-width="1"/>
+<line x1="62" y1="244" x2="62" y2="78" stroke="#152a39" stroke-width="1"/>
+<line x1="62" y1="231.2" x2="314" y2="231.2" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/>
+<text x="58" y="234.2" font-size="7.6" text-anchor="end" fill="#64748b">30</text>
+<line x1="62" y1="193.5" x2="314" y2="193.5" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/>
+<text x="58" y="196.5" font-size="7.6" text-anchor="end" fill="#64748b">100</text>
+<line x1="62" y1="159.0" x2="314" y2="159.0" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/>
+<text x="58" y="162.0" font-size="7.6" text-anchor="end" fill="#64748b">300</text>
+<line x1="62" y1="121.3" x2="314" y2="121.3" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/>
+<text x="58" y="124.3" font-size="7.6" text-anchor="end" fill="#64748b">1ms</text>
+<line x1="62" y1="86.9" x2="314" y2="86.9" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/>
+<text x="58" y="89.9" font-size="7.6" text-anchor="end" fill="#64748b">3ms</text>
+<text x="26" y="160" font-size="7.6" text-anchor="middle" transform="rotate(-90 26 160)" fill="#152a39">归约耗时</text>
+<text x="62.0" y="255" font-size="7.6" text-anchor="middle" fill="#64748b">1K</text>
+<text x="112.4" y="255" font-size="7.6" text-anchor="middle" fill="#64748b">10K</text>
+<text x="162.8" y="255" font-size="7.6" text-anchor="middle" fill="#64748b">100K</text>
+<text x="228.4" y="255" font-size="7.6" text-anchor="middle" fill="#64748b">2M</text>
+<text x="263.6" y="255" font-size="7.6" text-anchor="middle" fill="#64748b">10M</text>
+<text x="314.0" y="255" font-size="7.6" text-anchor="middle" fill="#64748b">100M</text>
+<text x="188.0" y="274" font-size="7.6" text-anchor="middle" fill="#152a39">每卡输入张量 M (bytes)</text>
+<polyline points="62.0,204.6 69.2,204.6 76.4,204.6 83.6,204.6 90.8,204.6 98.0,204.6 105.2,204.5 112.4,204.5 119.6,204.4 126.8,204.4 134.0,204.2 141.2,204.1 148.4,203.9 155.6,203.6 162.8,203.1 170.0,202.6 177.2,201.8 184.4,200.7 191.6,199.3 198.8,197.4 206.0,195.0 213.2,191.9 220.4,188.1 227.6,183.5 234.8,178.0 242.0,171.7 249.2,164.6 256.4,156.8 263.6,148.5 270.8,139.7 278.0,130.5 285.2,121.0 292.4,111.3 299.6,101.5 306.8,91.5 314.0,81.4" fill="none" stroke="#7f8c98" stroke-width="1.9"/>
+<polyline points="62.0,204.7 69.2,204.7 76.4,204.6 83.6,204.6 90.8,204.6 98.0,204.6 105.2,204.6 112.4,204.6 119.6,204.6 126.8,204.6 134.0,204.5 141.2,204.5 148.4,204.4 155.6,204.3 162.8,204.1 170.0,203.9 177.2,203.7 184.4,203.3 191.6,202.8 198.8,202.1 206.0,201.1 213.2,199.8 220.4,198.1 227.6,195.9 234.8,193.1 242.0,189.5 249.2,185.2 256.4,180.0 263.6,173.9 270.8,167.1 278.0,159.5 285.2,151.4 292.4,142.7 299.6,133.7 306.8,124.3 314.0,114.6" fill="none" stroke="#259b72" stroke-width="2.1"/>
+<polyline points="62.0,233.3 69.2,233.3 76.4,233.3 83.6,233.3 90.8,233.2 98.0,233.2 105.2,233.1 112.4,233.0 119.6,232.8 126.8,232.6 134.0,232.3 141.2,232.0 148.4,231.4 155.6,230.7 162.8,229.7 170.0,228.4 177.2,226.6 184.4,224.3 191.6,221.4 198.8,217.7 206.0,213.3 213.2,208.0 220.4,201.8 227.6,194.9 234.8,187.3 242.0,179.0 249.2,170.3 256.4,161.2 263.6,151.8 270.8,142.1 278.0,132.3 285.2,122.4 292.4,112.3 299.6,102.2 306.8,92.0 314.0,81.8" fill="none" stroke="#dd963d" stroke-width="2.1"/>
+<line x1="228.4" y1="78" x2="228.4" y2="244" stroke="#d1495b" stroke-dasharray="3 2"/>
+<text x="224.4" y="90" font-size="7.6" font-weight="bold" text-anchor="end" fill="#d1495b">拐点 ≈1.91 MiB</text>
+<text x="72" y="219.9" font-size="7.6" font-weight="bold" fill="#dd963d">降启动 5→2 μs (-60%)</text>
+<text x="322" y="180" font-size="7.6" font-weight="bold" text-anchor="end" fill="#259b72">3x 带宽 ≥8M 有效</text>
+<rect x="346" y="34" width="340" height="106" rx="7" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.45"/>
+<text x="516" y="51" font-size="9.0" font-weight="bold" text-anchor="middle" fill="#4385d2">2. 1024 卡作业的 64 卡超节点内部二维协调</text>
+<rect x="382" y="60" width="22" height="11" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#d1495b" stroke-width="1.2"/>
+<text x="393" y="68" font-size="7.6" text-anchor="middle">0</text>
+<rect x="408" y="60" width="22" height="11" rx="2" fill="#4385d2" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="419" y="68" font-size="7.6" text-anchor="middle">1</text>
+<rect x="434" y="60" width="22" height="11" rx="2" fill="#4385d2" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="445" y="68" font-size="7.6" text-anchor="middle">2</text>
+<rect x="460" y="60" width="22" height="11" rx="2" fill="#4385d2" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="471" y="68" font-size="7.6" text-anchor="middle">3</text>
+<rect x="486" y="60" width="22" height="11" rx="2" fill="#4385d2" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="497" y="68" font-size="7.6" text-anchor="middle">4</text>
+<rect x="512" y="60" width="22" height="11" rx="2" fill="#4385d2" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="523" y="68" font-size="7.6" text-anchor="middle">5</text>
+<rect x="538" y="60" width="22" height="11" rx="2" fill="#4385d2" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="549" y="68" font-size="7.6" text-anchor="middle">6</text>
+<rect x="564" y="60" width="22" height="11" rx="2" fill="#4385d2" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="575" y="68" font-size="7.6" text-anchor="middle">7</text>
+<rect x="382" y="75" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#d1495b" stroke-width="1.2"/>
+<text x="393" y="83" font-size="7.6" text-anchor="middle">8</text>
+<rect x="408" y="75" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="419" y="83" font-size="7.6" text-anchor="middle">9</text>
+<rect x="434" y="75" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="445" y="83" font-size="7.6" text-anchor="middle">10</text>
+<rect x="460" y="75" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="471" y="83" font-size="7.6" text-anchor="middle">11</text>
+<rect x="486" y="75" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="497" y="83" font-size="7.6" text-anchor="middle">12</text>
+<rect x="512" y="75" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="523" y="83" font-size="7.6" text-anchor="middle">13</text>
+<rect x="538" y="75" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="549" y="83" font-size="7.6" text-anchor="middle">14</text>
+<rect x="564" y="75" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="575" y="83" font-size="7.6" text-anchor="middle">15</text>
+<rect x="382" y="90" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#d1495b" stroke-width="1.2"/>
+<text x="393" y="98" font-size="7.6" text-anchor="middle">16</text>
+<rect x="408" y="90" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="419" y="98" font-size="7.6" text-anchor="middle">17</text>
+<rect x="434" y="90" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="445" y="98" font-size="7.6" text-anchor="middle">18</text>
+<rect x="460" y="90" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="471" y="98" font-size="7.6" text-anchor="middle">19</text>
+<rect x="486" y="90" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="497" y="98" font-size="7.6" text-anchor="middle">20</text>
+<rect x="512" y="90" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="523" y="98" font-size="7.6" text-anchor="middle">21</text>
+<rect x="538" y="90" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="549" y="98" font-size="7.6" text-anchor="middle">22</text>
+<rect x="564" y="90" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="575" y="98" font-size="7.6" text-anchor="middle">23</text>
+<rect x="382" y="105" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#d1495b" stroke-width="1.2"/>
+<text x="393" y="113" font-size="7.6" text-anchor="middle">24</text>
+<rect x="408" y="105" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="419" y="113" font-size="7.6" text-anchor="middle">25</text>
+<rect x="434" y="105" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="445" y="113" font-size="7.6" text-anchor="middle">26</text>
+<rect x="460" y="105" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="471" y="113" font-size="7.6" text-anchor="middle">27</text>
+<rect x="486" y="105" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="497" y="113" font-size="7.6" text-anchor="middle">28</text>
+<rect x="512" y="105" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="523" y="113" font-size="7.6" text-anchor="middle">29</text>
+<rect x="538" y="105" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="549" y="113" font-size="7.6" text-anchor="middle">30</text>
+<rect x="564" y="105" width="22" height="11" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#7f8c98" stroke-width="0.6"/>
+<text x="575" y="113" font-size="7.6" text-anchor="middle">31</text>
+<text x="596" y="76" font-size="7.6" font-weight="bold" fill="#4385d2">行: TP8 模型组</text>
+<text x="596" y="92" font-size="7.6" font-weight="bold" fill="#d1495b">列: 同坐标 DP 成员</text>
+<text x="596" y="108" font-size="7.6" fill="#64748b">先列内 RS 再跨域 AR</text>
+<text x="516" y="131" font-size="7.6" text-anchor="middle" fill="#152a39">外发仅微降：8 卡 127 GB → 64 卡 120 GB → 128 卡 112 GB</text>
+<rect x="346" y="148" width="340" height="140" rx="7" fill="#ffffff" stroke="#7f8c98" stroke-opacity="0.45"/>
+<text x="516" y="165" font-size="9.0" font-weight="bold" text-anchor="middle" fill="#152a39">3. 固定 1024 卡：有效吞吐随超节点规模变化（万 token/s）</text>
+<line x1="390" y1="260" x2="666" y2="260" stroke="#152a39" stroke-width="1"/>
+<line x1="390" y1="260" x2="390" y2="180" stroke="#152a39" stroke-width="1"/>
+<line x1="390" y1="251.6" x2="666" y2="251.6" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/>
+<text x="386" y="254.6" font-size="7.6" text-anchor="end" fill="#64748b">100</text>
+<line x1="390" y1="217.9" x2="666" y2="217.9" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/>
+<text x="386" y="220.9" font-size="7.6" text-anchor="end" fill="#64748b">140</text>
+<line x1="390" y1="184.2" x2="666" y2="184.2" stroke="#7f8c98" stroke-opacity="0.2" stroke-width="0.8"/>
+<text x="386" y="187.2" font-size="7.6" text-anchor="end" fill="#64748b">180</text>
+<text x="412" y="271" font-size="7.6" text-anchor="middle" fill="#64748b">8 卡</text>
+<circle cx="412" cy="241.7" r="2.8" fill="#dd963d"/>
+<circle cx="412" cy="241.7" r="2.8" fill="#4385d2"/>
+<circle cx="412" cy="237.4" r="2.8" fill="#259b72"/>
+<text x="486" y="271" font-size="7.6" text-anchor="middle" fill="#64748b">64 卡</text>
+<circle cx="486" cy="241.7" r="2.8" fill="#dd963d"/>
+<circle cx="486" cy="207.8" r="2.8" fill="#4385d2"/>
+<circle cx="486" cy="196.3" r="2.8" fill="#259b72"/>
+<text x="560" y="271" font-size="7.6" text-anchor="middle" fill="#64748b">128 卡</text>
+<circle cx="560" cy="241.3" r="2.8" fill="#dd963d"/>
+<circle cx="560" cy="204.4" r="2.8" fill="#4385d2"/>
+<circle cx="560" cy="191.9" r="2.8" fill="#259b72"/>
+<text x="634" y="271" font-size="7.6" text-anchor="middle" fill="#64748b">256 卡</text>
+<circle cx="634" cy="237.2" r="2.8" fill="#dd963d"/>
+<circle cx="634" cy="202.7" r="2.8" fill="#4385d2"/>
+<circle cx="634" cy="189.7" r="2.8" fill="#259b72"/>
+<polyline points="412,241.7 486,241.7 560,241.3 634,237.2" fill="none" stroke="#dd963d" stroke-width="1.8" stroke-dasharray="3 2"/>
+<polyline points="412,241.7 486,207.8 560,204.4 634,202.7" fill="none" stroke="#4385d2" stroke-width="2.1"/>
+<polyline points="412,237.4 486,196.3 560,191.9 634,189.7" fill="none" stroke="#259b72" stroke-width="1.8"/>
+<text x="560" y="185.9" font-size="7.6" font-weight="bold" fill="#259b72">出口扩展+900G内网 (170.9)</text>
+<text x="560" y="217.4" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#4385d2">出口同步扩展 (+36%)</text>
+<text x="560" y="255.3" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#dd963d">出口封顶 400G（停滞）</text>
+</g></svg>

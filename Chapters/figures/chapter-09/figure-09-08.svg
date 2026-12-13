@@ -1,0 +1,80 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 430" width="1140" height="430">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="18.0" font-size="11.5" font-weight="700" text-anchor="middle" fill="#152a39">Grouped GEMM 矩阵分块补齐、双微批争用与异步汇聚屏障</text>
+<rect x="14" y="28" width="304" height="216" rx="6" fill="#dd963d" fill-opacity="0.03" stroke="#dd963d" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="166.0" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">1. Tile=32 分块补齐几何 (64 行 -&gt; 224/256 行)</text>
+
+<text x="166.0" y="56.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#64748b">虚线高度 = 32 行硬件分块步长 (block_M)</text>
+<rect x="28.0" y="74.0" width="28.0" height="128.0" rx="2" fill="#dd963d" fill-opacity="0.14" stroke="#dd963d" stroke-width="0.9"/>
+<rect x="28.0" y="74.0" width="28.0" height="128.0" rx="2" fill="#4385d2" fill-opacity="0.3" stroke="#4385d2" stroke-width="1.1"/>
+<text x="42.0" y="214.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">E0:32</text>
+<rect x="63.0" y="74.0" width="28.0" height="128.0" rx="2" fill="#dd963d" fill-opacity="0.14" stroke="#dd963d" stroke-width="0.9"/>
+<rect x="63.0" y="138.0" width="28.0" height="64.0" rx="2" fill="#4385d2" fill-opacity="0.3" stroke="#4385d2" stroke-width="1.1"/>
+<text x="77.0" y="214.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">E1:16</text>
+<rect x="98.0" y="74.0" width="28.0" height="128.0" rx="2" fill="#dd963d" fill-opacity="0.14" stroke="#dd963d" stroke-width="0.9"/>
+<rect x="98.0" y="170.0" width="28.0" height="32.0" rx="2" fill="#4385d2" fill-opacity="0.3" stroke="#4385d2" stroke-width="1.1"/>
+<text x="112.0" y="214.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">E2:8</text>
+<rect x="133.0" y="74.0" width="28.0" height="128.0" rx="2" fill="#dd963d" fill-opacity="0.14" stroke="#dd963d" stroke-width="0.9"/>
+<rect x="133.0" y="186.0" width="28.0" height="16.0" rx="2" fill="#4385d2" fill-opacity="0.3" stroke="#4385d2" stroke-width="1.1"/>
+<text x="147.0" y="214.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">E3:4</text>
+<rect x="168.0" y="74.0" width="28.0" height="128.0" rx="2" fill="#dd963d" fill-opacity="0.14" stroke="#dd963d" stroke-width="0.9"/>
+<rect x="168.0" y="194.0" width="28.0" height="8.0" rx="2" fill="#4385d2" fill-opacity="0.3" stroke="#4385d2" stroke-width="1.1"/>
+<text x="182.0" y="214.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">E4:2</text>
+<rect x="203.0" y="74.0" width="28.0" height="128.0" rx="2" fill="#dd963d" fill-opacity="0.14" stroke="#dd963d" stroke-width="0.9"/>
+<rect x="203.0" y="198.0" width="28.0" height="4.0" rx="2" fill="#4385d2" fill-opacity="0.3" stroke="#4385d2" stroke-width="1.1"/>
+<text x="217.0" y="214.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">E5:1</text>
+<rect x="238.0" y="74.0" width="28.0" height="128.0" rx="2" fill="#dd963d" fill-opacity="0.14" stroke="#dd963d" stroke-width="0.9"/>
+<rect x="238.0" y="198.0" width="28.0" height="4.0" rx="2" fill="#4385d2" fill-opacity="0.3" stroke="#4385d2" stroke-width="1.1"/>
+<text x="252.0" y="214.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">E6:1</text>
+<rect x="273.0" y="74.0" width="28.0" height="128.0" rx="2" fill="#d1495b" fill-opacity="0.05" stroke="#d1495b" stroke-width="1.0" stroke-dasharray="3 2"/>
+<text x="287.0" y="214.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">E7:0</text>
+<text x="166.0" y="231.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">有效 64 行 | 非空补齐 224 行 (3.5x) | 全组 256 行 (4.0x)</text>
+<rect x="330" y="28" width="336" height="102" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="498.0" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">2. 双微批流水理论收益 vs HBM 争用回退</text>
+
+<text x="394.0" y="68.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#152a39">串行整批</text>
+<rect x="401.2" y="56.0" width="66.8" height="16.0" rx="2" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="1.0"/>
+<text x="434.6" y="67.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">Disp</text>
+<rect x="470.4" y="56.0" width="29.5" height="16.0" rx="2" fill="#9174c4" fill-opacity="0.24" stroke="#9174c4" stroke-width="1.0"/>
+<text x="485.1" y="67.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">G</text>
+<rect x="502.3" y="56.0" width="66.8" height="16.0" rx="2" fill="#259b72" fill-opacity="0.24" stroke="#259b72" stroke-width="1.0"/>
+<text x="535.7" y="67.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">Comb</text>
+<text x="575.3" y="67.0" font-size="7.5" font-weight="700" fill="#152a39">0.827 ms</text>
+<text x="394.0" y="96.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#259b72">双微批流水</text>
+<rect x="401.2" y="80.0" width="32.2" height="12.0" rx="2" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="435.8" y="80.0" width="13.7" height="12.0" rx="2" fill="#9174c4" fill-opacity="0.24" stroke="#9174c4" stroke-width="0.9"/>
+<rect x="451.8" y="80.0" width="32.2" height="12.0" rx="2" fill="#259b72" fill-opacity="0.24" stroke="#259b72" stroke-width="0.9"/>
+<rect x="435.8" y="95.0" width="32.2" height="12.0" rx="2" fill="#4385d2" fill-opacity="0.18" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="470.4" y="95.0" width="13.7" height="12.0" rx="2" fill="#9174c4" fill-opacity="0.18" stroke="#9174c4" stroke-width="0.9"/>
+<rect x="486.4" y="95.0" width="32.2" height="12.0" rx="2" fill="#259b72" fill-opacity="0.18" stroke="#259b72" stroke-width="0.9"/>
+<text x="524.8" y="102.0" font-size="7.5" font-weight="700" fill="#259b72">0.581 ms (省 0.246)</text>
+<text x="498.0" y="122.0" font-size="7.5" text-anchor="middle" fill="#d1495b">DMA 与 SM 共用 HBM: 争用放慢 49% 即失去收益</text>
+<rect x="330" y="138" width="336" height="106" rx="6" fill="#d1495b" fill-opacity="0.03" stroke="#d1495b" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="498.0" y="154" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">3. 单 Token 双分支异步分叉与慢路径屏障</text>
+
+<text x="392.0" y="174.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#259b72">快分支</text>
+<rect x="399.2" y="162.0" width="59.0" height="18.0" rx="2" fill="#259b72" fill-opacity="0.24" stroke="#259b72" stroke-width="1.0"/>
+<text x="428.7" y="174.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">0.5 ms</text>
+<rect x="460.6" y="162.0" width="108.2" height="18.0" rx="2" fill="#dd963d" fill-opacity="0.1" stroke="#dd963d" stroke-width="1.0" stroke-dasharray="3 2"/>
+<text x="514.7" y="174.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">等待 0.90 ms</text>
+<text x="392.0" y="204.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#d1495b">慢分支</text>
+<rect x="399.2" y="192.0" width="32.0" height="18.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.9"/>
+<rect x="433.6" y="192.0" width="100.8" height="18.0" rx="2" fill="#d1495b" fill-opacity="0.24" stroke="#d1495b" stroke-width="1.0"/>
+<text x="484.0" y="204.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#d1495b">GEMM 拥堵</text>
+<rect x="536.8" y="192.0" width="32.0" height="18.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="0.9"/>
+<line x1="572.0" y1="158" x2="572.0" y2="216" stroke="#d1495b" stroke-width="1.3" stroke-dasharray="3 2"/>
+<rect x="578.0" y="174.0" width="48.0" height="26.0" rx="4" fill="#9174c4" fill-opacity="0.16" stroke="#9174c4" stroke-width="1.1"/>
+<text x="602.0" y="190.0" font-size="7.8" font-weight="700" text-anchor="middle" fill="#9174c4">合流</text>
+<text x="498.0" y="232.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">T_t = max(L_t,e) + T_merge = 1.4 ms + T_merge</text>
+</g>
+</svg>

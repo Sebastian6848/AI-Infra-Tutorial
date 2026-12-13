@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 456" width="1140" height="456">
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39" fill-opacity="0.78"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+</defs><g transform="scale(1.6764705882352942)">
+<text x="340" y="21" font-size="11.6" font-weight="bold" text-anchor="middle" fill="#152a39">超节点内存池：跨节点借用闲置显存与在途窗口（Little 定律）管道填充度</text>
+<rect x="14" y="34" width="300" height="226" rx="7" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.45"/>
+<text x="164" y="53" font-size="9.4" font-weight="bold" text-anchor="middle" fill="#4385d2">1. 盘活空闲：节点 0 借用节点 1 的 20 GB</text>
+<line x1="34" y1="104" x2="294" y2="104" stroke="#d1495b" stroke-width="1.3" stroke-dasharray="4 3"/>
+<text x="294" y="99" font-size="8.0" font-weight="bold" text-anchor="end" fill="#d1495b">单卡 80 GB 红线</text>
+<rect x="46" y="104" width="38" height="96" rx="2" fill="#4385d2" fill-opacity="0.35" stroke="#4385d2" stroke-width="1.1"/>
+<text x="65" y="156" font-size="8.8" font-weight="bold" text-anchor="middle">80</text>
+<text x="65" y="216" font-size="8.8" font-weight="bold" text-anchor="middle">节点0</text>
+<text x="65" y="230" font-size="7.6" text-anchor="middle" fill="#64748b">本地 80</text>
+<rect x="110" y="128" width="38" height="72" rx="2" fill="#259b72" fill-opacity="0.35" stroke="#259b72" stroke-width="1.1"/>
+<text x="129" y="168" font-size="8.8" font-weight="bold" text-anchor="middle">60</text>
+<rect x="110" y="104" width="38" height="24" rx="2" fill="#4385d2" fill-opacity="0.45" stroke="#4385d2" stroke-dasharray="3 1.5"/>
+<text x="129" y="119" font-size="8.2" font-weight="bold" text-anchor="middle">20</text>
+<text x="129" y="216" font-size="8.8" font-weight="bold" text-anchor="middle">节点1</text>
+<text x="129" y="230" font-size="7.6" text-anchor="middle" fill="#64748b">60+借20</text>
+<rect x="174" y="152" width="38" height="48" rx="2" fill="#dd963d" fill-opacity="0.35" stroke="#dd963d" stroke-width="1.1"/>
+<text x="193" y="180" font-size="8.8" font-weight="bold" text-anchor="middle">40</text>
+<text x="193" y="216" font-size="8.8" font-weight="bold" text-anchor="middle">节点2</text>
+<text x="193" y="230" font-size="7.6" text-anchor="middle" fill="#64748b">余 40</text>
+<rect x="238" y="152" width="38" height="48" rx="2" fill="#9174c4" fill-opacity="0.35" stroke="#9174c4" stroke-width="1.1"/>
+<text x="257" y="180" font-size="8.8" font-weight="bold" text-anchor="middle">40</text>
+<text x="257" y="216" font-size="8.8" font-weight="bold" text-anchor="middle">节点3</text>
+<text x="257" y="230" font-size="7.6" text-anchor="middle" fill="#64748b">余 40</text>
+<path d="M 65 92 Q 97 70 129 112" stroke="#4385d2" stroke-width="1.5" fill="none" stroke-dasharray="3 2" marker-end="url(#arr-b)"/>
+<text x="97" y="79" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#4385d2">远端借放 20 GB</text>
+<rect x="326" y="34" width="340" height="226" rx="7" fill="#dd963d" fill-opacity="0.03" stroke="#dd963d" stroke-opacity="0.45"/>
+<text x="496" y="53" font-size="9.2" font-weight="bold" text-anchor="middle" fill="#dd963d">2. 管道容量 BDP = 50 GB/s × 7.52 μs = 376 KiB</text>
+<text x="496" y="69" font-size="8.0" text-anchor="middle" fill="#64748b">每次返回 q = 256 B，至少需在途 u ≥ 1,469 才填满</text>
+<text x="342" y="96" font-size="8.4" font-weight="bold" fill="#d1495b">小窗口 u = 128（32 / 376 KiB）→ 仅 4.36 GB/s</text>
+<rect x="342" y="104" width="308" height="36" rx="6" fill="#ffffff" stroke="#d1495b" stroke-width="1.3"/>
+<rect x="346" y="109" width="7" height="26" rx="1.5" fill="#4385d2" fill-opacity="0.8"/>
+<rect x="355" y="109" width="7" height="26" rx="1.5" fill="#4385d2" fill-opacity="0.8"/>
+<rect x="364" y="109" width="7" height="26" rx="1.5" fill="#4385d2" fill-opacity="0.8"/>
+<text x="514" y="126" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#d1495b">91% 链路空等往返（读 20 GB 需 4.59 s）</text>
+<text x="342" y="170" font-size="8.8" font-weight="bold" fill="#259b72">大窗口 u = 4,096（足够塞满管道）→ 跑满 50 GB/s</text>
+<rect x="342" y="178" width="308" height="36" rx="6" fill="#ffffff" stroke="#259b72" stroke-width="1.3"/>
+<rect x="346.0" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="355.1" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="364.2" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="373.3" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="382.4" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="391.5" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="400.6" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="409.7" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="418.8" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="427.9" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="437.0" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="446.1" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="455.2" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="464.3" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="473.4" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="482.5" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="491.6" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="500.7" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="509.8" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="518.9" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="528.0" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="537.1" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="546.2" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="555.3" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="564.4" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="573.5" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="582.6" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="591.7" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="600.8" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="609.9" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="619.0" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="628.1" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<rect x="637.2" y="183" width="7" height="26" rx="1.5" fill="#259b72" fill-opacity="0.72"/>
+<text x="496" y="238" font-size="8.4" font-weight="bold" text-anchor="middle" fill="#259b72">读 20 GB 缩至 0.40 s；若重复读取 ≥10 次宜先缓存回本地</text>
+</g></svg>

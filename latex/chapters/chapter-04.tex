@@ -65,7 +65,7 @@ I(M) = \frac{F}{V} = \frac{2MKN}{2KN + 2M(K+N)} = \frac{2KN}{2KN/M + 2(K+N)}
 输入读取与输出写回 $2M(K+N)$ & 16 KiB & 4 MiB \\
 总片外访存量 $V$ & 约 32.016 MiB & 36 MiB（仅增加 12.5\%） \\
 每行分摊的权重读取 & 32 MiB & 128 KiB \\
-算术强度 $I = F / V$ & 约 1.05 FLOP/byte & 约 228 FLOPs/byte \\
+算术强度 $I = F / V$ & 约 1.00 FLOP/byte & 约 228 FLOPs/byte \\
 \bottomrule
 \end{tabular}
 \end{BookShortTable}
@@ -222,7 +222,7 @@ b = \frac{700\text{ W} - 106\text{ W}}{989.4\text{ TFLOP/s}} \approx 0.60\text{ 
 \item 若降频时同步下调电压（DVFS 的典型做法，动态功耗 $∝ f·V²$，而 V 又随 f 下降），功耗近似 $P \propto f^3$，持续频率则能保持在峰值的 $(b/e)^{1/3}$（同等条件下仍可维持 0.87）。
 \end{itemize}
 
-因此，峰值算力只是没撞墙时的物理上限；一旦算子触及功率封顶，真正合理的 \textbf{峰值利用率（MFU）} 分母必须是降频后的持续算力。
+因此，标称峰值算力只是未撞功耗墙时的理想上限；虽然业界惯常沿用硬件理论峰值来计算传统 \textbf{峰值利用率（MFU）}，但一旦算子已经触发功率封顶降频，想要公平衡量程序在热受限状态下究竟榨取了多少真实可用算力，就应当改用降频后的持续算力作为对比基准。
 
 \section{计算单元：为什么矩阵引擎占主导地位？向量与低精度如何成为新瓶颈？}\label{sec:4.2}
 
@@ -534,7 +534,7 @@ T_{\text{pipe}} = t_l + t_c + (n - 1)\max(t_l, t_c)
 
 \BookFigure[1]{figure-04-19}{不同缓冲槽数下的数据搬移与计算时序}
 
-\textbf{如何推导最少缓冲槽数？} 定义$L$是发起搬移到就绪的时间，$t_c$是计算时间，$τ$是相邻数据开始被处理的时间间隔，$D$是槽数。一个槽两次被使用间隔称为一个复用周期，周期时长为 $L+Dτ$。因此为了不浪费计算时间，第 $L+Dτ$ 这个时间点，下一周期中第一个槽的数据要准备就绪，也就是最迟 $L+Dτ-L = Dτ$ 这个时间点要开始发起搬移，即 $Dτ$ 时刻 1号槽要被释放，即 $Dτ ≥ L+tc$，$D ≥ (L+tc)/τ$。理想情况下 $τ = tc$，因为两项计算间不应有时间差。
+\textbf{如何推导最少缓冲槽数？} 定义 $L$ 是发起搬移到就绪的时间，$t_c$ 是计算时间，$\tau$ 是相邻数据开始被处理的时间间隔，$D$ 是槽数。由于一共有 $D$ 个槽按节拍 $\tau$ 轮流投入使用，同一个槽相邻两次启动的复用周期时长恰好为 $D\tau$：假设 1 号槽从时刻 \BookCode{0} 开始加载第 0 块，要等到 $L + t_c$ 时刻彻底算完才能释放；而同一槽位在第 $D$ 块时必须于 $L + D\tau$ 时刻就绪，最晚也得在 $L + D\tau - L = D\tau$ 时刻重新发起搬移。因此为确保下一轮搬移不撞上尚未释放的旧数据，1 号槽必须在 $D\tau$ 时刻之前（或恰在该时刻）释放，即满足 $D\tau \ge L + t_c$，由此推出最小槽数 $D \ge (L + t_c) / \tau$。理想无间隙流水下两块计算间不应留空档，即 $\tau = t_c$，代入便得 $D \ge 1 + L / t_c$。
 
 \textbf{一旦把矩阵算力翻倍（每块计算从 128 缩至 64 tick），原本完美的 3 槽配置立刻重新失效！} 新理论极值变成 \BookCode{192 + 4 $\times$ 64 = 448 tick}，而只有3个槽时块 3 最早要到 256 才发得出请求、448 才能就绪，早已被甩在原定 384 tick 开算时刻的后面，总时间反而卡在 512 tick；此时必须升格到 4 个输入槽才能重新喂饱计算核心。
 
@@ -567,7 +567,7 @@ T_{\text{pipe}} = t_l + t_c + (n - 1)\max(t_l, t_c)
 
 \subsection{跨 SM 交接的真相：Fence 与同步层级}
 
-前面的完美双缓冲和直连传递全都发生在“单个 SM 内部”。可在单请求低批量的 Decode 阶段，一个几十 MB 的 GEMV 任务必须平摊给全卡几十上百个 SM 一起干才能吃满显存带宽。每个 SM 只算出了激活向量的一小截，偏偏紧随其后的 RMSNorm 归一化要求拿到完整整条向量。这时候交接跨越了 SM 边界，唯一的物理汇合点只剩 L2 缓存。
+前面的完美双缓冲和直连传递全都发生在“单个 SM 内部”。可在单请求低批量的 Decode 阶段，一个几十 MB 的 GEMV 任务必须平摊给全卡几十上百个 SM 一起干才能吃满显存带宽。每个 SM 只算出了激活向量的一小截，偏偏紧随其后的 RMSNorm 归一化要求拿到完整整条向量。这时候交接跨越了同一个线程块簇（Cluster）的近邻边界，在全芯片面向全部 SM 汇合的层面上，唯一共用的物理媒介只剩 L2 缓存。
 
 \BookFigure{figure-04-20}{跨 SM 汇总局部平方和后完成 RMSNorm}
 
@@ -593,7 +593,7 @@ SM 内部栅栏（Barrier） & 7 ns & 纯 SM 硬件计数器原地放行 \\
 \end{tabular}
 \end{BookShortTable}
 
-这里藏着一条打破直觉的重要结论：\textbf{只要后续算子在数学上必须等待所有SM的结果，无论第 5 章教的 CUDA Graph 图重放还是 Persistent Kernel 常驻调度如何把主机 Launch 开销抹成零，每跨过一次全卡同步边界，这大约 1 $\mu$s 的 L2 物理往返延迟就无法被调度优化消除。} 真正能绕开这微秒级停顿的唯一方式，是通过重划任务粒度消除跨 SM 全局依赖，或者在通信窗口里插进互不依赖的并行计算掩盖它。
+这里藏着一条打破直觉的重要结论：\textbf{只要后续算子在数学上必须等待全部 SM 的结果，无论第 5 章教的 CUDA Graph 图重放还是 Persistent Kernel 常驻调度如何把主机 Launch 开销抹成零，每跨过一次全卡同步边界，当前架构经由 L2 往返汇合的这大约 \BookCode{1 \ensuremath{\mu}s} 实测固定开销，都无法单纯依靠调度优化消除。} 真正能绕开这微秒级停顿的唯一方式，是通过重划任务粒度消除跨 SM 全局依赖，或者在通信窗口里插进互不依赖的并行计算掩盖它。
 
 \section{多芯片封装与互联：跨 Die、CPU-GPU 与多卡的数据放置法则}\label{sec:4.5}
 
@@ -709,7 +709,7 @@ V^* = \alpha R = 2 \times 10^{-6}\text{ s} \times 4.5 \times 10^{11}\text{ B/s} 
 \item Turing 率先引入 INT8/INT4 扩展推理，降低整数推理的计算和存储成本；
 \item Ampere 带来 BF16 与 TF32 并增加 \BookCode{2:4} 结构化稀疏。BF16 与 FP16 同占两字节，却舍弃 3 位尾数换来完整 8 位指数，把最小正规数从 FP16 的 $6.10 × 10^{-5}$ 猛拓宽到 $1.18 × 10^{-38}$，一个 $10^{-8}$ 的微弱梯度直接进 BF16 毫不发虚，极大解绑了训练中的缩放烦恼。
 \item 随后 Hopper 引入 FP8 Transformer Engine，进一步降低训练与推理的数值表示成本；
-\item Blackwell 与 Blackwell Ultra 将战线推进至原生每 32 元素带 Scale 的微缩放格式（MXFP8 / NVFP4 / MXFP4），直接把前述 32 MiB 权重压到 8.5 MiB（体积缩小为 1 / 3.76）。RTX 5090 1,792 GB/s 相比 RTX 4090 1,008 GB/s 的带宽提升，单行读取下界一口气从 33.29 $\mu$s 骤降到 4.97 $\mu$s（暴跌为 1 / 6.69），且原生执行无需展开副本。
+\item Blackwell 与 Blackwell Ultra 将战线推进至原生带细粒度缩放因子的微缩放格式，包括每 \BookCode{32} 元素共享 \BookCode{1} 字节 Scale 的 \BookCode{MXFP8}（\BookCode{32 MiB} BF16 权重可压至 \BookCode{16.5 MiB}）与 \BookCode{MXFP4}（进一步压至 \BookCode{8.5 MiB}，体积缩为 \BookCode{1 / 3.76}），以及采用每 \BookCode{16} 元素配 FP8 Scale 并叠加张量级 FP32 缩放因子的 \BookCode{NVFP4}（约 \BookCode{9 MiB}）。按压缩幅度最极限的 \BookCode{MXFP4}（\BookCode{8.5 MiB}）计，配合 RTX 5090 \BookCode{1,792 GB/s} 相比 RTX 4090 \BookCode{1,008 GB/s} 的带宽提升，单行权重读取下界一口气从 \BookCode{33.29 \ensuremath{\mu}s} 骤降到 \BookCode{4.97 \ensuremath{\mu}s}（暴跌为 \BookCode{1 / 6.69}），且原生执行无需先在显存里展开副本。
 \end{enumerate}
 \item 片内搬移与累加路径的持续卸包：
 \begin{enumerate}
@@ -954,7 +954,7 @@ t_{\text{memory}} \ge \max\left( \frac{W}{\beta_{\text{ROM}}}, \; \frac{BK}{\bet
 \beta_{\text{HBM}} \ge \frac{1.21\text{ GB}}{100\text{ }\mu\text{s}} = 12.1\text{ TB/s}
 \]
 \begin{itemize}
-\item 所需并行计算通道数：若单步需完成实测记录中的 15,134,641,792 次张量运算，且每条 FMA 运算通道在 1 GHz 下每周期执行 1 次乘加（即 2 FLOPs，每秒提供 $2 \times 10^9$ FLOPs），在 100 $\mu$s 内按 100\% 满载计算所需的最小通道数为：
+\item 所需并行计算通道数：若先以静态线性投影与输出头构成的 \BookCode{15,134,641,792} 次张量运算作为固定运算基线（正好对应第 4.8.2 节的 \BookCode{13.89 + 1.245} 约 \BookCode{15.13 GFLOPs}；如果同时把 8K 上下文注意力的 \BookCode{4.832 GFLOPs} 也并入同一批通道而非交由独立单元分担，总计算量则升至约 \BookCode{19.97 GFLOPs}），且每条 FMA 运算通道在 \BookCode{1 GHz} 下每周期执行 1 次乘加（即 \BookCode{2 FLOPs}，每秒提供 $2 \times 10^9$ FLOPs），在 \BookCode{100 \ensuremath{\mu}s} 内按 \BookCode{100\%} 满载完成这 \BookCode{15.13 GFLOPs} 固定运算所需的最小通道数为：
 \end{itemize}
 
 \[

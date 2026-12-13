@@ -134,16 +134,16 @@ B 类在 $j=0 \sim 2046$ 步的上下文从 1024 涨到 3070，步均上下文�
 M_{\text{step}} = 15.14\text{ GB} + 64 \times 2742 \times 144\text{ KiB} \approx 15.14 + 25.88 = \mathbf{41.02\text{ GB}}
 \]
 
-除以 1792 GB/s 显存带宽，每轮 64 步耗时 $41.02 / 1792 \approx \mathbf{22.89\text{ ms}}$。因此\textbf{单卡}理论带宽上限约为 $64 / 0.02289 \approx \mathbf{2,795.66\text{ 步/s}}$，\textbf{双卡}合计服务率约 $\mu \approx \mathbf{5,591.33\text{ 步/s}}$，看起来比均摊需求 \BookCode{4,604 步/s} 还富余近千步。
+除以 \BookCode{1792 GB/s} 显存带宽，每轮 64 步耗时 $41.02 / 1792 \approx \mathbf{22.89\text{ ms}}$。因此\textbf{单卡}理论带宽上限约为 $64 / 0.02289 \approx \mathbf{2,795.66\text{ 步/s}}$，\textbf{双卡}合计的均摊基准服务率约 $\mu \approx \mathbf{5,591.33\text{ 步/s}}$，看起来比均摊需求 \BookCode{4,604 步/s} 还富余近千步。
 \end{enumerate}
 
-\textbf{用流体队列看真实积压}：建立离散窗口积压递推方程：
+\textbf{用流体队列看错峰积压}：先按全时段平均上下文 \BookCode{2742} token 对应的均摊服务率 $\mu \approx 5,591.33\text{ 步/s}$ 作为一阶流体基线，建立离散窗口积压递推方程：
 
 \[
 Q_{k+1} = \max(0,\; Q_k + A_k - \mu_k \Delta t)
 \]
 
-在“波动模式”下，前 1 分钟每步需求只有 \BookCode{1,736.8 步/s}，双卡轻松承接且大量空闲；但到了\textbf{后 1 分钟}，到达速率升至 \textbf{\BookCode{7,471.2 步/s}}，超出双卡服务率 \textbf{\BookCode{1,879.87 步/s}}。短短 60 秒后，队列里就会累积产生 $1,879.87 \times 60 \approx \mathbf{112,792\text{ 步}}$ 积压。哪怕 120 秒一到所有客户立即停止发请求，双卡满负荷运行仍需额外 $112,792 / 5,591.33 \approx \mathbf{20.17\text{ 秒}}$ 才能彻底排空。
+在这套定速率基线下，“波动模式”在前 1 分钟每步需求只有 \BookCode{1,736.8 步/s}，双卡看似轻松空闲；可到了\textbf{后 1 分钟}，到达速率升至 \textbf{\BookCode{7,471.2 步/s}}，超出双卡基准服务率 \textbf{\BookCode{1,879.87 步/s}}。短短 60 秒后，队列里就会累积产生 $1,879.87 \times 60 \approx \mathbf{112,792\text{ 步}}$ 积压。哪怕 120 秒一到所有客户立即停止发请求，双卡满负荷运行仍需额外 $112,792 / 5,591.33 \approx \mathbf{20.17\text{ 秒}}$ 才能彻底排空。当然，真实的波动负载还伴随着长短请求比例切换造成的即时服务率动态漂移（前 1 分钟偏长拉低服务率、后 1 分钟偏短推高服务率），并叠加批填充率与显存容量限制。仅看简化流体近似还远远不够，把这两组流量直接送入真实引擎回放才能看清队列堵车的真凶。
 \end{BookExample}
 
 理论公式之外，在真实引擎（\textbf{单卡 RTX PRO 6000 + Qwen3-8B / vLLM 0.23}，显存划分 24 GiB 给 KV 池、最高并发 64、关闭前缀缓存并允许抢占）上回放这两组完全同总量的 480 条请求，观察到的系统现象更加深刻：
@@ -312,11 +312,11 @@ n_v = \frac{H_{\text{img}} W_{\text{img}}}{p_{\text{patch}}^2 \, r^2}
 
 \BookFigure{figure-03-05}{流式音频的帧级慢环与帧内快环}
 \begin{itemize}
-\item \textbf{固定网格的扩散图像生成（如 Qwen-Image-2512）}：文本生成是序列单调变长，而扩散模型则是锁死同一组固定潜在表示（Latent）网格原地反复去噪。一幅 1024 $\times$ 1024 图像经 VAE 压缩为固定 4096 个连续 latent 位置，执行 50 个去噪迭代步；若采用无分类器引导（CFG，Classifier-Free Guidance），每步必须对同一个 latent 跑两路 DiT 前向（一路严格遵循文本提示的条件预测，一路忽略提示以保持图像创造力的无条件预测），共完成 $50 \times 2 = \mathbf{100\text{ 次}}$ DiT 前向（累计消耗约 \BookCode{7.830 $\times$ 10\textasciicircum{}\{15\}} FLOPs，文本编码与 VAE 另计）。总计算量遵循公式 $F_{\text{total}} = n_s n_b F_{\text{step}}(n_v)$，步数加倍总算力加倍，分辨率提升则同时拉高每步网格行数与内部交互密度。
+\item \textbf{固定网格的扩散图像生成（如 Qwen-Image-2512）}：文本生成是序列单调变长，而扩散模型则是锁死同一组固定潜在表示（Latent）网格原地反复去噪。一幅 \BookCode{1024 × 1024} 图像经 VAE 压缩为固定 \BookCode{4096} 个连续 latent 位置，执行 \BookCode{50} 个去噪迭代步；若采用无分类器引导（CFG，Classifier-Free Guidance），每步必须对同一个 latent 跑两路 DiT 前向（一路严格遵循文本提示的条件预测，一路忽略提示以保持图像创造力的无条件预测），共完成 $50 \times 2 = \mathbf{100\text{ 次}}$ DiT 前向（累计消耗约 \BookCode{7.830 × 10\textasciicircum{}\{15\}} FLOPs，文本编码与 VAE 另计）。总计算量遵循公式 $F_{\text{total}} = n_s n_b F_{\text{step}}(n_v)$，步数加倍总计算量加倍，分辨率提升则同时拉高每步网格行数与内部交互密度。
 \begin{itemize}
 \item 潜在表示（latent）：用 VAE 将数据量巨大的图像压缩成一个更小的密集数值矩阵。这个矩阵是 latent，它是连续的，保留了图像的核心语义信息，但去除了冗余像素。
 \item 扩散 Transformer（DiT）：决定当前带噪的 latent 应该往哪个方向调整，才能更接近目标图像，它输出需要去除的噪声。
-\item 无分类器引导（CFG）：为避免 DiT 照抄已有图像，每次去噪时，DiT 会做两路预测，带条件预测严格遵守提示词生成；无条件预测则忽略提示词，仅基于图像本身做优化，使其更有创造性，将两路结果做加权组合，平衡严谨与创意。
+\item 无分类器引导（CFG）：为了让画面更贴合提示词并兼具样本多样性，每次去噪时，DiT 会同时执行两路预测，带条件预测依据文本提示词方向生成，无条件预测则拿掉提示词作为基础分布参照，最后沿“条件与无条件预测之差”加权组合，在条件服从度与生成多样性之间取得平衡。
 \item 变分自编码器（VAE）：编码器将真实图像压缩成 Latent，解码器将 latent 还原图像。
 \end{itemize}
 \end{itemize}
@@ -431,7 +431,7 @@ SFT & 学习指令遵循和目标行为 & 指令与目标回答 \\
 
 因此Qwen3的训练过程中，绝大部分Token序列都是较短的4096个，只有长上下文强化阶段使用了32768的序列。
 
-而在 \textbf{SFT} 中，整条对话（系统提示 + 用户问题 + 工具返回 + 目标回答）通过 Teacher Forcing 一次性打包送入因果主干，只对“回答”部分计算交叉熵损失。这里藏着一个极易被忽视的算子优化点：\textbf{虽然前面提示词也必须走完 Transformer 主干为回答生成正确前缀语境，但末端庞大的 LM Head（词表投影）却完全可以只抽取“真正参与损失监督的回答 token 隐藏向量”来算！} 如果粗暴地对全序列跑完整个词表投影再在算 Loss 时把前缀 Mask 掉，就会白白浪费大量词表矩阵乘与反向梯度。设每 micro-batch 含 $B_\mu$ 条长度 $P$ 的序列、累积 $a$ 次更新，则每次更新读入输入 $a B_\mu P$ token，而有效监督与词表归一化只作用于 $a B_\mu P_{\text{label}}$ token。
+而在 \textbf{SFT} 中，整条对话（系统提示 + 用户问题 + 工具返回 + 目标回答）通过 Teacher Forcing 一次性打包送入因果主干，只对“回答”部分计算交叉熵损失。这里藏着一个极易被忽视的算子优化点：\textbf{虽然前面提示词也必须走完 Transformer 主干为回答生成正确前缀语境，但末端庞大的 LM Head（词表投影）却不必为全序列的每一个位置都运行一次}。具体切片时必须严格遵循因果语言模型的标签右移规律：第 $t$ 个位置的隐藏态预测的是第 $t+1$ 个 token，也就是说第 1 个回答 token 对应的是“最后一个提示词位置”的隐藏向量，其余目标 token 依次各自向前错位一位抽取。只要精准抽取这批错位对应的隐藏向量送进 LM Head 即可；若粗暴地对全序列跑完整个词表投影再在算 Loss 时把前缀 Mask 掉，就会白白浪费大量词表矩阵乘与反向梯度。设每 micro-batch 含 $B_\mu$ 条长度 $P$ 的序列、累积 $a$ 次更新，则每次更新读入输入 $a B_\mu P$ token，而实际送入词表投影并参与有效监督归一化的只对应 $a B_\mu P_{\text{label}}$ token。
 
 \subsection[从 6ND 粗算到逐项精确账]{从 $6ND$ 粗算到逐项精确账}
 
@@ -475,7 +475,7 @@ F_{\mathrm{train}}
 
 \subsection{Rollout、参考模型、教师蒸馏与多角色依赖}
 
-在一个标准的语言模型 RL 迭代周期里，至少活跃着多个角色：\textbf{策略生成副本（Actor/Rollout）} 负责根据题目自回归吐出探索轨迹；\textbf{验证环境或奖励模型}评判这批轨迹谁对谁错（如果是 DeepSeek V4-Flash 采用的多教师\textbf{同策略蒸馏 OPD}，则是学生先自己走完轨迹，再由多个领域教师模型在这些输出位置上做一次前向推理给出参照分布）；\textbf{参考模型（Reference Model）} 计算基准策略对数概率用于 KL 散度约束，防止策略模型在刷分时“奖励投机”跑偏；最后由\textbf{学习器（Learner）} 通过 Teacher Forcing 把回填后的完整轨迹重新喂进主干，算出梯度并更新策略参数。
+在一个标准的语言模型 RL 迭代周期里，至少活跃着多个角色：\textbf{策略生成副本（Actor/Rollout）} 负责根据题目自回归吐出探索轨迹；\textbf{验证环境或奖励模型}作为外部裁判评判这批轨迹谁对谁错（如果是 DeepSeek V4-Flash 采用的多教师\textbf{同策略蒸馏 OPD}，则是学生先自己走完轨迹，再由多个领域教师模型在这些输出位置上做一次前向推理给出参照分布）；\textbf{参考模型（Reference Model）} 则是冻结在起跑线上的只读策略备份，用来计算基准对数概率施加 KL 散度约束，防止模型在刷分时“奖励投机”跑偏；最后由\textbf{学习器（Learner）} 通过 Teacher Forcing 把回填后的完整轨迹重新喂进主干，算出梯度并更新策略参数。其中，生成轨迹的 Actor 与负责反传更新的 Learner 实际对应同一套持续演进的策略权重，只是分工承担“推理采样”和“训练更新”两段流水。
 
 \subsection{有效样本淘汰、组内零优势与同步分发}
 
@@ -484,7 +484,7 @@ F_{\mathrm{train}}
 \item \textbf{筛选留存率 $a$ 决定生成膨胀倍数}：为了凑齐一次高质量梯度更新所需的 $n_{\text{keep}}$ 条有效样本，当筛选留下来的平均比例只有 $a$ 时，前期 Rollout 与打分必须预先生成并批改的轨迹总数期望为：  $n_{\text{generate}} \approx \frac{n_{\text{keep}}}{a}$
 
 留存率从 50\% 跌到 25\%，学习器更新的 batch 大小没变，生成与打分算力却直接翻倍。
-\item \textbf{组内相对奖励的“零优势陷阱”（以 GRPO 为例）}：如果针对同一道题生成的 4 份答案\textbf{全部做对（或全部做错）}，每条回答减去组内平均奖励后得到的相对优势全部为 \textbf{0}！整组样本不仅白耗了 Rollout、环境测试和全套反向更新流程，\textbf{最后贡献的有效参数梯度却精确等于零}。此外在跨 micro-batch 归一化损失时，也必须严格用\textbf{整个全局 batch 的有效 token 总数}做分母，避免先对小 micro-batch 求均值再平均，从而错误放大少 token 样本的梯度权重。
+\item \textbf{组内相对奖励的“零优势陷阱”（以 GRPO 为例）}：如果针对同一道题生成的 4 份答案在总评分上\textbf{全部做对（或全部做错）}，每条回答减去组内平均奖励后得到的相对优势就会全部落成 \textbf{0}！除非系统额外叠加了格式或长度等差异化奖惩，或是保留了单独计算的 KL 正则梯度项，否则这整组样本不仅白耗了 Rollout 和环境测试开销，\textbf{由奖励信号驱动的那部分有效策略梯度实际上等于零}（许多 RL 引擎因此会在调度侧直接筛掉这类同分样本组，避免继续送入学习器空跑反向传播）。此外在跨 micro-batch 归一化损失时，也必须严格用\textbf{整个全局 batch 的有效 token 总数}做分母，避免先对小 micro-batch 求均值再平均，从而错误放大少 token 样本的梯度权重。
 \end{enumerate}
 
 \subsection{定量拆解：当有效更新样本固定时，各阶段算力账怎么算？}
@@ -500,7 +500,7 @@ F_{\mathrm{train}}
 \toprule
 \textbf{RL 周期阶段} & \textbf{处理样本数} & \textbf{执行形态与公式核心} & \textbf{矩阵运算量（TFLOPs）} \\
 \midrule
-\textbf{1. Rollout Prefill} & 32 & $P=1024$，含整词表头 $2PN_h$，单条 14.5357 TFLOPs & 465.143 \\
+\textbf{1. Rollout Prefill} & 32 & $P=1024$，仅末位采样含词表头 $2N_h$，单条 \BookCode{14.5357 TFLOPs} & \BookCode{465.143} \\
 \textbf{2. Rollout Decode} & 32（各 255 步） & 步 $j$ 上下文 $S_j+1 = 1025+j$，从 503.704 增至 \BookCode{508.499 GFLOPs/步} & 129.056 \\
 \textbf{3. 参考模型前向} & 32 & Teacher Forcing 并行读完 $S=1279$（\BookCode{19.842 TFLOPs/条}） & 634.944 \\
 \textbf{4. 教师模型前向} & 0 & 本例暂不调用教师（OPD 场景需另计） & 0 \\
@@ -550,7 +550,7 @@ L(N, D) = E + \frac{A}{N^\alpha} + \frac{B}{D^\beta}
 \begin{BookShortTable}
 \begin{tabular}{B{0.23946} B{0.25398} B{0.23441} B{0.27215}}
 \toprule
-\textbf{模型系列与规模} & \textbf{披露训练 token 量 $D$} & \textbf{数据/参数比 $D/N$} & \textbf{$6ND$ 粗算总算力（FLOPs）} \\
+模型系列与规模 & 披露训练 token 量 $D$ & 数据/参数比 $D/N$ & $6ND$ 粗算总计算量（FLOPs） \\
 \midrule
 \textbf{Llama 1 (6.7B)} & 1T & 约 149 & $4.02 \times 10^{22}$ \\
 \textbf{Llama 2 (\textasciitilde{}7B)} & 2T & 约 286 & $8.40 \times 10^{22}$ \\
@@ -563,7 +563,7 @@ L(N, D) = E + \frac{A}{N^\alpha} + \frac{B}{D^\beta}
 
 $D/N$ 从 149 持续提升到 4500（超出 Chinchilla 基准 20 整整两个数量级），本质是用一次性的预训练算力去压榨 8B 小模型的上限，例如 \textbf{Llama 3 8B} 在 MMLU 上已经拿到 66.6（逼近上一代 10 倍大的 \textbf{Llama 2 70B} 的 69.7，但在偏知识记忆的 TriviaQA-Wiki 上 78.5 vs 87.5 仍有差距），使更多中等难度业务得以安全下放到 8B 卡上运行。
 
-而碰到 \textbf{MoE 架构}，千万不能再用 $6 N_{\text{total}} D$ 去套总参数量，必须把“决定显存体积的 $N_{\text{total}}$”和“决定每 token 算力的 $N_{\text{active}}$”彻底拆开（例如 DeepSeek-V3 总参数 671B /激活 37B /预训练 14.8T，V4-Flash 284B/约 13B/32T，V4-Pro 1.6T/约 49B/33T）。对于 SwiGLU 专家层（隐藏维 $h$、中间维 $f$、层数 $n_L$，选 $k_{\text{routed}}$ 路由 + $k_{\text{shared}}$ 共享专家），单 token 训练主干专家矩阵精确算力为：
+而碰到 \textbf{MoE 架构}，千万不能再用 $6 N_{\text{total}} D$ 去套总参数量，必须把“决定显存体积的 $N_{\text{total}}$”和“决定每 token 计算量的 $N_{\text{active}}$”彻底拆开（例如 DeepSeek-V3 总参数 \BookCode{671B} /激活 \BookCode{37B} /预训练 \BookCode{14.8T}，V4-Flash \BookCode{284B}/约 \BookCode{13B}/\BookCode{32T}，V4-Pro \BookCode{1.6T}/约 \BookCode{49B}/\BookCode{33T}）。对于 SwiGLU 专家层（隐藏维 $h$、中间维 $f$、层数 $n_L$，选 $k_{\text{routed}}$ 路由 + $k_{\text{shared}}$ 共享专家），单 token 训练主干专家矩阵精确计算量为：
 
 \[
 C_{\text{expert/token}} = 18 \, n_L \, h \, f \, (k_{\text{routed}} + k_{\text{shared}})
@@ -571,7 +571,7 @@ C_{\text{expert/token}} = 18 \, n_L \, h \, f \, (k_{\text{routed}} + k_{\text{s
 
 （系数 $18 = 3\text{ 个投影} \times 2\text{ FLOPs/MAC} \times 3\text{ 倍前反向}$）。由此算得 \textbf{DeepSeek V4-Flash} 主干专家约 45.4495 GFLOPs/token（32T 累计约 $1.45438 \times 10^{24}\text{ FLOPs}$），\textbf{DeepSeek V4-Pro} 约 169.2465 GFLOPs/token（33T 累计约 $5.58513 \times 10^{24}\text{ FLOPs}$）。同时注意报告中的损失权重（如 MTP 损失权重 0.3）绝不等于只执行 30\% 的计算。
 
-在工程预算中，总算力常被换算成 \textbf{GPU 小时（$H_{\text{GPU}}$）} 与 \textbf{实际日历天数（$T_{\text{calendar}}$）}。设单卡峰值算力 $F_{\text{peak}}$、平均算力利用率 $\eta$、集群并发卡数 $n_{\text{GPU}}$：
+在工程预算中，总计算量 $C$ 常被换算成 \textbf{GPU 小时（$H_{\text{GPU}}$）} 与 \textbf{实际日历天数（$T_{\text{calendar}}$）}。设单卡峰值算力 $F_{\text{peak}}$、平均算力利用率 $\eta$、集群并发卡数 $n_{\text{GPU}}$：
 
 \[
 H_{\text{GPU}} = \frac{C}{3600 \, \eta \, F_{\text{peak}}}, \qquad T_{\text{calendar}} = \frac{H_{\text{GPU}}}{24 \, n_{\text{GPU}}}

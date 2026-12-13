@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 450" width="1140" height="450">
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39" fill-opacity="0.78"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+</defs><g transform="scale(1.6764705882352942)">
+<text x="340" y="21" font-size="11.8" font-weight="bold" text-anchor="middle" fill="#152a39">张量并行的几何本质：列切出独立元素拼接，行切出同形部分和累加</text>
+<rect x="14" y="34" width="320" height="224" rx="7" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.5" stroke-width="1.2"/>
+<text x="174" y="54" font-size="10.8" font-weight="bold" text-anchor="middle" fill="#4385d2">按列切分（Output Split）</text>
+<rect x="30" y="96" width="28" height="28" fill="#7f8c98" fill-opacity="0.16" stroke="#152a39" stroke-width="1.1"/><text x="44" y="114" font-size="11" font-weight="bold" text-anchor="middle">2</text>
+<rect x="58" y="96" width="28" height="28" fill="#7f8c98" fill-opacity="0.16" stroke="#152a39" stroke-width="1.1"/><text x="72" y="114" font-size="11" font-weight="bold" text-anchor="middle">3</text>
+<text x="58" y="88" font-size="8.5" text-anchor="middle" fill="#64748b">完整输入 x</text>
+<text x="98" y="115" font-size="14" font-weight="bold" text-anchor="middle">×</text>
+<rect x="110" y="82" width="28" height="28" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/><text x="124" y="100" font-size="11" font-weight="bold" text-anchor="middle">1</text>
+<rect x="110" y="110" width="28" height="28" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/><text x="124" y="128" font-size="11" font-weight="bold" text-anchor="middle">2</text>
+<rect x="142" y="82" width="28" height="28" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.1"/><text x="156" y="100" font-size="11" font-weight="bold" text-anchor="middle">4</text>
+<rect x="142" y="110" width="28" height="28" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.1"/><text x="156" y="128" font-size="11" font-weight="bold" text-anchor="middle">5</text>
+<line x1="140" y1="74" x2="140" y2="146" stroke="#d1495b" stroke-width="2" stroke-dasharray="4 2.5"/>
+<text x="124" y="74" font-size="8" font-weight="bold" text-anchor="middle" fill="#4385d2">卡0</text>
+<text x="156" y="74" font-size="8" font-weight="bold" text-anchor="middle" fill="#259b72">卡1</text>
+<text x="184" y="115" font-size="14" font-weight="bold" text-anchor="middle">=</text>
+<rect x="198" y="84" width="32" height="26" rx="3" fill="#4385d2" fill-opacity="0.26" stroke="#4385d2" stroke-width="1.2"/><text x="214" y="101" font-size="11" font-weight="bold" text-anchor="middle">8</text>
+<text x="242" y="100" font-size="8.2" fill="#4385d2">GPU 0</text>
+<rect x="198" y="116" width="32" height="26" rx="3" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="1.2"/><text x="214" y="133" font-size="11" font-weight="bold" text-anchor="middle">23</text>
+<text x="242" y="132" font-size="8.2" fill="#259b72">GPU 1</text>
+<path d="M 214 146 V 172" stroke="#152a39" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="180" y="176" width="34" height="28" fill="#4385d2" fill-opacity="0.3" stroke="#4385d2" stroke-width="1.2"/><text x="197" y="194" font-size="11" font-weight="bold" text-anchor="middle">8</text>
+<rect x="214" y="176" width="34" height="28" fill="#259b72" fill-opacity="0.3" stroke="#259b72" stroke-width="1.2"/><text x="231" y="194" font-size="11" font-weight="bold" text-anchor="middle">23</text>
+<text x="174" y="226" font-size="9.2" font-weight="bold" text-anchor="middle" fill="#4385d2">并排拼接（Concat / AllGather）</text>
+<text x="174" y="242" font-size="8.6" text-anchor="middle" fill="#64748b">各自算出不同输出列，无需加法归约</text>
+<rect x="346" y="34" width="320" height="224" rx="7" fill="#dd963d" fill-opacity="0.04" stroke="#dd963d" stroke-opacity="0.55" stroke-width="1.2"/>
+<text x="506" y="54" font-size="10.8" font-weight="bold" text-anchor="middle" fill="#dd963d">按行切分（Reduction Split）</text>
+<rect x="360" y="96" width="28" height="28" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/><text x="374" y="114" font-size="11" font-weight="bold" text-anchor="middle">2</text>
+<rect x="392" y="96" width="28" height="28" fill="#dd963d" fill-opacity="0.22" stroke="#dd963d" stroke-width="1.1"/><text x="406" y="114" font-size="11" font-weight="bold" text-anchor="middle">3</text>
+<line x1="390" y1="88" x2="390" y2="132" stroke="#d1495b" stroke-width="2" stroke-dasharray="4 2.5"/>
+<text x="374" y="84" font-size="8" font-weight="bold" text-anchor="middle" fill="#4385d2">卡0</text>
+<text x="406" y="84" font-size="8" font-weight="bold" text-anchor="middle" fill="#dd963d">卡1</text>
+<text x="432" y="115" font-size="14" font-weight="bold" text-anchor="middle">×</text>
+<rect x="444" y="80" width="28" height="28" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/><text x="458" y="98" font-size="11" font-weight="bold" text-anchor="middle">1</text>
+<rect x="472" y="80" width="28" height="28" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/><text x="486" y="98" font-size="11" font-weight="bold" text-anchor="middle">4</text>
+<rect x="444" y="112" width="28" height="28" fill="#dd963d" fill-opacity="0.22" stroke="#dd963d" stroke-width="1.1"/><text x="458" y="130" font-size="11" font-weight="bold" text-anchor="middle">2</text>
+<rect x="472" y="112" width="28" height="28" fill="#dd963d" fill-opacity="0.22" stroke="#dd963d" stroke-width="1.1"/><text x="486" y="130" font-size="11" font-weight="bold" text-anchor="middle">5</text>
+<line x1="438" y1="110" x2="506" y2="110" stroke="#d1495b" stroke-width="2" stroke-dasharray="4 2.5"/>
+<text x="514" y="115" font-size="14" font-weight="bold" text-anchor="middle">=</text>
+<rect x="528" y="76" width="32" height="26" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/><text x="544" y="93" font-size="10.5" font-weight="bold" text-anchor="middle">2</text>
+<rect x="560" y="76" width="32" height="26" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/><text x="576" y="93" font-size="10.5" font-weight="bold" text-anchor="middle">8</text>
+<text x="612" y="93" font-size="8.2" fill="#4385d2">卡0部分和</text>
+<text x="560" y="116" font-size="14" font-weight="bold" text-anchor="middle" fill="#d1495b">+</text>
+<rect x="528" y="122" width="32" height="26" fill="#dd963d" fill-opacity="0.22" stroke="#dd963d" stroke-width="1.1"/><text x="544" y="139" font-size="10.5" font-weight="bold" text-anchor="middle">6</text>
+<rect x="560" y="122" width="32" height="26" fill="#dd963d" fill-opacity="0.22" stroke="#dd963d" stroke-width="1.1"/><text x="576" y="139" font-size="10.5" font-weight="bold" text-anchor="middle">15</text>
+<text x="612" y="139" font-size="8.2" fill="#dd963d">卡1部分和</text>
+<path d="M 560 150 V 172" stroke="#d1495b" stroke-width="1.6" marker-end="url(#arr-r)"/>
+<rect x="526" y="176" width="34" height="28" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="1.2"/><text x="543" y="194" font-size="11" font-weight="bold" text-anchor="middle">8</text>
+<rect x="560" y="176" width="34" height="28" fill="#259b72" fill-opacity="0.26" stroke="#259b72" stroke-width="1.2"/><text x="577" y="194" font-size="11" font-weight="bold" text-anchor="middle">23</text>
+<text x="506" y="226" font-size="9.2" font-weight="bold" text-anchor="middle" fill="#d1495b">逐元素相加（AllReduce / ReduceScatter）</text>
+<text x="506" y="242" font-size="8.6" text-anchor="middle" fill="#64748b">输出同形但内积不完整，必须跨卡求和</text>
+</g></svg>

@@ -1,0 +1,86 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 450" width="1140" height="450">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="18.0" font-size="11.5" font-weight="700" text-anchor="middle" fill="#152a39">MoE 异构协同双数据路径、批大小拐点与 NUMA 实测对比</text>
+<rect x="14" y="28" width="320" height="84" rx="6" fill="#d1495b" fill-opacity="0.03" stroke="#d1495b" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="174.0" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">1. 路径 A: 搬运专家权重至 GPU</text>
+
+<rect x="24.0" y="52.0" width="92.0" height="34.0" rx="4" fill="#dd963d" fill-opacity="0.14" stroke="#dd963d" stroke-width="1.1"/>
+<text x="70.0" y="66.0" font-size="8.0" font-weight="700" text-anchor="middle" fill="#152a39">主存 DDR5</text>
+<text x="70.0" y="79.0" font-size="7.5" text-anchor="middle" fill="#64748b">36 MiB/专家</text>
+<line x1="118" y1="69" x2="210" y2="69" stroke="#d1495b" stroke-width="1.5" marker-end="url(#arr-r)"/>
+<text x="164.0" y="63.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#d1495b">PCIe 25 GB/s</text>
+<text x="164.0" y="81.0" font-size="7.5" text-anchor="middle" fill="#64748b">必搬 288 MiB</text>
+<rect x="214.0" y="52.0" width="108.0" height="34.0" rx="4" fill="#4385d2" fill-opacity="0.14" stroke="#4385d2" stroke-width="1.1"/>
+<text x="268.0" y="66.0" font-size="8.0" font-weight="700" text-anchor="middle" fill="#152a39">A100 GPU</text>
+<text x="268.0" y="79.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">8 专家 ~12.5 ms</text>
+<rect x="346" y="28" width="320" height="84" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="506.0" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">2. 路径 B: 传激活由 CPU 算 (KTransformers)</text>
+
+<rect x="356.0" y="52.0" width="96.0" height="34.0" rx="4" fill="#4385d2" fill-opacity="0.14" stroke="#4385d2" stroke-width="1.1"/>
+<text x="404.0" y="66.0" font-size="8.0" font-weight="700" text-anchor="middle" fill="#152a39">GPU Attn</text>
+<text x="404.0" y="79.0" font-size="7.5" text-anchor="middle" fill="#64748b">保留 KV 状态</text>
+<line x1="454" y1="62" x2="538" y2="62" stroke="#259b72" stroke-width="1.3" marker-end="url(#arr-g)"/>
+<line x1="538" y1="76" x2="454" y2="76" stroke="#4385d2" stroke-width="1.3" marker-end="url(#arr-b)"/>
+<text x="496.0" y="58.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">8 KiB/row</text>
+<text x="496.0" y="87.0" font-size="7.5" text-anchor="middle" fill="#64748b">同槽220G/跨125G</text>
+<rect x="542.0" y="52.0" width="112.0" height="34.0" rx="4" fill="#259b72" fill-opacity="0.16" stroke="#259b72" stroke-width="1.1"/>
+<text x="598.0" y="66.0" font-size="8.0" font-weight="700" text-anchor="middle" fill="#152a39">CPU 本地 DDR5</text>
+<text x="598.0" y="79.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">m=1 全程 1.46 ms</text>
+<rect x="14" y="120" width="336" height="136" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="182.0" y="136" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">3. 8 专家累计耗时 vs 每专家输入 token 数 m</text>
+
+<line x1="56" y1="230" x2="334" y2="230" stroke="#152a39" stroke-width="1"/>
+<line x1="56" y1="146" x2="56" y2="230" stroke="#152a39" stroke-width="1"/>
+<text x="51.0" y="233.0" font-size="7.5" text-anchor="end" fill="#64748b">0</text>
+<text x="51.0" y="205.0" font-size="7.5" text-anchor="end" fill="#64748b">10</text>
+<line x1="56" y1="202.0" x2="334" y2="202.0" stroke="#cbd5e1" stroke-width="0.6" stroke-dasharray="2 2"/>
+<text x="51.0" y="177.0" font-size="7.5" text-anchor="end" fill="#64748b">20</text>
+<line x1="56" y1="174.0" x2="334" y2="174.0" stroke="#cbd5e1" stroke-width="0.6" stroke-dasharray="2 2"/>
+<text x="51.0" y="149.0" font-size="7.5" text-anchor="end" fill="#64748b">30</text>
+<line x1="56" y1="146.0" x2="334" y2="146.0" stroke="#cbd5e1" stroke-width="0.6" stroke-dasharray="2 2"/>
+<text x="24.0" y="188.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#64748b">ms</text>
+<text x="56.0" y="242.0" font-size="7.5" text-anchor="middle" fill="#64748b">1</text>
+<text x="111.6" y="242.0" font-size="7.5" text-anchor="middle" fill="#64748b">4</text>
+<text x="167.2" y="242.0" font-size="7.5" text-anchor="middle" fill="#64748b">16</text>
+<text x="222.8" y="242.0" font-size="7.5" text-anchor="middle" fill="#64748b">64</text>
+<text x="278.4" y="242.0" font-size="7.5" text-anchor="middle" fill="#64748b">256</text>
+<text x="334.0" y="242.0" font-size="7.5" text-anchor="middle" fill="#64748b">1024</text>
+<polyline fill="none" stroke="#d1495b" stroke-width="1.8" points="56.0,195.3 63.0,195.3 69.9,195.3 76.8,195.3 83.8,195.3 90.8,195.3 97.7,195.3 104.7,195.3 111.6,195.3 118.6,195.2 125.5,195.2 132.4,195.2 139.4,195.2 146.4,195.2 153.3,195.2 160.2,195.2 167.2,195.2 174.1,195.1 181.1,195.1 188.0,195.1 195.0,195.1 202.0,195.0 208.9,195.0 215.8,194.9 222.8,194.8 229.8,194.7 236.7,194.6 243.7,194.5 250.6,194.4 257.5,194.2 264.5,194.0 271.5,193.8 278.4,193.5 285.4,193.1 292.3,192.7 299.2,192.3 306.2,191.7 313.2,191.0 320.1,190.2 327.1,189.3 334.0,188.1"/>
+<polyline fill="none" stroke="#dd963d" stroke-width="1.8" points="56.0,227.4 63.0,227.3 69.9,227.2 76.8,227.1 83.8,226.9 90.8,226.8 97.7,226.5 104.7,226.3 111.6,226.0 118.6,225.6 125.5,225.2 132.4,224.7 139.4,224.1 146.4,223.4 153.3,222.6 160.2,221.6 167.2,220.4 174.1,218.9 181.1,217.2 188.0,215.2 195.0,212.8 202.0,210.0 208.9,206.6 215.8,202.6 222.8,197.8 229.8,192.1 236.7,185.4 243.7,177.3 250.6,167.8 257.5,156.4 264.5,146.0 271.5,146.0 278.4,146.0 285.4,146.0 292.3,146.0 299.2,146.0 306.2,146.0 313.2,146.0 320.1,146.0 327.1,146.0 334.0,146.0"/>
+<polyline fill="none" stroke="#259b72" stroke-width="1.8" points="56.0,227.8 63.0,227.8 69.9,227.8 76.8,227.8 83.8,227.8 90.8,227.8 97.7,227.7 104.7,227.7 111.6,227.7 118.6,227.6 125.5,227.6 132.4,227.6 139.4,227.5 146.4,227.4 153.3,227.3 160.2,227.2 167.2,227.1 174.1,227.0 181.1,226.8 188.0,226.6 195.0,226.3 202.0,226.1 208.9,225.7 215.8,225.3 222.8,224.8 229.8,224.3 236.7,223.6 243.7,222.8 250.6,221.8 257.5,220.6 264.5,219.3 271.5,217.6 278.4,215.7 285.4,213.4 292.3,210.6 299.2,207.4 306.2,203.5 313.2,198.9 320.1,193.4 327.1,186.9 334.0,179.1"/>
+<circle cx="227.2" cy="194.7" r="3" fill="#dd963d"/>
+<text x="222.2" y="185.7" font-size="7.6" font-weight="700" text-anchor="end" fill="#dd963d">AVX: m=71-&gt;72</text>
+<circle cx="318.1" cy="194.7" r="3" fill="#259b72"/>
+<text x="314.1" y="185.7" font-size="7.6" font-weight="700" text-anchor="end" fill="#259b72">AMX: m=688-&gt;689</text>
+<text x="62.0" y="188.7" font-size="7.6" font-weight="700" fill="#d1495b">GPU (~12.5 ms)</text>
+<rect x="362" y="120" width="304" height="136" rx="6" fill="#dd963d" fill-opacity="0.03" stroke="#dd963d" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="514.0" y="136" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">4. m=128 时 NUMA 读权重 vs 计算下界</text>
+
+<text x="436.0" y="161.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#152a39">AVX 同槽220G</text>
+<rect x="443.2" y="150.0" width="5.9" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.28" stroke="#dd963d" stroke-width="1.0"/>
+<rect x="451.5" y="150.0" width="127.3" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.0"/>
+<text x="584.0" y="160.5" font-size="7.5" fill="#152a39">算 21.47 (计算主导)</text>
+<text x="436.0" y="183.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#152a39">AVX 跨槽125G</text>
+<rect x="443.2" y="172.0" width="12.2" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.28" stroke="#dd963d" stroke-width="1.0"/>
+<rect x="457.8" y="172.0" width="127.3" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.0"/>
+<text x="590.3" y="182.5" font-size="7.5" fill="#152a39">23.89 (算主导)</text>
+<text x="436.0" y="213.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#152a39">AMX 同槽220G</text>
+<rect x="443.2" y="202.0" width="5.9" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.28" stroke="#dd963d" stroke-width="1.0"/>
+<rect x="451.5" y="202.0" width="8.5" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.0"/>
+<text x="465.2" y="212.5" font-size="7.5" fill="#152a39">读1.37+算1.81 ms</text>
+<text x="436.0" y="235.0" font-size="7.6" font-weight="600" text-anchor="end" fill="#152a39">AMX 跨槽125G</text>
+<rect x="443.2" y="224.0" width="12.2" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.28" stroke="#dd963d" stroke-width="1.0"/>
+<rect x="457.8" y="224.0" width="8.5" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.0"/>
+<text x="471.6" y="234.5" font-size="7.5" font-weight="600" fill="#d1495b">读 2.42 (读反超!)</text>
+</g>
+</svg>

@@ -1,0 +1,47 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 479" width="1140" height="479"><defs>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+</defs><g transform="scale(1.6285714285714286)">
+<text x="350" y="21" font-size="11.6" font-weight="bold" text-anchor="middle" fill="#152a39">在途槽位、发射间隔与 PCIe 读写不对称争用</text>
+<rect x="14" y="34" width="350" height="122" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.45"/>
+<text x="26" y="51" font-size="9.0" font-weight="bold" fill="#4385d2">1. 在途槽位与发包节拍 (256 B / 2 μs)</text>
+<text x="80" y="76" font-size="8.0" font-weight="bold" text-anchor="end" fill="#d1495b">128 槽</text>
+<rect x="88" y="64" width="256" height="16" rx="2" fill="#7f8c98" fill-opacity="0.18"/>
+<rect x="88" y="64" width="42" height="16" rx="2" fill="#4385d2" fill-opacity="0.78"/>
+<rect x="216" y="64" width="42" height="16" rx="2" fill="#4385d2" fill-opacity="0.78"/>
+<text x="173" y="75.5" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#d1495b">等待 (16.4 GB/s)</text>
+<text x="80" y="106" font-size="8.0" font-weight="bold" text-anchor="end" fill="#259b72">391 槽</text>
+<rect x="88" y="94" width="256" height="16" rx="2" fill="#259b72" fill-opacity="0.78"/>
+<text x="216" y="105.5" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#ffffff">覆盖 2 μs 往返窗 (50 GB/s)</text>
+<text x="80" y="136" font-size="8.0" font-weight="bold" text-anchor="end" fill="#dd963d">δ=18.6ns</text>
+<rect x="88" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="96" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="104" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="112" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="120" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="128" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="136" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="144" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="152" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="160" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="168" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="176" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="184" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="192" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="200" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="208" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="216" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="224" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="232" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="240" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="248" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="256" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="264" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="272" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="280" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="288" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="296" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="304" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="312" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="320" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="328" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/><rect x="336" y="124" width="2.4" height="16" rx="0.5" fill="#dd963d"/>
+<text x="216" y="151" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#dd963d">发射节拍受限：封顶 13.7 GB/s</text>
+<rect x="14" y="164" width="350" height="118" rx="6" fill="#ffffff" stroke="#7f8c98" stroke-opacity="0.45"/>
+<text x="189" y="180" font-size="8.8" font-weight="bold" text-anchor="middle" fill="#152a39">2. 三项下界取小值：min(50 GB/s, Nm/T, m/δ)</text>
+<line x1="56" y1="258" x2="344" y2="258" stroke="#152a39" stroke-width="1"/>
+<line x1="56" y1="258" x2="56" y2="192" stroke="#152a39" stroke-width="1"/>
+<text x="51" y="261" font-size="7.6" text-anchor="end" fill="#64748b">0</text>
+<text x="51" y="231" font-size="7.6" text-anchor="end" fill="#64748b">25</text>
+<text x="51" y="201" font-size="7.6" text-anchor="end" fill="#64748b">50</text>
+<polyline points="56,258 281.2,198.0 344,198.0" fill="none" stroke="#4385d2" stroke-width="2.0"/>
+<polyline points="56,258 117.8,241.5 344,241.5" fill="none" stroke="#dd963d" stroke-width="2.0" stroke-dasharray="4 2"/>
+<text x="275" y="193" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#4385d2">N=391 达 50 GB/s</text>
+<text x="336" y="236" font-size="7.6" font-weight="bold" text-anchor="end" fill="#dd963d">RoCE δ=18.6ns 上限 13.7 GB/s</text>
+<text x="200" y="274" font-size="7.6" text-anchor="middle" fill="#152a39">活跃请求槽位数 N</text>
+<rect x="376" y="34" width="310" height="248" rx="6" fill="#d1495b" fill-opacity="0.03" stroke="#d1495b" stroke-opacity="0.45"/>
+<text x="531" y="51" font-size="9.0" font-weight="bold" text-anchor="middle" fill="#d1495b">3. PCIe 读写协议差异与双向争用</text>
+<rect x="388" y="62" width="286" height="58" rx="4" fill="#ffffff" stroke="#7f8c98" stroke-opacity="0.5"/>
+<text x="396" y="77" font-size="7.6" font-weight="bold" fill="#259b72">写 (Posted)：发出即完，仅受包头与发射率限制</text>
+<text x="396" y="94" font-size="7.6" font-weight="bold" fill="#d1495b">读 (Non-Posted)：发地址+Tag，等 Completion 返回</text>
+<text x="396" y="111" font-size="7.6" fill="#64748b">KV-Direct: 1.23亿 → 包头0.87亿 → 64 Tag 0.61亿/s</text>
+<rect x="388" y="128" width="286" height="142" rx="4" fill="#ffffff" stroke="#7f8c98" stroke-opacity="0.5"/>
+<rect x="398" y="140" width="58" height="32" rx="4" fill="#7f8c98" fill-opacity="0.16" stroke="#7f8c98"/><text x="427" y="159" font-size="7.6" font-weight="bold" text-anchor="middle">主机内存</text>
+<rect x="398" y="196" width="58" height="32" rx="4" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d"/><text x="427" y="215" font-size="7.6" font-weight="bold" text-anchor="middle">远程 NIC</text>
+<rect x="502" y="166" width="44" height="44" rx="4" fill="#7f8c98" fill-opacity="0.1" stroke="#7f8c98" stroke-dasharray="2 2"/><text x="524" y="186" font-size="7.6" font-weight="bold" text-anchor="middle">PCIe</text><text x="524" y="199" font-size="7.6" text-anchor="middle">交换</text>
+<rect x="594" y="150" width="68" height="74" rx="5" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.3"/><text x="628" y="180" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#4385d2">GPU</text><text x="628" y="196" font-size="7.6" text-anchor="middle" fill="#152a39">HBM 取数</text>
+<line x1="456" y1="210" x2="502" y2="196" stroke="#d1495b" stroke-width="1.8"/>
+<line x1="456" y1="158" x2="502" y2="178" stroke="#4385d2" stroke-width="1.5" stroke-dasharray="3 1.5"/>
+<line x1="546" y1="184" x2="592" y2="184" stroke="#d1495b" stroke-width="2.6" marker-end="url(#arr-r)"/>
+<text x="531" y="244" font-size="7.6" font-weight="bold" text-anchor="middle" fill="#d1495b">入 GPU：Posted 写抢占链路，H2D 读受 Tag 约束</text>
+<text x="531" y="260" font-size="7.6" text-anchor="middle" fill="#259b72">出 GPU：共经 HBM 取数，发送通路均衡退化</text>
+</g></svg>

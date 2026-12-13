@@ -104,7 +104,7 @@ D2H 主机目标缓冲 & 复制引擎（DMA 写入） & CPU 读取并使用结�
 \end{tabular}
 \end{BookShortTable}
 
-在工程排查时，区分“执行变慢”和“彻底卡死”非常关键：若下游仍在陆续吐出结果，说明事件同步链条正常闭环，瓶颈在于某些环节耗时长，应回到时间线逐段测量；若程序完全停滞不动，往往是某条流正在等待一个永远不会被记录的事件（例如漏记“已用完”事件、两条流互等形成死锁环，或多卡集合通信中某张卡少发起了一次调用）。工程中宜为等待操作设置超时，并在超时后打印各流挂起队列以定位缺失事件。
+在工程排查时，必须严格区分“算错乱序”与“彻底卡死”两类截然不同的同步异常。如果某条流上的 \BookCode{cudaStreamWaitEvent()} 所等待的事件在此前从未被实际记录过（例如漏记了“已传完”或“已用完”事件），按 CUDA 运行时规范，未曾记录过的事件代表空工作集，等待操作不会挂起阻塞，而是会立即放行继续执行，最终在程序不停顿的情况下直接引发上表所示的数据竞争与缓冲覆写。相反，若程序真的完全停滞不动，通常是因为两条流互等形成了死锁环、主机回调卡死流队列，或多卡集合通信中某张卡少发起了一次调用；而只要下游仍在陆续吐出结果只是整体变慢，则说明同步链条已经闭环，瓶颈落在算子或搬移耗时过长上，应当回到时间线逐段测量。工程中既要在调试期借助竞争检测工具抓出“漏记事件”造成的静默踩踏，也宜为等待路径设置超时并在超时后打印各流状态来排查死锁环。
 
 \subsection{从提交时间到结果可用时间：四种测量口径与时间线}
 
@@ -325,7 +325,7 @@ V = 2MK \left(\frac{N}{n}\right) + 2KN \left(\frac{M}{m}\right) + 2MN
 此时必须改为沿归约维（Reduction Dimension）拆段。将一行 4,096 个元素拆成 8 段（每段 512 元素）：
 \begin{itemize}
 \item 并行度与寄存器收益：对 1,024 行输入，第一阶段并发任务从 1,024 组增至 8,192 组（单行时从 1 组增至 8 组）；每组在寄存器以 FP32 保留的临时输入从整行 16 KiB 降到 2 KiB，避免寄存器溢出。
-\item 访存与发射代价：由于第一阶段仅产出 8,192 个 FP32 局部平方和（32 KiB），第二阶段汇总出 1,024 个行缩放因子（4 KiB），第三阶段做最终逐元素归一化时必须重新读取一遍 8 MiB 原输入。对 1,024 行而言，原本保留整行的单 Kernel 方案总流量为 \BookCode{8 MiB（输入）+ 8 MiB（gamma）+ 8 MiB（输出）= 24 MiB}；拆成三阶段后不仅 Launch 次数从 1 次升至 3 次，总流量也因重读输入升至约 32.1 MiB。
+\item 访存与发射代价：由于第一阶段仅产出 \BookCode{8,192} 个 FP32 局部平方和（\BookCode{32 KiB}），第二阶段汇总出 \BookCode{1,024} 个行缩放因子（\BookCode{4 KiB}），第三阶段做最终逐元素归一化时必须重新读取一遍 \BookCode{8 MiB} 原输入。对 \BookCode{1,024} 行而言，虽然缩放参数 \BookCode{gamma} 本身物理上只有 \BookCode{8 KiB}、在真实 GPU 执行中常能驻留片上缓存跨行复用（使单 Kernel 方案实际走 HBM 的物理流量仅约 \BookCode{16 MiB}），但若按每行独立读取输入、\BookCode{gamma} 与输出的未复用逻辑访存口径统计，原本单 Kernel 方案总逻辑流量为 \BookCode{8 MiB（输入）+ 8 MiB（gamma）+ 8 MiB（输出）= 24 MiB}；拆成三阶段后不仅 Launch 次数从 \BookCode{1} 次升至 \BookCode{3} 次，额外重读一遍输入更把逻辑总流量与物理 HBM 流量同步推高了约 \BookCode{8.1 MiB}（分别升至约 \BookCode{32.1 MiB} 与 \BookCode{24.1 MiB}）。
 \end{itemize}
 
 这一选择对通用矩阵乘 $C_{M \times N} = A_{M \times K} W_{K \times N}$ 同样成立，而且直接对应第 6 章的多卡分布式切分：
@@ -841,7 +841,7 @@ X_{\text{in}}^* = \frac{15 \times 10^{-6}\text{ s} \times 1.792 \times 10^{12}\t
 
 即便通过 CUDA Graph 把主机提交压到极低，传统的“每算子一 Kernel”模型依然存在一道粗粒度屏障：后一个算子哪怕只依赖前一个算子的第 0 块结果，也必须等前一个 Kernel 把整个张量全部算完并退出网格后才能开始。以 Mirage Persistent Kernel（MPK）为代表的常驻核函数架构打破了这道壁垒：启动时只发一次 Kernel Launch，把常驻执行引擎留在全部 SM 上，内部通过共享任务队列和轻量完成标志，按 Tile 粒度动态领取任务并立刻向下流转依赖（在低批量 Memory-bound 场景实测可带来约 1.2$\times$ \textasciitilde{} 6.7$\times$ 的延迟压缩）。
 
-用 Qwen3-8B 的 \BookCode{up} 投影接 \BookCode{SiLU} 激活算清块级重叠的精确收益：取 512 个 token，每 64 个 token 拆为 1 块（共 8 块）。按 RTX PRO 6000 规格（503.8 TFLOP/s 矩阵峰值、1,792 GB/s 显存带宽，设矩阵与向量资源独立且缓冲充足）：每块投影（$2 \times 64 \times 4096 \times 12288 \approx 6.44\text{ GFLOPs}$）耗时 12.79 $\mu$s，每块激活（读 2 B + 写 2 B，处理 \BookCode{64$\times$12288$\times$4 = 3.0 MiB}）耗时 1.76 $\mu$s，每次主机 Launch 取 5 $\mu$s：
+用 Qwen3-8B 的 \BookCode{up} 投影接 \BookCode{SiLU} 激活算清块级重叠的精确收益：取 \BookCode{512} 个 token，每 \BookCode{64} 个 token 拆为 \BookCode{1} 块（共 \BookCode{8} 块）。按 RTX PRO 6000 规格（\BookCode{503.8 TFLOP/s} 矩阵峰值、\BookCode{1,792 GB/s} 显存带宽、\BookCode{128 MiB} L2 缓存，设矩阵与向量资源独立且片上缓冲充足）：由于这 \BookCode{8} 块共用的 \BookCode{96 MiB} BF16 权重（$4096 \times 12288 \times 2$ 字节）正好能够驻留在 \BookCode{128 MiB} L2 缓存中跨块复用，无需为每块单独花费 \BookCode{56.17 \ensuremath{\mu}s} 从 HBM 冷读一遍（分摊到每块的权重读取耗时仅约 \BookCode{7 \ensuremath{\mu}s}，低于矩阵计算耗时），因此每一块投影都落在算力受限区：每块投影（$2 \times 64 \times 4096 \times 12288 \approx 6.44\text{ GFLOPs}$）耗时 \BookCode{12.79 \ensuremath{\mu}s}，每块激活（读 \BookCode{2 B} + 写 \BookCode{2 B}，处理 \BookCode{64×12288×4 = 3.0 MiB}）耗时 \BookCode{1.76 \ensuremath{\mu}s}，每次主机 Launch 取 \BookCode{5 \ensuremath{\mu}s}：
 \begin{itemize}
 \item 粗粒度两步：等 8 块投影全算完再跑 8 块激活，总耗时 $2 \times 5 + 8 \times (12.79 + 1.76) \approx 126.4\text{ }\mu\text{s}$；
 \item MPK 块级流水：仅 1 次 Launch（5 $\mu$s）；每个任务执行前从共享队列做带返回值 L2 原子加领取任务约 0.15 $\mu$s，完成后跨 SM 一对一写标志交接约 0.37 $\mu$s（每任务增加 0.52 $\mu$s 调度税）。块 0 投影算完立即触发块 0 激活与块 1 投影并行推进，因此总耗时为 $5 + 8 \times (12.79 + 0.52) + (1.76 + 0.52) \approx 113.8\text{ }\mu\text{s}$。
@@ -851,7 +851,7 @@ X_{\text{in}}^* = \frac{15 \times 10^{-6}\text{ s} \times 1.792 \times 10^{12}\t
 
 \BookFigure{figure-05-12}{MPK 设备侧常驻块级调度架构与 8 块流水时序对照}
 
-更重要的是回到第 4.4.4 节确立的物理底线：\textbf{常驻 Kernel 消灭的是主机提交空隙与全张量粗粒度屏障，却无法消除跨 SM 数据依赖本身所需的物理 L2 同步延迟。} 在 RTX PRO 6000 上，CUDA Graph 两个空 Kernel 的边界开销仅约 430 ns，开启 Hopper/Blackwell 硬件特性 PDL（Programmatic Dependent Launch，允许下游 Kernel 在上游完成前提前加载并等待显式网格依赖栅栏）也仍有约 370 ns；而当 \BookCode{batch = 1} 下将 64 个 4096 $\times$ 4096 BF16 矩阵乘串成严格依赖链时（轮换使用 16 个共计 512 MiB 的矩阵以超出 128 MiB L2 容量 4 倍，单乘无依赖受带宽限制耗时约 21 $\mu$s），静态均分给各 SM（固定每 SM 算 21 \textasciitilde{} 22 行）会因等待显存服务最慢的尾部 SM 在每个边界多耗 1.2 \textasciitilde{} 2.3 $\mu$s；改用常驻动态队列让快 SM 多领行后，边界开销可降至 0.74 \textasciitilde{} 1.06 $\mu$s，最终依然收敛于第 4.4.4 节全卡 SM 经 L2 栅栏汇合的物理下界 1.0 $\mu$s。
+更重要的是回到第 4.4.4 节确立的物理底线：\textbf{常驻 Kernel 消灭的是主机提交空隙与全张量粗粒度屏障，却无法消除跨 SM 数据依赖本身所需的物理 L2 同步延迟。} 在 RTX PRO 6000 上，CUDA Graph 两个空 Kernel 的边界开销仅约 \BookCode{430 ns}，开启 Hopper/Blackwell 硬件特性 PDL（Programmatic Dependent Launch，允许下游 Kernel 在上游完成前提前加载并等待显式网格依赖栅栏）也仍有约 \BookCode{370 ns}；而当 \BookCode{batch = 1} 下将 \BookCode{64} 个 \BookCode{4096 × 4096} BF16 矩阵乘串成严格依赖链时（轮换使用 \BookCode{16} 个共计 \BookCode{512 MiB} 的矩阵以超出 \BookCode{128 MiB} L2 容量 \BookCode{4} 倍，单乘无依赖受带宽限制耗时约 \BookCode{21 \ensuremath{\mu}s}），静态均分给各 SM（固定每 SM 算 \BookCode{21 \textasciitilde{} 22} 行）会因等待显存服务最慢的尾部 SM 在每个边界多耗 \BookCode{1.2 \textasciitilde{} 2.3 \ensuremath{\mu}s}；改用常驻动态队列让快 SM 多领行后，边界开销可降至 \BookCode{0.74 \textasciitilde{} 1.06 \ensuremath{\mu}s}，最终依然收敛于第 4.4.4 节在这张卡上测得的全卡 SM 经 L2 栅栏汇合收敛下限（约 \BookCode{1.0 \ensuremath{\mu}s}）。
 
 至此，算子、编译器与运行时的优化武器已经全部就位。最后一节回到真实在线请求，看看把某一项算子跑快几倍后，整条请求究竟能省多少时间。
 
@@ -891,7 +891,7 @@ Decode 激活 & 1 行，1,116 次 & 约 2.37 ms & 约 0.92 ms & 提速约 2.58 �
 
 为了排除后台共享服务环境波动，客户端采用 11 轮轮内随机先后顺序交叉配对实测（全程确认 11 轮输出 token 完全一致），再取\textbf{每对耗时差值的中位数}而非分别对两组求中位数后再相减：
 \begin{itemize}
-\item 首 token 延迟（TTFT）完全取决于 Prefill 阶段，替换前后中位数分别为 435.67 ms 与 436.35 ms，毫无变化；
+\item 在这组无排队的本地单请求消融测试中，首 token 延迟（TTFT）主要由 Prefill 阶段耗时的波动决定，Decode 阶段 SwiGLU Kernel 的替换并未传导至首响应，替换前后中位数分别为 \BookCode{435.67 ms} 与 \BookCode{436.35 ms}，基本持平；
 \item 完整请求耗时中位数由 816.64 ms 降至 815.41 ms，11 对时间差（替换前减替换后）中 9 对缩短、2 对受环境干扰略增，配对差值中位数为 1.34 ms（仅占原请求 0.16\%，与剖析预期节省 1.42 ms 高度吻合）。
 \end{itemize}
 

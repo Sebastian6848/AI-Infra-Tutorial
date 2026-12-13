@@ -1,0 +1,104 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 430" width="1140" height="430">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340" y="19" font-size="11.5" font-weight="700" text-anchor="middle">16 条长请求可行域二维平面与 Agent 全链路 Amdahl 封顶</text>
+<rect x="14" y="30" width="326" height="214" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="177.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">1. 16 条 8K 请求 (6K 共享) 可行域</text>
+
+<rect x="62.0" y="119.6" width="114.6" height="86.4" fill="#259b72" fill-opacity="0.12" stroke="none"/>
+<line x1="62" y1="62" x2="62" y2="206" stroke="#152a39" stroke-width="1.1"/>
+<line x1="62" y1="206" x2="324" y2="206" stroke="#152a39" stroke-width="1.1"/>
+<line x1="62.0" y1="62" x2="62.0" y2="206" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="62.0" y="218" font-size="7.5" text-anchor="middle" fill="#64748b">0</text>
+<line x1="127.5" y1="62" x2="127.5" y2="206" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="127.5" y="218" font-size="7.5" text-anchor="middle" fill="#64748b">4</text>
+<line x1="176.6" y1="62" x2="176.6" y2="206" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="176.6" y="218" font-size="7.5" text-anchor="middle" fill="#64748b">7</text>
+<line x1="258.5" y1="62" x2="258.5" y2="206" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="258.5" y="218" font-size="7.5" text-anchor="middle" fill="#64748b">12</text>
+<line x1="324.0" y1="62" x2="324.0" y2="206" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="324.0" y="218" font-size="7.5" text-anchor="middle" fill="#64748b">16</text>
+<line x1="62" y1="206.0" x2="324" y2="206.0" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="58" y="209.0" font-size="7.5" text-anchor="end" fill="#64748b">0</text>
+<line x1="62" y1="162.8" x2="324" y2="162.8" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="58" y="165.8" font-size="7.5" text-anchor="end" fill="#64748b">6</text>
+<line x1="62" y1="119.6" x2="324" y2="119.6" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="58" y="122.6" font-size="7.5" text-anchor="end" fill="#64748b">12</text>
+<line x1="62" y1="90.8" x2="324" y2="90.8" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="58" y="93.8" font-size="7.5" text-anchor="end" fill="#64748b">16</text>
+<line x1="62" y1="62.0" x2="324" y2="62.0" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="58" y="65.0" font-size="7.5" text-anchor="end" fill="#64748b">20</text>
+<line x1="62.0" y1="119.6" x2="324.0" y2="119.6" stroke="#d1495b" stroke-width="1.3" stroke-dasharray="4 3"/>
+<line x1="62.0" y1="162.8" x2="324.0" y2="162.8" stroke="#dd963d" stroke-width="1.0" stroke-dasharray="2 2"/>
+<line x1="176.6" y1="62" x2="176.6" y2="206" stroke="#d1495b" stroke-width="1.3" stroke-dasharray="4 3"/>
+<text x="317.4" y="115.6" font-size="7.5" text-anchor="end" fill="#d1495b">12 GiB 上限</text>
+<text x="317.4" y="159.8" font-size="7.5" text-anchor="end" fill="#dd963d">6 GiB</text>
+<text x="172.6" y="73.0" font-size="7.5" text-anchor="end" fill="#d1495b">7s 时限</text>
+<text x="193" y="232" font-size="7.8" text-anchor="middle">16 请求总耗时 (s)</text>
+<text x="31" y="134" font-size="7.8" text-anchor="middle" transform="rotate(-90 31 134)">显存占用 (GiB)</text>
+<circle cx="306.0" cy="72.1" r="4.5" fill="#d1495b" stroke="#ffffff" stroke-width="1.3"/>
+<text x="298.0" y="84.1" font-size="7.5" font-weight="700" text-anchor="end" fill="#d1495b">A 独立BF16 (18.6G,14.9s)</text>
+<circle cx="301.1" cy="134.7" r="4.5" fill="#d1495b" stroke="#ffffff" stroke-width="1.3"/>
+<text x="293.1" y="146.7" font-size="7.5" font-weight="700" text-anchor="end" fill="#d1495b">C 独立q8 (9.9G,14.6s)</text>
+<circle cx="209.4" cy="163.5" r="4.5" fill="#dd963d" stroke="#ffffff" stroke-width="1.3"/>
+<text x="217.4" y="158.5" font-size="7.5" font-weight="700" text-anchor="start" fill="#dd963d">B 共享 (5.9G,9.0s)</text>
+<circle cx="153.7" cy="163.5" r="4.5" fill="#4385d2" stroke="#ffffff" stroke-width="1.3"/>
+<text x="131.7" y="176.5" font-size="7.5" font-weight="700" text-anchor="middle" fill="#4385d2">E 查找 (5.9G,5.6s)</text>
+<circle cx="137.3" cy="141.2" r="4.5" fill="#259b72" stroke="#ffffff" stroke-width="1.3"/>
+<text x="133.3" y="132.2" font-size="7.5" font-weight="700" text-anchor="middle" fill="#259b72">D DFlash (9.0G,4.6s)</text>
+<rect x="352" y="30" width="314" height="214" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="509.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">2. 完整 Agent 任务的 Amdahl 端到端加速曲线</text>
+
+<line x1="398" y1="62" x2="398" y2="206" stroke="#152a39" stroke-width="1.1"/>
+<line x1="398" y1="206" x2="650" y2="206" stroke="#152a39" stroke-width="1.1"/>
+<line x1="398.0" y1="62" x2="398.0" y2="206" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="398.0" y="218" font-size="7.5" text-anchor="middle" fill="#64748b">1x</text>
+<line x1="434.0" y1="62" x2="434.0" y2="206" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="434.0" y="218" font-size="7.5" text-anchor="middle" fill="#64748b">2x</text>
+<line x1="470.0" y1="62" x2="470.0" y2="206" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="470.0" y="218" font-size="7.5" text-anchor="middle" fill="#64748b">3x</text>
+<line x1="506.0" y1="62" x2="506.0" y2="206" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="506.0" y="218" font-size="7.5" text-anchor="middle" fill="#64748b">4x</text>
+<line x1="542.0" y1="62" x2="542.0" y2="206" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="542.0" y="218" font-size="7.5" text-anchor="middle" fill="#64748b">5x</text>
+<line x1="578.0" y1="62" x2="578.0" y2="206" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="578.0" y="218" font-size="7.5" text-anchor="middle" fill="#64748b">6x</text>
+<line x1="614.0" y1="62" x2="614.0" y2="206" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="614.0" y="218" font-size="7.5" text-anchor="middle" fill="#64748b">7x</text>
+<line x1="650.0" y1="62" x2="650.0" y2="206" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="650.0" y="218" font-size="7.5" text-anchor="middle" fill="#64748b">8x</text>
+<line x1="398" y1="206.0" x2="650" y2="206.0" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="394" y="209.0" font-size="7.5" text-anchor="end" fill="#64748b">1.0x</text>
+<line x1="398" y1="178.3" x2="650" y2="178.3" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="394" y="181.3" font-size="7.5" text-anchor="end" fill="#64748b">1.5x</text>
+<line x1="398" y1="150.6" x2="650" y2="150.6" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="394" y="153.6" font-size="7.5" text-anchor="end" fill="#64748b">2.0x</text>
+<line x1="398" y1="122.9" x2="650" y2="122.9" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="394" y="125.9" font-size="7.5" text-anchor="end" fill="#64748b">2.5x</text>
+<line x1="398" y1="95.2" x2="650" y2="95.2" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="394" y="98.2" font-size="7.5" text-anchor="end" fill="#64748b">3.0x</text>
+<line x1="398" y1="67.5" x2="650" y2="67.5" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="394" y="70.5" font-size="7.5" text-anchor="end" fill="#64748b">3.5x</text>
+<text x="524" y="232" font-size="7.8" text-anchor="middle">Decode 阶段加速倍数 s</text>
+<text x="366" y="134" font-size="7.8" text-anchor="middle" transform="rotate(-90 366 134)">全任务端到端加速比</text>
+<polyline points="398.0,206.0 407.0,195.5 416.0,185.9 425.0,177.1 434.0,169.1 443.0,161.7 452.0,154.9 461.0,148.6 470.0,142.7 479.0,137.2 488.0,132.2 497.0,127.4 506.0,122.9 515.0,118.7 524.0,114.8 533.0,111.1 542.0,107.5 551.0,104.2 560.0,101.1 569.0,98.1 578.0,95.2 587.0,92.5 596.0,90.0 605.0,87.5 614.0,85.2 623.0,82.9 632.0,80.8 641.0,78.7 650.0,76.8" fill="none" stroke="#259b72" stroke-width="2.0"/>
+<circle cx="650.0" cy="76.8" r="4.0" fill="#259b72" stroke="#ffffff" stroke-width="1.2"/>
+<rect x="562.0" y="82.8" width="88" height="12" rx="2" fill="#ffffff" fill-opacity="0.90"/>
+<text x="650.0" y="92.8" font-size="7.5" font-weight="700" text-anchor="end" fill="#259b72">f=80% (8x->3.33x)</text>
+<polyline points="398.0,206.0 407.0,199.8 416.0,194.9 425.0,190.9 434.0,187.5 443.0,184.7 452.0,182.3 461.0,180.2 470.0,178.3 479.0,176.7 488.0,175.2 497.0,173.9 506.0,172.8 515.0,171.7 524.0,170.8 533.0,169.9 542.0,169.1 551.0,168.3 560.0,167.7 569.0,167.0 578.0,166.4 587.0,165.9 596.0,165.4 605.0,164.9 614.0,164.5 623.0,164.0 632.0,163.6 641.0,163.3 650.0,162.9" fill="none" stroke="#4385d2" stroke-width="2.0"/>
+<circle cx="506.0" cy="172.8" r="4.0" fill="#4385d2" stroke="#ffffff" stroke-width="1.2"/>
+<text x="506.0" y="164.8" font-size="7.5" font-weight="700" text-anchor="middle" fill="#4385d2">f=50% (4x->1.60x)</text>
+<polyline points="398.0,206.0 407.0,203.7 416.0,202.0 425.0,200.8 434.0,199.8 443.0,199.1 452.0,198.4 461.0,197.9 470.0,197.5 479.0,197.1 488.0,196.8 497.0,196.5 506.0,196.2 515.0,196.0 524.0,195.8 533.0,195.6 542.0,195.5 551.0,195.3 560.0,195.2 569.0,195.0 578.0,194.9 587.0,194.8 596.0,194.7 605.0,194.6 614.0,194.5 623.0,194.5 632.0,194.4 641.0,194.3 650.0,194.3" fill="none" stroke="#dd963d" stroke-width="2.0"/>
+<circle cx="506.0" cy="196.2" r="4.0" fill="#dd963d" stroke="#ffffff" stroke-width="1.2"/>
+<text x="506.0" y="188.2" font-size="7.5" font-weight="700" text-anchor="middle" fill="#dd963d">f=20% (4x->1.18x)</text>
+</g>
+</svg>

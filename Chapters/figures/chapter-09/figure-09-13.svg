@@ -1,0 +1,77 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 396" width="1140" height="396">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="18.0" font-size="11.5" font-weight="700" text-anchor="middle" fill="#152a39">实例故障恢复: Token 预写日志 (WAL) 序列与检查点补算边界</text>
+<rect x="14" y="28" width="652" height="104" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="340.0" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">1. 故障时刻状态与两类无重采样恢复序列</text>
+
+<text x="112.0" y="63.0" font-size="7.8" font-weight="700" text-anchor="end" fill="#152a39">Token WAL</text>
+<rect x="120.0" y="49.0" width="206.0" height="20.0" rx="3" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.0"/>
+<text x="223.0" y="62.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#152a39">输入 1..8192</text>
+<rect x="332.0" y="49.0" width="214.0" height="20.0" rx="3" fill="#259b72" fill-opacity="0.16" stroke="#259b72" stroke-width="1.0"/>
+<text x="439.0" y="62.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#152a39">已发输出 1..1024</text>
+<rect x="552.0" y="49.0" width="102.0" height="20.0" rx="3" fill="#dd963d" fill-opacity="0.22" stroke="#dd963d" stroke-width="1.0"/>
+<text x="603.0" y="62.5" font-size="7.6" font-weight="700" text-anchor="middle" fill="#152a39">末词 1025</text>
+<text x="112.0" y="89.0" font-size="7.8" font-weight="700" text-anchor="end" fill="#dd963d">路径 A (8K)</text>
+<rect x="120.0" y="75.0" width="206.0" height="20.0" rx="3" fill="#4385d2" fill-opacity="0.14" stroke="#4385d2" stroke-width="1.0"/>
+<text x="223.0" y="88.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#152a39">读回 8192 KV</text>
+<rect x="332.0" y="75.0" width="214.0" height="20.0" rx="3" fill="#dd963d" fill-opacity="0.2" stroke="#dd963d" stroke-width="1.0" stroke-dasharray="3 2"/>
+<text x="439.0" y="88.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#dd963d">Prefill 补算 1024 tok (零重采样)</text>
+<rect x="552.0" y="75.0" width="102.0" height="20.0" rx="3" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="1.0"/>
+<text x="603.0" y="88.5" font-size="7.6" font-weight="700" text-anchor="middle" fill="#259b72">送入 1025 -&gt;</text>
+<text x="112.0" y="115.0" font-size="7.8" font-weight="700" text-anchor="end" fill="#259b72">路径 B (9K)</text>
+<rect x="120.0" y="101.0" width="426.0" height="20.0" rx="3" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.1"/>
+<text x="333.0" y="114.5" font-size="7.6" font-weight="700" text-anchor="middle" fill="#259b72">直接恢复完整 9216 KV (免重算 1..1024)</text>
+<rect x="552.0" y="101.0" width="102.0" height="20.0" rx="3" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="1.0"/>
+<text x="603.0" y="114.5" font-size="7.6" font-weight="700" text-anchor="middle" fill="#259b72">送入 1025 -&gt;</text>
+<rect x="14" y="140" width="320" height="84" rx="6" fill="#d1495b" fill-opacity="0.03" stroke="#d1495b" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="174.0" y="156" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">2A. 同步并行组 (TP / 大 EP) 单卡故障范围</text>
+
+<rect x="24.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1.0"/>
+<text x="40.0" y="182.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#dd963d">停0</text>
+<rect x="62.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1.0"/>
+<text x="78.0" y="182.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#dd963d">停1</text>
+<rect x="100.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#d1495b" fill-opacity="0.3" stroke="#d1495b" stroke-width="1.2"/>
+<text x="116.0" y="182.5" font-size="8.5" font-weight="700" text-anchor="middle" fill="#d1495b">X</text>
+<rect x="138.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1.0"/>
+<text x="154.0" y="182.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#dd963d">停3</text>
+<rect x="176.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1.0"/>
+<text x="192.0" y="182.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#dd963d">停4</text>
+<rect x="214.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1.0"/>
+<text x="230.0" y="182.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#dd963d">停5</text>
+<rect x="252.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1.0"/>
+<text x="268.0" y="182.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#dd963d">停6</text>
+<rect x="290.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1.0"/>
+<text x="306.0" y="182.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#dd963d">停7</text>
+<text x="174.0" y="211.0" font-size="7.8" font-weight="700" text-anchor="middle" fill="#d1495b">集体同步阻塞 -&gt; 全组停摆</text>
+<rect x="346" y="140" width="320" height="84" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="506.0" y="156" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">2B. 多独立副本单卡故障范围</text>
+
+<rect x="356.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#259b72" fill-opacity="0.18" stroke="#259b72" stroke-width="1.0"/>
+<text x="372.0" y="182.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#259b72">活0</text>
+<rect x="394.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#259b72" fill-opacity="0.18" stroke="#259b72" stroke-width="1.0"/>
+<text x="410.0" y="182.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#259b72">活1</text>
+<rect x="432.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#d1495b" fill-opacity="0.3" stroke="#d1495b" stroke-width="1.2"/>
+<text x="448.0" y="182.5" font-size="8.5" font-weight="700" text-anchor="middle" fill="#d1495b">X</text>
+<rect x="470.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#259b72" fill-opacity="0.18" stroke="#259b72" stroke-width="1.0"/>
+<text x="486.0" y="182.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#259b72">活3</text>
+<rect x="508.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#259b72" fill-opacity="0.18" stroke="#259b72" stroke-width="1.0"/>
+<text x="524.0" y="182.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#259b72">活4</text>
+<rect x="546.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#259b72" fill-opacity="0.18" stroke="#259b72" stroke-width="1.0"/>
+<text x="562.0" y="182.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#259b72">活5</text>
+<rect x="584.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#259b72" fill-opacity="0.18" stroke="#259b72" stroke-width="1.0"/>
+<text x="600.0" y="182.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#259b72">活6</text>
+<rect x="622.0" y="166.0" width="32.0" height="26.0" rx="3" fill="#259b72" fill-opacity="0.18" stroke="#259b72" stroke-width="1.0"/>
+<text x="638.0" y="182.5" font-size="7.6" font-weight="600" text-anchor="middle" fill="#259b72">活7</text>
+<text x="506.0" y="211.0" font-size="7.8" font-weight="700" text-anchor="middle" fill="#259b72">局部摘除 -&gt; 其余副本持续服务</text>
+</g>
+</svg>

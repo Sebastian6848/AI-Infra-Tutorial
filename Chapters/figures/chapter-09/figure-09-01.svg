@@ -1,0 +1,99 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 477" width="1140" height="477">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="18.0" font-size="11.5" font-weight="700" text-anchor="middle" fill="#152a39">分布式推理四种边界与跨阶段状态驻留</text>
+<rect x="14" y="28" width="157" height="122" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="92.5" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">A. 多卡共置</text>
+
+<rect x="25.0" y="56.0" width="30.0" height="22.0" rx="3" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.0"/>
+<text x="40.0" y="70.5" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">G0</text>
+<rect x="60.0" y="56.0" width="30.0" height="22.0" rx="3" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.0"/>
+<text x="75.0" y="70.5" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">G1</text>
+<rect x="95.0" y="56.0" width="30.0" height="22.0" rx="3" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.0"/>
+<text x="110.0" y="70.5" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">G2</text>
+<rect x="130.0" y="56.0" width="30.0" height="22.0" rx="3" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.0"/>
+<text x="145.0" y="70.5" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">G3</text>
+<rect x="25.0" y="86.0" width="30.0" height="22.0" rx="3" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.0"/>
+<text x="40.0" y="100.5" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">G4</text>
+<rect x="60.0" y="86.0" width="30.0" height="22.0" rx="3" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.0"/>
+<text x="75.0" y="100.5" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">G5</text>
+<rect x="95.0" y="86.0" width="30.0" height="22.0" rx="3" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.0"/>
+<text x="110.0" y="100.5" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">G6</text>
+<rect x="130.0" y="86.0" width="30.0" height="22.0" rx="3" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.0"/>
+<text x="145.0" y="100.5" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">G7</text>
+<line x1="40" y1="81" x2="145" y2="81" stroke="#4385d2" stroke-width="1" stroke-dasharray="2 2"/>
+<text x="92.5" y="138.0" font-size="7.8" text-anchor="middle" fill="#64748b">层内全卡同步 (NVLink)</text>
+<rect x="179" y="28" width="157" height="122" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="257.5" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">B. 独立副本</text>
+
+<text x="204.0" y="70.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#64748b">Req 0</text>
+<line x1="222" y1="67" x2="236" y2="67" stroke="#4385d2" stroke-width="1.2" marker-end="url(#arr-g)"/>
+<rect x="238.0" y="56.0" width="86.0" height="22.0" rx="3" fill="#4385d2" fill-opacity="0.15" stroke="#4385d2" stroke-width="1.1"/>
+<text x="281.0" y="70.5" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">副本 0 (整模型)</text>
+<text x="204.0" y="104.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#64748b">Req 1</text>
+<line x1="222" y1="101" x2="236" y2="101" stroke="#259b72" stroke-width="1.2" marker-end="url(#arr-g)"/>
+<rect x="238.0" y="90.0" width="86.0" height="22.0" rx="3" fill="#259b72" fill-opacity="0.15" stroke="#259b72" stroke-width="1.1"/>
+<text x="281.0" y="104.5" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">副本 1 (整模型)</text>
+<text x="257.5" y="138.0" font-size="7.8" text-anchor="middle" fill="#64748b">独立队列 / 零跨机 KV</text>
+<rect x="344" y="28" width="157" height="122" rx="6" fill="#dd963d" fill-opacity="0.03" stroke="#dd963d" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="422.5" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">C. PD 分离</text>
+
+<rect x="356.0" y="68.0" width="44.0" height="34.0" rx="4" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.2"/>
+<text x="378.0" y="88.5" font-size="8.5" font-weight="700" text-anchor="middle" fill="#152a39">P 池</text>
+<rect x="445.0" y="68.0" width="44.0" height="34.0" rx="4" fill="#259b72" fill-opacity="0.16" stroke="#259b72" stroke-width="1.2"/>
+<text x="467.0" y="88.5" font-size="8.5" font-weight="700" text-anchor="middle" fill="#152a39">D 池</text>
+<line x1="402" y1="85" x2="443" y2="85" stroke="#dd963d" stroke-width="1.6" marker-end="url(#arr-o)"/>
+<text x="422.5" y="78.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#dd963d">1次 KV</text>
+<text x="422.5" y="138.0" font-size="7.8" text-anchor="middle" fill="#64748b">每请求交接 1 次 KV</text>
+<rect x="509" y="28" width="157" height="122" rx="6" fill="#9174c4" fill-opacity="0.03" stroke="#9174c4" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="587.5" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">D. AF 分离</text>
+
+<rect x="520.0" y="68.0" width="44.0" height="34.0" rx="4" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.2"/>
+<text x="542.0" y="88.5" font-size="8.2" font-weight="700" text-anchor="middle" fill="#152a39">Attn</text>
+<rect x="610.0" y="68.0" width="46.0" height="34.0" rx="4" fill="#9174c4" fill-opacity="0.16" stroke="#9174c4" stroke-width="1.2"/>
+<text x="633.0" y="88.5" font-size="8.0" font-weight="700" text-anchor="middle" fill="#152a39">FFN/MoE</text>
+<line x1="566" y1="79" x2="608" y2="79" stroke="#9174c4" stroke-width="1.3" marker-end="url(#arr-p)"/>
+<line x1="608" y1="91" x2="566" y2="91" stroke="#4385d2" stroke-width="1.3" marker-end="url(#arr-b)"/>
+<text x="587.0" y="73.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#9174c4">8 KiB</text>
+<text x="587.0" y="105.0" font-size="7.5" text-anchor="middle" fill="#64748b">每层每步</text>
+<text x="587.5" y="138.0" font-size="7.8" text-anchor="middle" fill="#64748b">层间高频往返</text>
+<rect x="14" y="158" width="652" height="116" rx="6" fill="#64748b" fill-opacity="0.03" stroke="#64748b" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="340.0" y="174" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">2. 多轮请求阶段与状态驻留 (V x tau)</text>
+
+<text x="88.0" y="198.0" font-size="8.0" font-weight="700" text-anchor="end" fill="#152a39">算力阶段</text>
+<rect x="98.0" y="184.0" width="72.0" height="20.0" rx="3" fill="#9174c4" fill-opacity="0.16" stroke="#9174c4" stroke-width="1.1"/>
+<text x="134.0" y="197.5" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">E: 视觉</text>
+<rect x="174.0" y="184.0" width="98.0" height="20.0" rx="3" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.1"/>
+<text x="223.0" y="197.5" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">P: 首算 8K</text>
+<rect x="276.0" y="184.0" width="146.0" height="20.0" rx="3" fill="#259b72" fill-opacity="0.16" stroke="#259b72" stroke-width="1.1"/>
+<text x="349.0" y="197.5" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">D: 生成 1..1025</text>
+<rect x="426.0" y="184.0" width="142.0" height="20.0" rx="3" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1.1" stroke-dasharray="3 2"/>
+<text x="497.0" y="197.5" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">工具 10s (释GPU)</text>
+<rect x="572.0" y="184.0" width="82.0" height="20.0" rx="3" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.1"/>
+<text x="613.0" y="197.5" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">下轮 P</text>
+<text x="88.0" y="224.0" font-size="8.0" font-weight="600" text-anchor="end" fill="#64748b">权重 W</text>
+<rect x="98.0" y="212.0" width="556.0" height="15.0" rx="3" fill="#64748b" fill-opacity="0.14" stroke="#64748b" stroke-width="1.0"/>
+<text x="376.0" y="222.5" font-size="7.6" text-anchor="middle" fill="#64748b">常驻显存/内存</text>
+<text x="88.0" y="243.0" font-size="8.0" font-weight="600" text-anchor="end" fill="#9174c4">视觉 EC</text>
+<rect x="98.0" y="231.0" width="174.0" height="15.0" rx="3" fill="#9174c4" fill-opacity="0.16" stroke="#9174c4" stroke-width="1.0"/>
+<text x="185.0" y="241.5" font-size="7.6" text-anchor="middle" fill="#152a39">E 产 -&gt; P 释</text>
+<text x="88.0" y="262.0" font-size="8.0" font-weight="600" text-anchor="end" fill="#4385d2">KV 状态</text>
+<rect x="174.0" y="250.0" width="98.0" height="16.0" rx="3" fill="#4385d2" fill-opacity="0.18" stroke="#4385d2" stroke-width="1.1"/>
+<text x="223.0" y="261.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">1.125 GiB</text>
+<rect x="276.0" y="250.0" width="146.0" height="16.0" rx="3" fill="#259b72" fill-opacity="0.18" stroke="#259b72" stroke-width="1.1"/>
+<text x="349.0" y="261.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">-&gt; 1.27 GiB (1..1024)</text>
+<rect x="426.0" y="250.0" width="142.0" height="16.0" rx="3" fill="#dd963d" fill-opacity="0.18" stroke="#dd963d" stroke-width="1.1" stroke-dasharray="3 2"/>
+<text x="497.0" y="261.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">11.25 vs 5.36 GiB*s</text>
+<rect x="572.0" y="250.0" width="82.0" height="16.0" rx="3" fill="#4385d2" fill-opacity="0.18" stroke="#4385d2" stroke-width="1.1"/>
+<text x="613.0" y="261.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">+1025 续算</text>
+</g>
+</svg>

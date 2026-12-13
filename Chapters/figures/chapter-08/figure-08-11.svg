@@ -1,0 +1,100 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 450" width="1140" height="450">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340" y="19" font-size="11.5" font-weight="700" text-anchor="middle">推测解码无损验证、分布保真与草稿开销盈亏线</text>
+<rect x="14" y="30" width="314" height="114" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="171.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">1. 贪心验证回退与状态回滚</text>
+
+<text x="26" y="66" font-size="7.6" font-weight="700">草稿:</text>
+<text x="26" y="96" font-size="7.6" font-weight="700">校验:</text>
+<rect x="66" y="53" width="52" height="18" rx="3" fill="#4385d2" fill-opacity="0.12" stroke="#4385d2"/>
+<text x="92" y="65" font-size="8.0" text-anchor="middle">a</text>
+<rect x="66" y="83" width="52" height="18" rx="3" fill="#259b72" fill-opacity="0.18" stroke="#259b72"/>
+<text x="92" y="95" font-size="7.8" font-weight="700" text-anchor="middle">a</text>
+<rect x="128" y="53" width="52" height="18" rx="3" fill="#4385d2" fill-opacity="0.12" stroke="#4385d2"/>
+<text x="154" y="65" font-size="8.0" text-anchor="middle">b</text>
+<rect x="128" y="83" width="52" height="18" rx="3" fill="#259b72" fill-opacity="0.18" stroke="#259b72"/>
+<text x="154" y="95" font-size="7.8" font-weight="700" text-anchor="middle">b</text>
+<rect x="190" y="53" width="52" height="18" rx="3" fill="#4385d2" fill-opacity="0.12" stroke="#4385d2"/>
+<text x="216" y="65" font-size="8.0" text-anchor="middle">c</text>
+<rect x="190" y="83" width="52" height="18" rx="3" fill="#d1495b" fill-opacity="0.18" stroke="#d1495b"/>
+<text x="216" y="95" font-size="7.8" font-weight="700" text-anchor="middle">x(改)</text>
+<rect x="252" y="53" width="52" height="18" rx="3" fill="#4385d2" fill-opacity="0.12" stroke="#4385d2"/>
+<text x="278" y="65" font-size="8.0" text-anchor="middle">d</text>
+<rect x="252" y="83" width="52" height="18" rx="3" fill="#64748b" fill-opacity="0.18" stroke="#64748b"/>
+<text x="278" y="95" font-size="7.8" font-weight="700" text-anchor="middle">作废</text>
+<text x="171" y="128" font-size="7.8" text-anchor="middle" fill="#64748b">回滚：截断末尾 KV / 采样器 RNG / 语法 FSM</text>
+<rect x="14" y="152" width="314" height="104" rx="6" fill="#9174c4" fill-opacity="0.03" stroke="#9174c4" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="171.0" y="169" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">2. 随机采样同分布守恒 (p(A)=1/4, p(B)=3/4)</text>
+
+<text x="24" y="182" font-size="7.6" font-weight="700">猜A (E=1.33):</text>
+<rect x="108" y="171" width="52" height="16" rx="2" fill="#4385d2" fill-opacity="0.26" stroke="#4385d2"/>
+<text x="134" y="182" font-size="7.5" text-anchor="middle">接A 0.25</text>
+<rect x="162" y="171" width="154" height="16" rx="2" fill="#dd963d" fill-opacity="0.24" stroke="#dd963d"/>
+<text x="239" y="182" font-size="7.5" text-anchor="middle">拒A -&gt; 重采 B 0.75</text>
+<text x="24" y="212" font-size="7.6" font-weight="700">猜B (E=3.05):</text>
+<rect x="108" y="201" width="52" height="16" rx="2" fill="#dd963d" fill-opacity="0.24" stroke="#dd963d"/>
+<text x="134" y="212" font-size="7.5" text-anchor="middle">拒-&gt;A 0.25</text>
+<rect x="162" y="201" width="154" height="16" rx="2" fill="#259b72" fill-opacity="0.28" stroke="#259b72"/>
+<text x="239" y="212" font-size="7.5" font-weight="700" text-anchor="middle">直接接受 B 0.75</text>
+<text x="171" y="240" font-size="7.8" font-weight="700" text-anchor="middle" fill="#259b72">终态边际概率恒等于 P(A)=1/4, P(B)=3/4</text>
+<rect x="340" y="30" width="326" height="226" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="503.0" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#152a39">3. 每 Token 均耗时 vs 草稿准备时间</text>
+
+<line x1="388" y1="62" x2="388" y2="222" stroke="#152a39" stroke-width="1.1"/>
+<line x1="388" y1="222" x2="650" y2="222" stroke="#152a39" stroke-width="1.1"/>
+<line x1="388.0" y1="62" x2="388.0" y2="222" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="388.0" y="234" font-size="7.5" text-anchor="middle" fill="#64748b">0</text>
+<line x1="425.4" y1="62" x2="425.4" y2="222" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="425.4" y="234" font-size="7.5" text-anchor="middle" fill="#64748b">10</text>
+<line x1="462.9" y1="62" x2="462.9" y2="222" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="462.9" y="234" font-size="7.5" text-anchor="middle" fill="#64748b">20</text>
+<line x1="500.3" y1="62" x2="500.3" y2="222" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="500.3" y="234" font-size="7.5" text-anchor="middle" fill="#64748b">30</text>
+<line x1="537.7" y1="62" x2="537.7" y2="222" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="537.7" y="234" font-size="7.5" text-anchor="middle" fill="#64748b">40</text>
+<line x1="575.1" y1="62" x2="575.1" y2="222" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="575.1" y="234" font-size="7.5" text-anchor="middle" fill="#64748b">50</text>
+<line x1="612.6" y1="62" x2="612.6" y2="222" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="612.6" y="234" font-size="7.5" text-anchor="middle" fill="#64748b">60</text>
+<line x1="650.0" y1="62" x2="650.0" y2="222" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="650.0" y="234" font-size="7.5" text-anchor="middle" fill="#64748b">70</text>
+<line x1="388" y1="222.0" x2="650" y2="222.0" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="384" y="225.0" font-size="7.5" text-anchor="end" fill="#64748b">0</text>
+<line x1="388" y1="196.2" x2="650" y2="196.2" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="384" y="199.2" font-size="7.5" text-anchor="end" fill="#64748b">10</text>
+<line x1="388" y1="170.4" x2="650" y2="170.4" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="384" y="173.4" font-size="7.5" text-anchor="end" fill="#64748b">20</text>
+<line x1="388" y1="144.6" x2="650" y2="144.6" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="384" y="147.6" font-size="7.5" text-anchor="end" fill="#64748b">30</text>
+<line x1="388" y1="118.8" x2="650" y2="118.8" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="384" y="121.8" font-size="7.5" text-anchor="end" fill="#64748b">40</text>
+<line x1="388" y1="93.0" x2="650" y2="93.0" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="384" y="96.0" font-size="7.5" text-anchor="end" fill="#64748b">50</text>
+<line x1="388" y1="67.2" x2="650" y2="67.2" stroke="#cbd5e1" stroke-width="0.6"/>
+<text x="384" y="70.2" font-size="7.5" text-anchor="end" fill="#64748b">60</text>
+<text x="519" y="248" font-size="7.8" text-anchor="middle">草稿生成耗时 T_draft (ms)</text>
+<text x="357" y="142" font-size="7.8" text-anchor="middle" transform="rotate(-90 357 142)">每 token 均耗 (ms)</text>
+<line x1="388" y1="154.2" x2="650" y2="154.2" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4 3"/>
+<rect x="477.8" y="137.2" width="92" height="13" rx="2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="522.7" y="147.2" font-size="7.6" text-anchor="middle" fill="#64748b">普通 Decode: 26.26ms</text>
+<line x1="388.0" y1="171.1" x2="597.6" y2="62.5" stroke="#dd963d" stroke-width="2.0"/>
+<line x1="388.0" y1="199.8" x2="650.0" y2="140.6" stroke="#259b72" stroke-width="2.0"/>
+<circle cx="420.6" cy="154.2" r="4" fill="#dd963d"/>
+<rect x="425.6" y="136.2" width="54" height="13" rx="2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="452.6" y="146.2" font-size="7.5" font-weight="700" text-anchor="middle" fill="#dd963d">AAAA: 8.7ms</text>
+<circle cx="589.7" cy="154.2" r="4" fill="#259b72"/>
+<rect x="523.7" y="160.2" width="66" height="13" rx="2" fill="#ffffff" fill-opacity="0.92"/>
+<text x="556.7" y="170.2" font-size="7.5" font-weight="700" text-anchor="middle" fill="#259b72">BBBB: 53.9ms</text>
+<text x="440.4" y="206.9" font-size="7.5" font-weight="700" fill="#259b72">E=3.05 (8.64ms)</text>
+</g>
+</svg>

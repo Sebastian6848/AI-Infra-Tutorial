@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 527" width="1140" height="527">
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39" fill-opacity="0.78"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+</defs><g transform="scale(1.6764705882352942)">
+<text x="340" y="21" font-size="11.6" font-weight="bold" text-anchor="middle" fill="#152a39">Unified Bus（UB）：分离端点与共享通道、片上总线直挂与 256 KiB 缓存墙突破</text>
+<rect x="14" y="34" width="320" height="142" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.45"/>
+<text x="174" y="51" font-size="9.8" font-weight="bold" text-anchor="middle" fill="#4385d2">1. 逐对全网状态 O(A^2H) vs 共享通道 O(A+H)</text>
+<text x="30" y="84" font-size="8.2" font-weight="bold" fill="#d1495b">RoCE</text>
+<line x1="74" y1="66" x2="174" y2="66" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<line x1="74" y1="66" x2="174" y2="76" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<line x1="74" y1="66" x2="174" y2="86" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<line x1="74" y1="66" x2="174" y2="96" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<circle cx="74" cy="66" r="3" fill="#d1495b"/>
+<circle cx="174" cy="66" r="3" fill="#d1495b"/>
+<line x1="74" y1="76" x2="174" y2="66" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<line x1="74" y1="76" x2="174" y2="76" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<line x1="74" y1="76" x2="174" y2="86" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<line x1="74" y1="76" x2="174" y2="96" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<circle cx="74" cy="76" r="3" fill="#d1495b"/>
+<circle cx="174" cy="76" r="3" fill="#d1495b"/>
+<line x1="74" y1="86" x2="174" y2="66" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<line x1="74" y1="86" x2="174" y2="76" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<line x1="74" y1="86" x2="174" y2="86" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<line x1="74" y1="86" x2="174" y2="96" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<circle cx="74" cy="86" r="3" fill="#d1495b"/>
+<circle cx="174" cy="86" r="3" fill="#d1495b"/>
+<line x1="74" y1="96" x2="174" y2="66" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<line x1="74" y1="96" x2="174" y2="76" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<line x1="74" y1="96" x2="174" y2="86" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<line x1="74" y1="96" x2="174" y2="96" stroke="#d1495b" stroke-opacity="0.45" stroke-width="0.9"/>
+<circle cx="74" cy="96" r="3" fill="#d1495b"/>
+<circle cx="174" cy="96" r="3" fill="#d1495b"/>
+<text x="252" y="85" font-size="8.0" text-anchor="middle" fill="#d1495b">N×M 对建链爆炸</text>
+<text x="30" y="144" font-size="8.2" font-weight="bold" fill="#259b72">UB</text>
+<circle cx="74" cy="124" r="3.5" fill="#4385d2"/>
+<line x1="77" y1="124" x2="108" y2="140" stroke="#4385d2" stroke-width="1.2"/>
+<line x1="158" y1="140" x2="171" y2="124" stroke="#259b72" stroke-width="1.2"/>
+<circle cx="174" cy="124" r="3.5" fill="#259b72"/>
+<circle cx="74" cy="135" r="3.5" fill="#4385d2"/>
+<line x1="77" y1="135" x2="108" y2="140" stroke="#4385d2" stroke-width="1.2"/>
+<line x1="158" y1="140" x2="171" y2="135" stroke="#259b72" stroke-width="1.2"/>
+<circle cx="174" cy="135" r="3.5" fill="#259b72"/>
+<circle cx="74" cy="146" r="3.5" fill="#4385d2"/>
+<line x1="77" y1="146" x2="108" y2="140" stroke="#4385d2" stroke-width="1.2"/>
+<line x1="158" y1="140" x2="171" y2="146" stroke="#259b72" stroke-width="1.2"/>
+<circle cx="174" cy="146" r="3.5" fill="#259b72"/>
+<circle cx="74" cy="157" r="3.5" fill="#4385d2"/>
+<line x1="77" y1="157" x2="108" y2="140" stroke="#4385d2" stroke-width="1.2"/>
+<line x1="158" y1="140" x2="171" y2="157" stroke="#259b72" stroke-width="1.2"/>
+<circle cx="174" cy="157" r="3.5" fill="#259b72"/>
+<rect x="108" y="128" width="50" height="24" rx="4" fill="#dd963d" fill-opacity="0.25" stroke="#dd963d" stroke-width="1.3"/>
+<text x="133" y="143" font-size="7.8" font-weight="bold" text-anchor="middle">TP 隧道</text>
+<text x="252" y="144" font-size="8.0" font-weight="bold" text-anchor="middle" fill="#259b72">Jetty 复用共享传输</text>
+<rect x="346" y="34" width="320" height="142" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.45"/>
+<text x="506" y="51" font-size="9.0" font-weight="bold" text-anchor="middle" fill="#259b72">2. 片上总线直挂：省去 5 次跨 PCIe（2.2→0.42 μs）</text>
+<rect x="360" y="64" width="84" height="36" rx="4" fill="#ffffff" stroke="#7f8c98" stroke-width="1.1"/>
+<text x="402" y="85" font-size="8.5" font-weight="bold" text-anchor="middle">处理器 Die</text>
+<line x1="444" y1="82" x2="526" y2="82" stroke="#d1495b" stroke-width="2" stroke-dasharray="3 2"/>
+<text x="485" y="76" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#d1495b">跨 PCIe 5 次</text>
+<rect x="526" y="64" width="70" height="36" rx="4" fill="#d1495b" fill-opacity="0.14" stroke="#d1495b" stroke-width="1.1"/>
+<text x="561" y="85" font-size="8.5" font-weight="bold" text-anchor="middle" fill="#d1495b">外挂网卡</text>
+<text x="630" y="85" font-size="8.2" font-weight="bold" text-anchor="middle" fill="#d1495b">2.2 μs</text>
+<rect x="360" y="114" width="236" height="48" rx="6" fill="#259b72" fill-opacity="0.12" stroke="#259b72" stroke-width="1.4"/>
+<rect x="370" y="122" width="74" height="32" rx="3" fill="#ffffff" stroke="#259b72"/><text x="407" y="141" font-size="8.4" font-weight="bold" text-anchor="middle">计算核心</text>
+<line x1="444" y1="138" x2="504" y2="138" stroke="#259b72" stroke-width="3.2"/>
+<text x="474" y="132" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#259b72">片上总线</text>
+<rect x="504" y="122" width="80" height="32" rx="3" fill="#ffffff" stroke="#259b72"/><text x="544" y="141" font-size="8.4" font-weight="bold" text-anchor="middle" fill="#259b72">UB 控制器</text>
+<text x="630" y="141" font-size="8.4" font-weight="bold" text-anchor="middle" fill="#259b72">0.42 μs</text>
+<rect x="14" y="186" width="652" height="118" rx="6" fill="#ffffff" stroke="#7f8c98" stroke-opacity="0.45"/>
+<text x="340" y="203" font-size="9.8" font-weight="bold" text-anchor="middle" fill="#152a39">3. 192 台主机规模下状态内存 vs 256 KiB 网卡片上缓存上限（对数坐标）</text>
+<line x1="406.0" y1="228" x2="406.0" y2="296" stroke="#d1495b" stroke-width="1.8" stroke-dasharray="4 2"/>
+<text x="406.0" y="223" font-size="7.8" font-weight="bold" text-anchor="middle" fill="#d1495b">256 KiB 缓存墙</text>
+<text x="158" y="250" font-size="8.0" font-weight="bold" text-anchor="end" fill="#152a39">UB (10.85 KiB)</text>
+<rect x="166" y="240" width="103.2" height="14" rx="2" fill="#259b72" fill-opacity="0.78"/>
+<text x="277.2" y="250" font-size="7.6" font-weight="bold" fill="#259b72">占片上 4%（容纳 4,000+ 台）</text>
+<text x="158" y="270" font-size="8.0" font-weight="bold" text-anchor="end" fill="#152a39">RoCE QP (6.0 MiB)</text>
+<rect x="166" y="260" width="377.5" height="14" rx="2" fill="#dd963d" fill-opacity="0.78"/>
+<text x="535.5" y="270" font-size="7.6" font-weight="bold" text-anchor="end" fill="#ffffff">溢出 24 倍（多 2 次 PCIe DMA）</text>
+<text x="158" y="290" font-size="8.0" font-weight="bold" text-anchor="end" fill="#152a39">目录一致 (31.88 MiB)</text>
+<rect x="166" y="280" width="449.8" height="14" rx="2" fill="#9174c4" fill-opacity="0.78"/>
+<text x="607.8" y="290" font-size="7.6" font-weight="bold" text-anchor="end" fill="#ffffff">溢出 125 倍（仅限数十对端）</text>
+</g></svg>
