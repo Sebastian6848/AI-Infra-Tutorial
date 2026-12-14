@@ -2,7 +2,7 @@
 
 这是一份面向大模型工程师、系统开发者与初学者的开源中文教程。通过数学推导和实测案例，你可以从模型结构算出计算量、显存用量和数据搬移量，再用这些数字解释大模型训练与推理的性能瓶颈。
 
-**已完成第 1–9 章，共规划 12 章。**
+**已完成全书第 1–12 章（共 12 章）。**
 
 [在线阅读](https://sebastian6848.github.io/AI-Infra-Tutorial/) · [下载 PDF](https://github.com/Sebastian6848/AI-Infra-Tutorial/releases)
 
@@ -47,13 +47,15 @@ flowchart LR
 | 第 7 章 | [跨出机柜边界后，网络如何不再成为集群拖累？剖析数据中心网络](https://sebastian6848.github.io/AI-Infra-Tutorial/chapter-07/) | 已完成 | RDMA、RoCE、InfiniBand、网络拓扑与跨机通信如何影响分布式扩展性。 |
 | 第 8 章 | [硬件和底层算子都定型了，单实例吞吐还能翻多少倍？深入推理系统优化](https://sebastian6848.github.io/AI-Infra-Tutorial/chapter-08/) | 已完成 | PagedAttention、Continuous Batching、量化与投机采样。 |
 | 第 9 章 | [当一个推理实例撑破单机，计算与状态该摆在哪里？揭秘分布式推理](https://sebastian6848.github.io/AI-Infra-Tutorial/chapter-09/) | 已完成 | Prefill/Decode 分离、张量/专家/数据混合并行及大规模 KV 传输。 |
-| 第 10 章 | 动辄数月、万卡并发的大模型训练，如何既省显存又不空等？拆解训练系统 | 规划中 | 3D 并行、ZeRO/FSDP、流水线调度与异步 Checkpoint。 |
-| 第 11 章 | 模型不再只是聊天框，如何支撑成千上万个沙箱与工具并发？谈资源调度与环境 | 规划中 | 算力集群的弹性调度、多租户混部、异构资源隔离与容错恢复。 |
-| 第 12 章 | 一切都放进云端数据中心，真的永远最快最省吗？探索端边云协同架构 | 规划中 | 端侧与云端协同推理、分级路由与隐私约束下的系统编排。 |
+| 第 10 章 | [动辄数月、万卡并发的大模型训练，如何既省显存又不空等？拆解训练系统](https://sebastian6848.github.io/AI-Infra-Tutorial/chapter-10/) | 已完成 | 3D 并行、ZeRO/FSDP、流水线调度与异步 Checkpoint。 |
+| 第 11 章 | [模型不再只是聊天框，如何支撑成千上万个沙箱与工具并发？谈资源调度与环境](https://sebastian6848.github.io/AI-Infra-Tutorial/chapter-11/) | 已完成 | 算力集群的弹性调度、多租户混部、异构资源隔离与容错恢复。 |
+| 第 12 章 | [一切都放进云端数据中心，真的永远最快最省吗？探索端边云协同架构](https://sebastian6848.github.io/AI-Infra-Tutorial/chapter-12/) | 已完成 | 端侧与云端协同推理、分级路由与隐私约束下的系统编排。 |
 
 ## 编译 PDF
 
 PDF 使用独立维护的 [LaTeX 书稿](latex/AI-Infra-Tutorial.tex)。修改正文时，请同步更新相应的 [Markdown 章节](Chapters) 和 [LaTeX 章节](latex/chapters)。纸面版将章首流程图排成可跳转的导读表，正文使用与 SVG 对应的[矢量 PDF 插图](latex/figures)。
+
+全书 12 章均已收录。第 10 至 12 章可在安装网站 npm 依赖后，使用 `python scripts/sync_latex.py` 从 Markdown 同步生成 LaTeX，保留嵌套列表、例题、公式与表格。修改这三章的 SVG 后，先准备下述字体，再安装 PyQt5 并执行 `python scripts/sync_latex.py --figures`，更新对应的矢量 PDF 插图。
 
 使用 Python 3 和包含 XeLaTeX、latexmk、CTeX、Latin Modern 的 TeX Live。首次编译时，脚本从 Adobe 官方仓库下载思源宋体和思源黑体，校验后缓存在 `latex/build/fonts/`。Ubuntu 依赖见 [GitHub Actions 的构建步骤](.github/workflows/pdf.yml)。进入仓库根目录后执行以下命令。
 

@@ -1,0 +1,184 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 453" width="1140" height="453">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<pattern id="hatch-b" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#4385d2" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+<pattern id="hatch-o" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#dd963d" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+<pattern id="hatch-p" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#9174c4" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+<pattern id="hatch-r" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#d1495b" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="18.0" font-size="11.5" font-weight="700" text-anchor="middle" fill="#152a39">数据并行状态分片演进 (DP / ZeRO-1..3) 与执行期缓冲共存</text>
+<rect x="14" y="30" width="412" height="226" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="220.0" y="46" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">四卡常驻状态归属矩阵 (d = 4)</text>
+
+<rect x="24.0" y="56.0" width="190.0" height="90.0" rx="5" fill="#64748b" fill-opacity="0.04" stroke="#64748b" stroke-width="1.0"/>
+<text x="119.0" y="70.0" font-size="8.3" font-weight="700" text-anchor="middle" fill="#152a39">DP (16N)</text>
+<text x="92.0" y="83.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R0</text>
+<text x="122.0" y="83.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R1</text>
+<text x="152.0" y="83.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R2</text>
+<text x="182.0" y="83.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R3</text>
+<text x="30.0" y="99.0" font-size="7.5" fill="#152a39">权重</text>
+<rect x="80.0" y="88.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.9"/>
+<text x="92.5" y="98.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">全</text>
+<rect x="110.0" y="88.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.9"/>
+<text x="122.5" y="98.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">全</text>
+<rect x="140.0" y="88.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.9"/>
+<text x="152.5" y="98.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">全</text>
+<rect x="170.0" y="88.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.9"/>
+<text x="182.5" y="98.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">全</text>
+<text x="30.0" y="117.0" font-size="7.5" fill="#152a39">梯度</text>
+<rect x="80.0" y="106.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="0.9"/>
+<text x="92.5" y="116.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">全</text>
+<rect x="110.0" y="106.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="0.9"/>
+<text x="122.5" y="116.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">全</text>
+<rect x="140.0" y="106.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="0.9"/>
+<text x="152.5" y="116.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">全</text>
+<rect x="170.0" y="106.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="0.9"/>
+<text x="182.5" y="116.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">全</text>
+<text x="30.0" y="135.0" font-size="7.5" fill="#152a39">主+矩</text>
+<rect x="80.0" y="124.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.22" stroke="#dd963d" stroke-width="0.9"/>
+<text x="92.5" y="134.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">全</text>
+<rect x="110.0" y="124.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.22" stroke="#dd963d" stroke-width="0.9"/>
+<text x="122.5" y="134.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">全</text>
+<rect x="140.0" y="124.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.22" stroke="#dd963d" stroke-width="0.9"/>
+<text x="152.5" y="134.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">全</text>
+<rect x="170.0" y="124.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.22" stroke="#dd963d" stroke-width="0.9"/>
+<text x="182.5" y="134.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">全</text>
+<rect x="224.0" y="56.0" width="190.0" height="90.0" rx="5" fill="#64748b" fill-opacity="0.04" stroke="#64748b" stroke-width="1.0"/>
+<text x="319.0" y="70.0" font-size="8.3" font-weight="700" text-anchor="middle" fill="#152a39">ZeRO-1 (4N+12N/d)</text>
+<text x="292.0" y="83.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R0</text>
+<text x="322.0" y="83.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R1</text>
+<text x="352.0" y="83.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R2</text>
+<text x="382.0" y="83.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R3</text>
+<text x="230.0" y="99.0" font-size="7.5" fill="#152a39">权重</text>
+<rect x="280.0" y="88.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.9"/>
+<text x="292.5" y="98.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">全</text>
+<rect x="310.0" y="88.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.9"/>
+<text x="322.5" y="98.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">全</text>
+<rect x="340.0" y="88.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.9"/>
+<text x="352.5" y="98.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">全</text>
+<rect x="370.0" y="88.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.9"/>
+<text x="382.5" y="98.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">全</text>
+<text x="230.0" y="117.0" font-size="7.5" fill="#152a39">梯度</text>
+<rect x="280.0" y="106.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="0.9"/>
+<text x="292.5" y="116.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">全</text>
+<rect x="310.0" y="106.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="0.9"/>
+<text x="322.5" y="116.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">全</text>
+<rect x="340.0" y="106.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="0.9"/>
+<text x="352.5" y="116.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">全</text>
+<rect x="370.0" y="106.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="0.9"/>
+<text x="382.5" y="116.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">全</text>
+<text x="230.0" y="135.0" font-size="7.5" fill="#152a39">主+矩</text>
+<rect x="280.0" y="124.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.12" stroke="#dd963d" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="292.5" y="134.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">S0</text>
+<rect x="310.0" y="124.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.12" stroke="#dd963d" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="322.5" y="134.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">S1</text>
+<rect x="340.0" y="124.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.12" stroke="#dd963d" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="352.5" y="134.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">S2</text>
+<rect x="370.0" y="124.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.12" stroke="#dd963d" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="382.5" y="134.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">S3</text>
+<rect x="24.0" y="156.0" width="190.0" height="90.0" rx="5" fill="#64748b" fill-opacity="0.04" stroke="#64748b" stroke-width="1.0"/>
+<text x="119.0" y="170.0" font-size="8.3" font-weight="700" text-anchor="middle" fill="#152a39">ZeRO-2 (2N+14N/d)</text>
+<text x="92.0" y="183.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R0</text>
+<text x="122.0" y="183.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R1</text>
+<text x="152.0" y="183.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R2</text>
+<text x="182.0" y="183.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R3</text>
+<text x="30.0" y="199.0" font-size="7.5" fill="#152a39">权重</text>
+<rect x="80.0" y="188.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.9"/>
+<text x="92.5" y="198.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">全</text>
+<rect x="110.0" y="188.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.9"/>
+<text x="122.5" y="198.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">全</text>
+<rect x="140.0" y="188.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.9"/>
+<text x="152.5" y="198.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">全</text>
+<rect x="170.0" y="188.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="0.9"/>
+<text x="182.5" y="198.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">全</text>
+<text x="30.0" y="217.0" font-size="7.5" fill="#152a39">梯度</text>
+<rect x="80.0" y="206.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#259b72" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="92.5" y="216.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">S0</text>
+<rect x="110.0" y="206.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#259b72" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="122.5" y="216.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">S1</text>
+<rect x="140.0" y="206.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#259b72" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="152.5" y="216.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">S2</text>
+<rect x="170.0" y="206.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#259b72" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="182.5" y="216.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">S3</text>
+<text x="30.0" y="235.0" font-size="7.5" fill="#152a39">主+矩</text>
+<rect x="80.0" y="224.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.12" stroke="#dd963d" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="92.5" y="234.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">S0</text>
+<rect x="110.0" y="224.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.12" stroke="#dd963d" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="122.5" y="234.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">S1</text>
+<rect x="140.0" y="224.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.12" stroke="#dd963d" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="152.5" y="234.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">S2</text>
+<rect x="170.0" y="224.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.12" stroke="#dd963d" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="182.5" y="234.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">S3</text>
+<rect x="224.0" y="156.0" width="190.0" height="90.0" rx="5" fill="#64748b" fill-opacity="0.04" stroke="#64748b" stroke-width="1.0"/>
+<text x="319.0" y="170.0" font-size="8.3" font-weight="700" text-anchor="middle" fill="#152a39">ZeRO-3 (16N/d)</text>
+<text x="292.0" y="183.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R0</text>
+<text x="322.0" y="183.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R1</text>
+<text x="352.0" y="183.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R2</text>
+<text x="382.0" y="183.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">R3</text>
+<text x="230.0" y="199.0" font-size="7.5" fill="#152a39">权重</text>
+<rect x="280.0" y="188.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.12" stroke="#4385d2" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="292.5" y="198.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">S0</text>
+<rect x="310.0" y="188.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.12" stroke="#4385d2" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="322.5" y="198.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">S1</text>
+<rect x="340.0" y="188.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.12" stroke="#4385d2" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="352.5" y="198.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">S2</text>
+<rect x="370.0" y="188.0" width="25.0" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.12" stroke="#4385d2" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="382.5" y="198.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">S3</text>
+<text x="230.0" y="217.0" font-size="7.5" fill="#152a39">梯度</text>
+<rect x="280.0" y="206.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#259b72" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="292.5" y="216.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">S0</text>
+<rect x="310.0" y="206.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#259b72" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="322.5" y="216.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">S1</text>
+<rect x="340.0" y="206.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#259b72" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="352.5" y="216.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">S2</text>
+<rect x="370.0" y="206.0" width="25.0" height="14.0" rx="2" fill="#259b72" fill-opacity="0.12" stroke="#259b72" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="382.5" y="216.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">S3</text>
+<text x="230.0" y="235.0" font-size="7.5" fill="#152a39">主+矩</text>
+<rect x="280.0" y="224.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.12" stroke="#dd963d" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="292.5" y="234.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">S0</text>
+<rect x="310.0" y="224.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.12" stroke="#dd963d" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="322.5" y="234.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">S1</text>
+<rect x="340.0" y="224.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.12" stroke="#dd963d" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="352.5" y="234.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">S2</text>
+<rect x="370.0" y="224.0" width="25.0" height="14.0" rx="2" fill="#dd963d" fill-opacity="0.12" stroke="#dd963d" stroke-width="0.9" stroke-dasharray="2 2"/>
+<text x="382.5" y="234.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">S3</text>
+<rect x="438" y="30" width="228" height="226" rx="6" fill="#9174c4" fill-opacity="0.03" stroke="#9174c4" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="552.0" y="46" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">ZeRO-3 执行期收集缓冲与原分片共存</text>
+
+<rect x="452.0" y="58.0" width="45.0" height="24.0" rx="3" fill="#4385d2" fill-opacity="0.2" stroke="#4385d2" stroke-width="1.1"/>
+<text x="474.5" y="73.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#4385d2">卡0:片0</text>
+<rect x="503.0" y="58.0" width="45.0" height="24.0" rx="3" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="1.1"/>
+<text x="525.5" y="73.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#259b72">卡1:片1</text>
+<rect x="554.0" y="58.0" width="45.0" height="24.0" rx="3" fill="#dd963d" fill-opacity="0.2" stroke="#dd963d" stroke-width="1.1"/>
+<text x="576.5" y="73.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#dd963d">卡2:片2</text>
+<rect x="605.0" y="58.0" width="45.0" height="24.0" rx="3" fill="#9174c4" fill-opacity="0.2" stroke="#9174c4" stroke-width="1.1"/>
+<text x="627.5" y="73.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#9174c4">卡3:片3</text>
+<rect x="454.0" y="122.0" width="196.0" height="36.0" rx="4" fill="#152a39" fill-opacity="0.06" stroke="#152a39" stroke-width="1.2"/>
+<line x1="474.5" y1="82.0" x2="481.0" y2="122.0" stroke="#4385d2" stroke-width="1.2" marker-end="url(#arr-k)"/>
+<rect x="460.0" y="127.0" width="42.0" height="26.0" rx="3" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/>
+<text x="481.0" y="143.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#4385d2">片0</text>
+<line x1="525.5" y1="82.0" x2="528.0" y2="122.0" stroke="#259b72" stroke-width="1.2" marker-end="url(#arr-k)"/>
+<rect x="507.0" y="127.0" width="42.0" height="26.0" rx="3" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.1"/>
+<text x="528.0" y="143.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#259b72">片1</text>
+<line x1="576.5" y1="82.0" x2="575.0" y2="122.0" stroke="#dd963d" stroke-width="1.2" marker-end="url(#arr-k)"/>
+<rect x="554.0" y="127.0" width="42.0" height="26.0" rx="3" fill="#dd963d" fill-opacity="0.22" stroke="#dd963d" stroke-width="1.1"/>
+<text x="575.0" y="143.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#dd963d">片2</text>
+<line x1="627.5" y1="82.0" x2="622.0" y2="122.0" stroke="#9174c4" stroke-width="1.2" marker-end="url(#arr-k)"/>
+<rect x="601.0" y="127.0" width="42.0" height="26.0" rx="3" fill="#9174c4" fill-opacity="0.22" stroke="#9174c4" stroke-width="1.1"/>
+<text x="622.0" y="143.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#9174c4">片3</text>
+<rect x="517.4" y="105.0" width="69.3" height="11.0" rx="2" fill="#ffffff" fill-opacity="0.88"/>
+<text x="552.0" y="113.0" font-size="8.0" font-weight="700" text-anchor="middle" fill="#9174c4">GPU 0 完整权重缓冲</text>
+<rect x="454.0" y="174.0" width="196.0" height="68.0" rx="4" fill="#d1495b" fill-opacity="0.08" stroke="#d1495b" stroke-width="1.0" stroke-dasharray="3 2"/>
+<text x="552.0" y="192.0" font-size="8.0" font-weight="700" text-anchor="middle" fill="#d1495b">峰值 = 驻留分片 + 完整缓冲</text>
+<text x="552.0" y="210.0" font-size="7.6" text-anchor="middle" fill="#152a39">用完即释放完整缓冲, 分片保留</text>
+<text x="552.0" y="228.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">FSDP2: 2-&gt;4卡 峰值 39-&gt;30 MiB</text>
+</g>
+</svg>

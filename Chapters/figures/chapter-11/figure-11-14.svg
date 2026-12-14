@@ -1,0 +1,72 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 420" width="1140" height="420">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="18.0" font-size="11.5" font-weight="700" text-anchor="middle" fill="#152a39">代码修复平台 24 秒期限最终架构与有限恢复决策树</text>
+<rect x="14" y="30" width="366" height="206" rx="6" fill="#259b72" fill-opacity="0.03" stroke="#259b72" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="197.0" y="46" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">例 11-9 最优定型：12 快速副本 + 每轮重建 (21 s &lt; 24 s)</text>
+
+<rect x="28.0" y="56.0" width="164.0" height="58.0" rx="4" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.1"/>
+<text x="110.0" y="74.0" font-size="8.2" font-weight="700" text-anchor="middle" fill="#4385d2">12 个 V4-Flash 副本</text>
+<text x="110.0" y="88.0" font-size="7.6" text-anchor="middle" fill="#152a39">48 B200 (16 会话/副本)</text>
+<text x="110.0" y="102.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#4385d2">6 s/轮 | 180/192 并发槽</text>
+<rect x="204.0" y="56.0" width="162.0" height="58.0" rx="4" fill="#259b72" fill-opacity="0.16" stroke="#259b72" stroke-width="1.1"/>
+<text x="285.0" y="74.0" font-size="8.2" font-weight="700" text-anchor="middle" fill="#259b72">1 台 m5d.metal</text>
+<text x="285.0" y="88.0" font-size="7.6" text-anchor="middle" fill="#152a39">每轮模型期提前 2 s 重建</text>
+<text x="285.0" y="102.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#259b72">33/48 核 | 180/358 GiB</text>
+<line x1="343.6" y1="126.0" x2="343.6" y2="192.0" stroke="#d1495b" stroke-width="1.3" stroke-dasharray="4 3"/>
+<rect x="328.8" y="126.5" width="29.5" height="10.5" rx="2" fill="#ffffff" fill-opacity="0.88"/>
+<text x="343.6" y="134.0" font-size="7.5" font-weight="700" text-anchor="middle" fill="#d1495b">24s期限</text>
+<rect x="47.0" y="146.0" width="72.4" height="18.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/>
+<text x="83.2" y="158.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">6s</text>
+<rect x="121.4" y="146.0" width="10.4" height="18.0" rx="2" fill="#dd963d" fill-opacity="0.28" stroke="#dd963d" stroke-width="1.1"/>
+<rect x="96.6" y="168.0" width="35.2" height="14.0" rx="2" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="1.1"/>
+<text x="114.2" y="178.0" font-size="7.5" text-anchor="middle" fill="#259b72">3s</text>
+<rect x="133.8" y="146.0" width="72.4" height="18.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/>
+<text x="170.0" y="158.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">6s</text>
+<rect x="208.2" y="146.0" width="10.4" height="18.0" rx="2" fill="#dd963d" fill-opacity="0.28" stroke="#dd963d" stroke-width="1.1"/>
+<rect x="183.4" y="168.0" width="35.2" height="14.0" rx="2" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="1.1"/>
+<text x="201.0" y="178.0" font-size="7.5" text-anchor="middle" fill="#259b72">3s</text>
+<rect x="220.6" y="146.0" width="72.4" height="18.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/>
+<text x="256.8" y="158.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">6s</text>
+<rect x="295.0" y="146.0" width="10.4" height="18.0" rx="2" fill="#dd963d" fill-opacity="0.28" stroke="#dd963d" stroke-width="1.1"/>
+<rect x="270.2" y="168.0" width="35.2" height="14.0" rx="2" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="1.1"/>
+<text x="287.8" y="178.0" font-size="7.5" text-anchor="middle" fill="#259b72">3s</text>
+<text x="310.4" y="158.0" font-size="7.8" font-weight="700" fill="#259b72">21 s</text>
+<text x="197.0" y="214.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#259b72">千项按时成功成本: 9.07 美元 (模型占 98%+, 95% 通过)</text>
+<rect x="394" y="30" width="272" height="206" rx="6" fill="#9174c4" fill-opacity="0.03" stroke="#9174c4" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="530.0" y="46" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">例 11-8: 有限恢复树 (20 s 期限)</text>
+
+<rect x="454.0" y="56.0" width="152.0" height="28.0" rx="4" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.1"/>
+<text x="530.0" y="73.0" font-size="7.8" font-weight="700" text-anchor="middle" fill="#4385d2">首次尝试 Sonnet 5 (10 s)</text>
+<line x1="480.0" y1="84.0" x2="434.0" y2="114.0" stroke="#259b72" stroke-width="1.3" marker-end="url(#arr-g)"/>
+<line x1="530.0" y1="84.0" x2="530.0" y2="114.0" stroke="#dd963d" stroke-width="1.3" marker-end="url(#arr-o)"/>
+<line x1="580.0" y1="84.0" x2="622.0" y2="114.0" stroke="#9174c4" stroke-width="1.3" marker-end="url(#arr-p)"/>
+<rect x="402.0" y="114.0" width="66.0" height="36.0" rx="3" fill="#259b72" fill-opacity="0.2" stroke="#259b72" stroke-width="1.1"/>
+<text x="435.0" y="130.0" font-size="7.5" font-weight="700" text-anchor="middle" fill="#259b72">成功 80%</text>
+<text x="435.0" y="142.0" font-size="7.5" text-anchor="middle" fill="#152a39">10 s (按时)</text>
+<rect x="482.0" y="114.0" width="96.0" height="36.0" rx="3" fill="#dd963d" fill-opacity="0.2" stroke="#dd963d" stroke-width="1.1"/>
+<text x="530.0" y="130.0" font-size="7.5" font-weight="700" text-anchor="middle" fill="#dd963d">局部修复 12%</text>
+<text x="530.0" y="142.0" font-size="7.5" text-anchor="middle" fill="#152a39">+4 s</text>
+<rect x="588.0" y="114.0" width="68.0" height="36.0" rx="3" fill="#9174c4" fill-opacity="0.2" stroke="#9174c4" stroke-width="1.1"/>
+<text x="622.0" y="130.0" font-size="7.5" font-weight="700" text-anchor="middle" fill="#9174c4">直接升级 8%</text>
+<text x="622.0" y="142.0" font-size="7.5" text-anchor="middle" fill="#152a39">18 s (按时)</text>
+<line x1="506.0" y1="150.0" x2="470.0" y2="178.0" stroke="#259b72" stroke-width="1.2" marker-end="url(#arr-g)"/>
+<line x1="554.0" y1="150.0" x2="594.0" y2="178.0" stroke="#d1495b" stroke-width="1.2" marker-end="url(#arr-r)"/>
+<rect x="418.0" y="178.0" width="92.0" height="34.0" rx="3" fill="#259b72" fill-opacity="0.18" stroke="#259b72" stroke-width="1.1"/>
+<text x="464.0" y="193.0" font-size="7.5" font-weight="700" text-anchor="middle" fill="#259b72">修复成 7.2%</text>
+<text x="464.0" y="205.0" font-size="7.5" text-anchor="middle" fill="#152a39">14 s (按时)</text>
+<rect x="544.0" y="178.0" width="108.0" height="34.0" rx="3" fill="#d1495b" fill-opacity="0.16" stroke="#d1495b" stroke-width="1.1"/>
+<text x="598.0" y="193.0" font-size="7.5" font-weight="700" text-anchor="middle" fill="#d1495b">修败升级 4.8%</text>
+<text x="598.0" y="205.0" font-size="7.5" text-anchor="middle" fill="#d1495b">22 s (超 20 s 线)</text>
+<text x="530.0" y="226.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">总成功 99.7% (0.0146$), 按时 95.0% (0.0153$)</text>
+</g>
+</svg>

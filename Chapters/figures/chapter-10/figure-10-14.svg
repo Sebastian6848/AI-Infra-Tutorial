@@ -1,0 +1,61 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 436" width="1140" height="436">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<pattern id="hatch-b" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#4385d2" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+<pattern id="hatch-o" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#dd963d" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+<pattern id="hatch-p" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#9174c4" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+<pattern id="hatch-r" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#d1495b" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="18.0" font-size="11.5" font-weight="700" text-anchor="middle" fill="#152a39">RL 同步与异步流水周期对比及 MoE 路由重放 (R3)</text>
+<rect x="14" y="28" width="652" height="114" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="340.0" y="44" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">单批稳态周期：同步 60 s vs 异步 44 s (样本保留率门槛 q &gt; 73.3%)</text>
+
+<text x="24.0" y="66.0" font-size="8.0" font-weight="700" fill="#152a39">同步 (60 s)</text>
+<rect x="101.0" y="54.0" width="343.8" height="18.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/>
+<text x="272.9" y="66.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#4385d2">生成 40 s</text>
+<rect x="446.8" y="54.0" width="136.3" height="18.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.1"/>
+<text x="515.0" y="66.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#259b72">学习 16 s</text>
+<rect x="585.1" y="54.0" width="32.6" height="18.0" rx="2" fill="#dd963d" fill-opacity="0.3" stroke="#dd963d" stroke-width="1.1"/>
+<text x="601.4" y="66.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">4s</text>
+<text x="24.0" y="102.0" font-size="8.0" font-weight="700" fill="#259b72">异步 (44 s)</text>
+<rect x="101.0" y="84.0" width="343.8" height="14.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/>
+<text x="272.9" y="94.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#4385d2">生成 Batch k+1 (40 s)</text>
+<rect x="101.0" y="100.0" width="136.3" height="14.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.1"/>
+<text x="169.2" y="110.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#259b72">学习 Batch k (16 s)</text>
+<rect x="446.8" y="84.0" width="32.6" height="30.0" rx="2" fill="#dd963d" fill-opacity="0.3" stroke="#dd963d" stroke-width="1.1"/>
+<text x="463.1" y="102.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">4s</text>
+<text x="489.0" y="102.0" font-size="7.6" font-weight="600" fill="#dd963d">阻塞同步权重 (4 s)</text>
+<text x="100.0" y="134.0" font-size="7.5" text-anchor="middle" fill="#64748b">0s</text>
+<text x="186.5" y="134.0" font-size="7.5" text-anchor="middle" fill="#64748b">10s</text>
+<text x="272.9" y="134.0" font-size="7.5" text-anchor="middle" fill="#64748b">20s</text>
+<text x="359.4" y="134.0" font-size="7.5" text-anchor="middle" fill="#64748b">30s</text>
+<text x="445.8" y="134.0" font-size="7.5" text-anchor="middle" fill="#64748b">40s</text>
+<text x="532.3" y="134.0" font-size="7.5" text-anchor="middle" fill="#64748b">50s</text>
+<text x="618.7" y="134.0" font-size="7.5" text-anchor="middle" fill="#64748b">60s</text>
+<rect x="14" y="150" width="652" height="96" rx="6" fill="#9174c4" fill-opacity="0.03" stroke="#9174c4" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="340.0" y="166" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">MoE 路由重放 (R3): 对齐离散专家路径同时保留数值梯度</text>
+
+<rect x="32.0" y="174.0" width="150.0" height="46.0" rx="4" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.1"/>
+<text x="107.0" y="193.0" font-size="8.2" font-weight="700" text-anchor="middle" fill="#4385d2">生成端 (vLLM / SGLang)</text>
+<text x="107.0" y="208.0" font-size="7.6" text-anchor="middle" fill="#152a39">样本 A / token 17 / 层 3</text>
+<line x1="182.0" y1="197.0" x2="268.0" y2="197.0" stroke="#9174c4" stroke-width="1.4" stroke-dasharray="4 2" marker-end="url(#arr-p)"/>
+<rect x="192.0" y="182.4" width="66.0" height="10.6" rx="2" fill="#ffffff" fill-opacity="0.88"/>
+<text x="225.0" y="190.0" font-size="7.6" font-weight="700" text-anchor="middle" fill="#9174c4">记录 ID [2, 7]</text>
+<rect x="268.0" y="174.0" width="160.0" height="46.0" rx="4" fill="#9174c4" fill-opacity="0.16" stroke="#9174c4" stroke-width="1.1"/>
+<text x="348.0" y="193.0" font-size="8.2" font-weight="700" text-anchor="middle" fill="#9174c4">路由重放元数据</text>
+<text x="348.0" y="208.0" font-size="7.5" text-anchor="middle" fill="#152a39">Qwen3-30B-A3B: 6 MiB (uint16)</text>
+<line x1="428.0" y1="197.0" x2="488.0" y2="197.0" stroke="#9174c4" stroke-width="1.4" stroke-dasharray="4 2" marker-end="url(#arr-p)"/>
+<rect x="488.0" y="174.0" width="162.0" height="46.0" rx="4" fill="#259b72" fill-opacity="0.16" stroke="#259b72" stroke-width="1.1"/>
+<text x="569.0" y="193.0" font-size="8.2" font-weight="700" text-anchor="middle" fill="#259b72">训练端重算</text>
+<text x="569.0" y="208.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">固定选专家 2, 7 + 当前权重算梯度</text>
+<text x="340.0" y="236.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">虚线: 离散专家 ID 锁定路径 (随打包/CP 重排)  |  实流: 当前参数参与前向概率与反向梯度</text>
+</g>
+</svg>

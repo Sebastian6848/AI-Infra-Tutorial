@@ -1,0 +1,85 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 423" width="1140" height="423">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="17.0" font-size="11.2" font-weight="700" text-anchor="middle" fill="#152a39">端侧与本地设备硬边界：内存容量决定并发上下文，访存带宽决定生成速度上限</text>
+<rect x="14" y="28" width="332" height="212" rx="6" fill="#9174c4" fill-opacity="0.03" stroke="#9174c4" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="180.0" y="43" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">手机四档内存容纳 Qwen3-8B q4_0 能力 (8K KV=1.21 GB)</text>
+
+<line x1="48.0" y1="212.0" x2="332.0" y2="212.0" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="43.0" y="215.0" font-size="7.5" text-anchor="end" fill="#64748b">0</text>
+<line x1="48.0" y1="175.5" x2="332.0" y2="175.5" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="43.0" y="178.5" font-size="7.5" text-anchor="end" fill="#64748b">6</text>
+<line x1="48.0" y1="139.0" x2="332.0" y2="139.0" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="43.0" y="142.0" font-size="7.5" text-anchor="end" fill="#64748b">12</text>
+<line x1="48.0" y1="114.7" x2="332.0" y2="114.7" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="43.0" y="117.7" font-size="7.5" text-anchor="end" fill="#64748b">16</text>
+<line x1="48.0" y1="66.1" x2="332.0" y2="66.1" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="43.0" y="69.1" font-size="7.5" text-anchor="end" fill="#64748b">24</text>
+<text x="24.0" y="136.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#152a39">GB</text>
+<line x1="48.0" y1="212.0" x2="332.0" y2="212.0" stroke="#152a39" stroke-width="1.0"/>
+<line x1="48.0" y1="159.7" x2="332.0" y2="159.7" stroke="#d1495b" stroke-width="1.2" stroke-dasharray="4 2"/>
+<rect x="52.0" y="147.7" width="123.9" height="10.0" rx="2" fill="#ffffff" fill-opacity="0.90"/>
+<text x="54.0" y="154.7" font-size="7.5" font-weight="700" fill="#d1495b">底线 8.61 GB (预留4+权重4.61)</text>
+<rect x="68.0" y="175.5" width="40.0" height="36.5" rx="2" fill="#d1495b" fill-opacity="0.2" stroke="#d1495b" stroke-width="1.1"/>
+<text x="88.0" y="171.5" font-size="7.5" font-weight="700" text-anchor="middle" fill="#d1495b">缺 2.61 GB</text>
+<text x="88.0" y="225.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">6 GB</text>
+<rect x="134.0" y="187.7" width="40.0" height="24.3" rx="0" fill="#64748b" fill-opacity="0.16" stroke="#64748b" stroke-width="1.1"/>
+<rect x="134.0" y="159.7" width="40.0" height="28.0" rx="0" fill="#9174c4" fill-opacity="0.22" stroke="#9174c4" stroke-width="1.1"/>
+<rect x="134.0" y="139.0" width="40.0" height="20.6" rx="2" fill="#dd963d" fill-opacity="0.24" stroke="#dd963d" stroke-width="1.1"/>
+<rect x="120.4" y="127.0" width="67.2" height="10.0" rx="2" fill="#ffffff" fill-opacity="0.90"/>
+<text x="154.0" y="134.0" font-size="7.5" font-weight="700" text-anchor="middle" fill="#dd963d">余 3.39 (2条8K)</text>
+<text x="154.0" y="225.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">12 GB</text>
+<rect x="200.0" y="187.7" width="40.0" height="24.3" rx="0" fill="#64748b" fill-opacity="0.16" stroke="#64748b" stroke-width="1.1"/>
+<rect x="200.0" y="159.7" width="40.0" height="28.0" rx="0" fill="#9174c4" fill-opacity="0.22" stroke="#9174c4" stroke-width="1.1"/>
+<rect x="200.0" y="114.7" width="40.0" height="44.9" rx="2" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="1.1"/>
+<rect x="186.4" y="102.7" width="67.2" height="10.0" rx="2" fill="#ffffff" fill-opacity="0.90"/>
+<text x="220.0" y="109.7" font-size="7.5" font-weight="700" text-anchor="middle" fill="#4385d2">余 7.39 (6条8K)</text>
+<text x="220.0" y="225.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">16 GB</text>
+<rect x="266.0" y="187.7" width="40.0" height="24.3" rx="0" fill="#64748b" fill-opacity="0.16" stroke="#64748b" stroke-width="1.1"/>
+<rect x="266.0" y="159.7" width="40.0" height="28.0" rx="0" fill="#9174c4" fill-opacity="0.22" stroke="#9174c4" stroke-width="1.1"/>
+<rect x="266.0" y="66.1" width="40.0" height="93.6" rx="2" fill="#259b72" fill-opacity="0.24" stroke="#259b72" stroke-width="1.1"/>
+<rect x="252.4" y="54.1" width="67.2" height="10.0" rx="2" fill="#ffffff" fill-opacity="0.90"/>
+<text x="286.0" y="61.1" font-size="7.5" font-weight="700" text-anchor="middle" fill="#259b72">余 15.39 (12条)</text>
+<text x="286.0" y="225.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">24 GB</text>
+<rect x="358" y="28" width="308" height="212" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="512.0" y="43" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">Qwen3-8B 单请求 8K Decode 每步读取时间下界</text>
+
+<line x1="456.0" y1="210.0" x2="610.0" y2="210.0" stroke="#152a39" stroke-width="1.0"/>
+<line x1="456.0" y1="58.0" x2="456.0" y2="210.0" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="456.0" y="222.0" font-size="7.5" text-anchor="middle" fill="#64748b">0</text>
+<line x1="492.7" y1="58.0" x2="492.7" y2="210.0" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="492.7" y="222.0" font-size="7.5" text-anchor="middle" fill="#64748b">50</text>
+<line x1="529.3" y1="58.0" x2="529.3" y2="210.0" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="529.3" y="222.0" font-size="7.5" text-anchor="middle" fill="#64748b">100</text>
+<line x1="566.0" y1="58.0" x2="566.0" y2="210.0" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="566.0" y="222.0" font-size="7.5" text-anchor="middle" fill="#64748b">150</text>
+<line x1="602.7" y1="58.0" x2="602.7" y2="210.0" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="602.7" y="222.0" font-size="7.5" text-anchor="middle" fill="#64748b">200</text>
+<text x="533.0" y="234.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#152a39">每步读取下界 (ms)</text>
+<text x="366.0" y="80.0" font-size="7.6" font-weight="600" fill="#152a39">手机 BF16 (84.8 GB/s)</text>
+<rect x="456.0" y="66.0" width="141.3" height="20.0" rx="3" fill="#d1495b" fill-opacity="0.24" stroke="#d1495b" stroke-width="1.1"/>
+<rect x="503.3" y="72.0" width="91.0" height="10.0" rx="2" fill="#ffffff" fill-opacity="0.90"/>
+<text x="592.3" y="79.0" font-size="7.5" font-weight="700" text-anchor="end" fill="#d1495b">192.7 ms (5.2 tok/s)</text>
+<text x="366.0" y="116.0" font-size="7.6" font-weight="600" fill="#152a39">手机 q4_0 (84.8 GB/s)</text>
+<rect x="456.0" y="102.0" width="47.2" height="20.0" rx="3" fill="#dd963d" fill-opacity="0.24" stroke="#dd963d" stroke-width="1.1"/>
+<rect x="506.2" y="108.0" width="91.0" height="10.0" rx="2" fill="#ffffff" fill-opacity="0.90"/>
+<text x="508.2" y="115.0" font-size="7.5" font-weight="700" fill="#dd963d">64.4 ms (15.5 tok/s)</text>
+<text x="366.0" y="152.0" font-size="7.6" font-weight="600" fill="#152a39">M3 Ultra BF16 (819)</text>
+<rect x="456.0" y="138.0" width="14.6" height="20.0" rx="3" fill="#4385d2" fill-opacity="0.24" stroke="#4385d2" stroke-width="1.1"/>
+<rect x="473.6" y="144.0" width="95.3" height="10.0" rx="2" fill="#ffffff" fill-opacity="0.90"/>
+<text x="475.6" y="151.0" font-size="7.5" font-weight="700" fill="#4385d2">19.96 ms (50.1 tok/s)</text>
+<text x="366.0" y="188.0" font-size="7.6" font-weight="600" fill="#152a39">RTX PRO 6000 (1792)</text>
+<rect x="456.0" y="174.0" width="6.7" height="20.0" rx="3" fill="#259b72" fill-opacity="0.24" stroke="#259b72" stroke-width="1.1"/>
+<rect x="465.7" y="180.0" width="95.3" height="10.0" rx="2" fill="#ffffff" fill-opacity="0.90"/>
+<text x="467.7" y="187.0" font-size="7.5" font-weight="700" fill="#259b72">9.12 ms (109.6 tok/s)</text>
+</g>
+</svg>

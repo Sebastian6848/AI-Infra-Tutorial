@@ -30,12 +30,14 @@
 \BookFigure{figure-08-01}{请求跨迭代执行位置切换与单请求 7 秒时限时间线拆解}
 沿着单条请求的完整生命周期追踪时间线：
 
-1. 排队（Queueing）：请求进入系统但尚未被分配显存和算力时，停留在等待队列中。
+\begin{enumerate}
+\item 排队（Queueing）：请求进入系统但尚未被分配显存和算力时，停留在等待队列中。
 
-2. \textbf{输入预填充（Prefill）}：引擎为请求分配 KV 空间，一次性将已知的全部输入提示 token 并行送入网络前向计算，将各层计算生成的键（K）和值（V）向量写入 KV 缓存，并在计算到输入序列的最后一个 token 后输出第 \BookCode{1} 个生成 token。
+\item \textbf{输入预填充（Prefill）}：引擎为请求分配 KV 空间，一次性将已知的全部输入提示 token 并行送入网络前向计算，将各层计算生成的键（K）和值（V）向量写入 KV 缓存，并在计算到输入序列的最后一个 token 后输出第 \BookCode{1} 个生成 token。
 
-3. \textbf{自回归解码（Decode）}：此后引擎把上一轮刚刚生成的第 $j$ 个输出 token 作为单一输入送回模型，结合不断累加的全部历史 KV 缓存预测第 $j+1$ 个输出 token，如此逐次往复直到输出结束符或达到长度限制。
+\item \textbf{自回归解码（Decode）}：此后引擎把上一轮刚刚生成的第 $j$ 个输出 token 作为单一输入送回模型，结合不断累加的全部历史 KV 缓存预测第 $j+1$ 个输出 token，如此逐次往复直到输出结束符或达到长度限制。
 
+\end{enumerate}
 为了明确时限约束，来看实验 \BookCode{8-1} 在 \BookCode{RTX PRO 6000} 上单独运行一条 \BookCode{2K} 输入短请求（\BookCode{batch = 1}）的真实耗时：假设该请求到达后首先排队 \BookCode{0.1 s}，随后引擎执行一次 \BookCode{2,048} token 的 Prefill 并向用户返回首个 token，用时 \BookCode{0.096 s}（客户端于到达后 \BookCode{0.196 s} 看到第一个字）；接着为补齐全部 \BookCode{256} 个输出 token，后续还需要经过 \BookCode{255} 次生成间隔（注意第 \BookCode{1} 个输出 token 由 Prefill 直接产成，因此仅余 $256 - 1 = 255$ 步间隔），实验测得客户端平均输出步长为 \BookCode{26.5 ms}（\BookCode{0.0265 s}）。完整请求总耗时为：
 
 \[ T_{\text{single}} = 0.1 + 0.096 + 255 \times 0.0265 = 6.9535\text{ s} \approx 6.95\text{ s} \]
@@ -50,10 +52,12 @@
 \[ k = 2\text{ (K与V)} \times 36\text{ (层)} \times 8\text{ (头)} \times 128\text{ (维)} \times 2\text{ (BF16字节)} = 147,456\text{ B} = 144\text{ KiB/token} \]
 依据这一单价核算单条请求在 Prefill 完成时刻与最终生成 \BookCode{256} 个输出 token 时的内存账：
 
-\noindent\textbullet\quad 短对话（\BookCode{2,048} 输入 + \BookCode{256} 输出）：Prefill 结束时仅保存 \BookCode{2,048} 个输入 token，占用 $2048 \times 144\text{ KiB} = 288\text{ MiB}$；在生成阶段，前 \BookCode{255} 个生成的输出 token 必须作为上下文重新追加写入 KV 缓存以便预测下一个 token，最后一个（第 \BookCode{256} 个）输出 token 触发结束符后不再执行后续步进故无需再写入 KV，所以整条请求全生命周期参与缓存的总 token 数为 $2048 + 255 = 2,303$。按每物理页块固定容纳 \BookCode{16} 个 token 对齐分配，需要 $\lceil 2303 / 16 \rceil \times 16 = 2,304$ 个 token 槽位，即占用 $2304 \times 144\text{ KiB} = 324\text{ MiB}$。
+\begin{itemize}
+\item 短对话（\BookCode{2,048} 输入 + \BookCode{256} 输出）：Prefill 结束时仅保存 \BookCode{2,048} 个输入 token，占用 $2048 \times 144\text{ KiB} = 288\text{ MiB}$；在生成阶段，前 \BookCode{255} 个生成的输出 token 必须作为上下文重新追加写入 KV 缓存以便预测下一个 token，最后一个（第 \BookCode{256} 个）输出 token 触发结束符后不再执行后续步进故无需再写入 KV，所以整条请求全生命周期参与缓存的总 token 数为 $2048 + 255 = 2,303$。按每物理页块固定容纳 \BookCode{16} 个 token 对齐分配，需要 $\lceil 2303 / 16 \rceil \times 16 = 2,304$ 个 token 槽位，即占用 $2304 \times 144\text{ KiB} = 324\text{ MiB}$。
 
-\noindent\textbullet\quad 长上下文（\BookCode{8,192} 输入 + \BookCode{256} 输出）：Prefill 结束占用 $8192 \times 144\text{ KiB} = 1,152\text{ MiB}$（\BookCode{1.125 GiB}）；加上 \BookCode{255} 个历史生成输出共 \BookCode{8,447} 个 token，按 \BookCode{16}-token 块对齐后需分配 \BookCode{8,448} 个槽位，总占用 \BookCode{1,188 MiB}。
+\item 长上下文（\BookCode{8,192} 输入 + \BookCode{256} 输出）：Prefill 结束占用 $8192 \times 144\text{ KiB} = 1,152\text{ MiB}$（\BookCode{1.125 GiB}）；加上 \BookCode{255} 个历史生成输出共 \BookCode{8,447} 个 token，按 \BookCode{16}-token 块对齐后需分配 \BookCode{8,448} 个槽位，总占用 \BookCode{1,188 MiB}。
 
+\end{itemize}
 \begin{BookTable}\begin{longtable}{B{0.23293} B{0.18980} B{0.27587} B{0.30140}}\toprule
 请求类型（BF16 / 16-token 块） & Prefill 结束时 KV 体积 & 计入 255 个生成输出后的总 KV 分配量 & 12 GiB（12,288 MiB）可用空间下限容纳并发数 \\\midrule\endhead
 短对话（2,048 + 256） & 288 MiB & 324 MiB & $\lfloor 12288 / 324 \rfloor = 37$ 条 \\
@@ -64,13 +68,15 @@
 \subsection{从单请求时间到服务目标：TTFT、ITL、吞吐与质量约束}
 把 8.1.1 节时间线上的节点转化为标准化在线服务等级目标（SLO）指标：记请求到达系统的时刻为 $t_a$，输出总共 $G$ 个 token，其中首个与最后一个 token 分别在时刻 $t_1$ 和 $t_G$ 返回给客户端，则三项基本用户体验指标定义如下：
 
-\noindent\textbullet\quad \textbf{首字延迟（TTFT，Time to First Token）}：$\text{TTFT} = t_1 - t_a$。它囊括请求进入等待队列的时间与完整的 Prefill 计算耗时（示例短请求下 $\text{TTFT} = 0.1 + 0.096 = 0.196\text{ s}$），直接决定了用户看到第一个文字反馈的快慢。
+\begin{itemize}
+\item \textbf{首字延迟（TTFT，Time to First Token）}：$\text{TTFT} = t_1 - t_a$。它囊括请求进入等待队列的时间与完整的 Prefill 计算耗时（示例短请求下 $\text{TTFT} = 0.1 + 0.096 = 0.196\text{ s}$），直接决定了用户看到第一个文字反馈的快慢。
 
-\noindent\textbullet\quad \textbf{字间延迟（ITL，Inter-Token Latency）}：第 $j$ 个输出步的等待间隔为 $\text{ITL}_j = t_{j+1} - t_j$（$1 \le j \le G - 1$），全序列的平均值记作 TPOT（Time Per Output Token）。流畅的交互体验不仅要求平均 TPOT 低，更要求尾部最大单步停顿（Max ITL）不能因被新请求的 Prefill 占用而显著拉长。
+\item \textbf{字间延迟（ITL，Inter-Token Latency）}：第 $j$ 个输出步的等待间隔为 $\text{ITL}_j = t_{j+1} - t_j$（$1 \le j \le G - 1$），全序列的平均值记作 TPOT（Time Per Output Token）。流畅的交互体验不仅要求平均 TPOT 低，更要求尾部最大单步停顿（Max ITL）不能因被新请求的 Prefill 占用而显著拉长。
 
-\noindent\textbullet\quad \textbf{端到端请求完成时间（$T_{\text{request}}$）}：
+\item \textbf{端到端请求完成时间（$T_{\text{request}}$）}：
 
 \[ T_{\text{request}} = \text{TTFT} + \sum_{j=1}^{G-1} \text{ITL}_j \]
+\end{itemize}
 区别于单条请求聚焦延迟体验，实例级总吞吐反映的是单位时间内系统总体完成了多少 token 产出。在实验 \BookCode{8-1} 中，\BookCode{2K} 输入的短请求以 \BookCode{batch = 1} 运行时，纯 Decode 阶段每步耗 \BookCode{26.26 ms} 产 \BookCode{1} 个 token（吞吐约 \BookCode{1 / 0.02626 \ensuremath{\approx} 38 token/s}）；而当实例同时将 \BookCode{16} 条同规格请求并批计算时，一轮 Decode 耗时几乎没有显著变化（仅升至 \BookCode{27.44 ms}），单轮输出却跃增为 \BookCode{16} 个 token，总生成吞吐立即跃升至 $16 / 0.02744 \approx 583\text{ token/s}$。最后同样不可遗漏答案质量维度：用固定输出长度方便定量比较执行时间，而在线评估还要允许模型自然停止，以此校验回答正确率、重算重试率与是否超期，从而在 8.6 节导出兼顾速度、正确率与按期率的最终服务指标。
 
 \section{批处理、连续调度与分块 Prefill}\label{sec:8.2}
@@ -90,11 +96,13 @@
 \BookFigure{figure-08-02}{批处理权重复用几何与每 Token 显存读取边界曲线}
 观察图 8-2 右栏双对数坐标系中的变化规律：当 $b$ 每增加一倍时，灰色虚线所代表的分摊权重读取 $D_w / b$ 便严格减半；而各请求独立的 $L k$ 读取项保持为一条水平线（\BookCode{2K} 上下文单请求读取 \BookCode{0.28125 GiB}，\BookCode{8K} 上下文为其四倍即 \BookCode{1.125 GiB}）。
 
-\noindent\textbullet\quad 在 \BookCode{2K} 上下文下，把批大小从 \BookCode{b = 1} 推至 \BookCode{64}，每生成 1 个 token 的平均读取量从约 \BookCode{14.38 GiB} 大幅缩减到 \BookCode{0.50 GiB}（降低约 \BookCode{29} 倍）；当 $b = 16$ 时权重分摊余约 \BookCode{0.88 GiB}，当 $b = 64$ 时权重分摊进一步降至约 \BookCode{0.22 GiB}，此时每生成一个 token 的访存重心已经从读取权重转移到了读取各请求的上下文 KV 上。
+\begin{itemize}
+\item 在 \BookCode{2K} 上下文下，把批大小从 \BookCode{b = 1} 推至 \BookCode{64}，每生成 1 个 token 的平均读取量从约 \BookCode{14.38 GiB} 大幅缩减到 \BookCode{0.50 GiB}（降低约 \BookCode{29} 倍）；当 $b = 16$ 时权重分摊余约 \BookCode{0.88 GiB}，当 $b = 64$ 时权重分摊进一步降至约 \BookCode{0.22 GiB}，此时每生成一个 token 的访存重心已经从读取权重转移到了读取各请求的上下文 KV 上。
 
-\noindent\textbullet\quad 令整批读取的私有 KV 字节总量刚好追上并反超共享权重体积（即 $b L k \ge D_w$），可得“从权重受限转为 KV 主导”的临界批大小：
+\item 令整批读取的私有 KV 字节总量刚好追上并反超共享权重体积（即 $b L k \ge D_w$），可得“从权重受限转为 KV 主导”的临界批大小：
 
 \[ b_{\text{KV}} = \left\lceil \frac{D_w}{L k} \right\rceil \]
+\end{itemize}
 代入精密字节数计算：\BookCode{2K} 上下文对应的临界批大小为 $\lceil 15,136,811,008 / (2048 \times 147,456) \rceil = 51$，而 \BookCode{8K} 上下文直接缩小至 $13$。长上下文请求仅仅十几条并发就已经跨越了权重复用的收益甜点区；更要注意大 \BookCode{batch} 带来的内存压力：当并发 \BookCode{64} 条 \BookCode{2K} 请求并进入一步 Decode 时，驻留的权重加 KV 合计已达约 \BookCode{35.7 GB}。
 
 进一步将读取量模型联合单条计算 FLOPs $F$、芯片峰值算力 $P$ 及显存带宽 $\beta$ 转化为单步时间近似下界：
@@ -116,12 +124,14 @@
 
 分步推演如下：
 
-1. 策略一（固定批处理）：第 \BookCode{0} 轮合批计算 \BookCode{r0 + r1} 合计 \BookCode{4,096} 个输入 token 的 Prefill，约耗 \BookCode{163.3 ms} 产生各自首字；第 \BookCode{1} 轮联合执行 \BookCode{1} 步 Decode（耗 \BookCode{26.3 ms}），此时需要 \BookCode{2} 个输出的 \BookCode{r1} 正式结束，但由于引擎无法释放空槽，已在等待队列中就绪的 \BookCode{r2} 和 \BookCode{r3} 必须一直等到 \BookCode{r0} 独立完成剩余 \BookCode{6} 步 Decode（直到约 \BookCode{347 ms} 处）方才放行进入。接着对 \BookCode{r2 + r3} 合计 \BookCode{10,240} 个输入执行联合 Prefill（因二次因果注意力项放大耗时达数百毫秒）与各自后续生成，全部四条请求全部完成耗时约为 \BookCode{870 ms}（期间独立组内各自生成的最大字间间隔为常规 \BookCode{26 ms} 量级，但 \BookCode{r2} 与 \BookCode{r3} 在队列中额外空等了超过三百毫秒）。
+\begin{enumerate}
+\item 策略一（固定批处理）：第 \BookCode{0} 轮合批计算 \BookCode{r0 + r1} 合计 \BookCode{4,096} 个输入 token 的 Prefill，约耗 \BookCode{163.3 ms} 产生各自首字；第 \BookCode{1} 轮联合执行 \BookCode{1} 步 Decode（耗 \BookCode{26.3 ms}），此时需要 \BookCode{2} 个输出的 \BookCode{r1} 正式结束，但由于引擎无法释放空槽，已在等待队列中就绪的 \BookCode{r2} 和 \BookCode{r3} 必须一直等到 \BookCode{r0} 独立完成剩余 \BookCode{6} 步 Decode（直到约 \BookCode{347 ms} 处）方才放行进入。接着对 \BookCode{r2 + r3} 合计 \BookCode{10,240} 个输入执行联合 Prefill（因二次因果注意力项放大耗时达数百毫秒）与各自后续生成，全部四条请求全部完成耗时约为 \BookCode{870 ms}（期间独立组内各自生成的最大字间间隔为常规 \BookCode{26 ms} 量级，但 \BookCode{r2} 与 \BookCode{r3} 在队列中额外空等了超过三百毫秒）。
 
-2. 策略二（无分块连续批处理）：\BookCode{r1} 于第 \BookCode{1} 轮刚结束（约 \BookCode{189.6 ms}），调度器随即回收释放位置并立即接纳 \BookCode{r2}。这使 \BookCode{r2} 无需等到 \BookCode{347 ms}，最终将四请求整体总完成时间压缩至 \BookCode{766 ms}（总耗时节省约 \BookCode{12\%}）。但是当 \BookCode{r2} 带入整整 \BookCode{8,192} 个 token 直接和正处于生成第 \BookCode{2} 步的 \BookCode{r0} 合批计算时，这一轮单次迭代运算耗时跃升至 \BookCode{376 ms}。正在稳定输出的 \BookCode{r0} 经历了高达 \BookCode{376 ms} 的漫长断档停顿，相比固定批处理期间的 \BookCode{26 ms} 输出间隔放大了超过 \BookCode{14} 倍。
+\item 策略二（无分块连续批处理）：\BookCode{r1} 于第 \BookCode{1} 轮刚结束（约 \BookCode{189.6 ms}），调度器随即回收释放位置并立即接纳 \BookCode{r2}。这使 \BookCode{r2} 无需等到 \BookCode{347 ms}，最终将四请求整体总完成时间压缩至 \BookCode{766 ms}（总耗时节省约 \BookCode{12\%}）。但是当 \BookCode{r2} 带入整整 \BookCode{8,192} 个 token 直接和正处于生成第 \BookCode{2} 步的 \BookCode{r0} 合批计算时，这一轮单次迭代运算耗时跃升至 \BookCode{376 ms}。正在稳定输出的 \BookCode{r0} 经历了高达 \BookCode{376 ms} 的漫长断档停顿，相比固定批处理期间的 \BookCode{26 ms} 输出间隔放大了超过 \BookCode{14} 倍。
 
-3. 策略三（分块 Prefill，预算上限 4,096 token）：设定每轮迭代最大总处理上限 \BookCode{4,096} token，且长输入单块最高切为 \BookCode{2,048} token。一旦接纳 \BookCode{r2}，调度器每轮均只为 \BookCode{r0} 执行 \BookCode{1} 步 Decode（占 \BookCode{1} 个 token 名额），并从剩余预算里分配最多 \BookCode{2,048} token 去算 \BookCode{r2} 的一块输入（分四轮依次完成，每轮合批耗时平滑落回约 \BookCode{96\textasciitilde{}133 ms} 区间）。最终统计结果：所有请求总完工耗时为 \BookCode{844 ms}（略大于无分块的 \BookCode{766 ms}，因为多切分了数轮调度权重重读），却将活跃老请求承受的最长中断等待（Max ITL）压低到约 \BookCode{133 ms}（相比无分块的 \BookCode{376 ms} 改善接近三倍），保障了在线对话的字间平滑度。
+\item 策略三（分块 Prefill，预算上限 4,096 token）：设定每轮迭代最大总处理上限 \BookCode{4,096} token，且长输入单块最高切为 \BookCode{2,048} token。一旦接纳 \BookCode{r2}，调度器每轮均只为 \BookCode{r0} 执行 \BookCode{1} 步 Decode（占 \BookCode{1} 个 token 名额），并从剩余预算里分配最多 \BookCode{2,048} token 去算 \BookCode{r2} 的一块输入（分四轮依次完成，每轮合批耗时平滑落回约 \BookCode{96\textasciitilde{}133 ms} 区间）。最终统计结果：所有请求总完工耗时为 \BookCode{844 ms}（略大于无分块的 \BookCode{766 ms}，因为多切分了数轮调度权重重读），却将活跃老请求承受的最长中断等待（Max ITL）压低到约 \BookCode{133 ms}（相比无分块的 \BookCode{376 ms} 改善接近三倍），保障了在线对话的字间平滑度。
 
+\end{enumerate}
 \end{BookExample}
 \BookFigure{figure-08-03}{四请求精准调度甘特图对照：固定 Batch vs 连续批处理 vs 分块 Prefill}
 \subsection{块为何越往后越慢：因果矩阵几何、Token 预算与 CUDA Graph 填充}
@@ -133,10 +143,12 @@
 \BookFigure{figure-08-04}{分块注意力配对增长几何与 Token 预算 / CUDA Graph 分桶权衡}
 如图 8-4 左栏几何矩形与三角所示，这两项有着明确的面积分工：
 
-\noindent\textbullet\quad 右侧三角项 $c(c + 1)/2$ 反映本块内部新 token 两两之间遵循下三角因果掩码的交互次数；只要分块尺寸 $c$ 固定，绿色三角形面积从第 \BookCode{1} 块到最后一块都恒定不变。
+\begin{itemize}
+\item 右侧三角项 $c(c + 1)/2$ 反映本块内部新 token 两两之间遵循下三角因果掩码的交互次数；只要分块尺寸 $c$ 固定，绿色三角形面积从第 \BookCode{1} 块到最后一块都恒定不变。
 
-\noindent\textbullet\quad 左侧矩形项 $c h$ 反映新分块中的每个 token 跨过分界线去回望读取历史上下文 KV 缓存的工作量；哪怕当前计算的新块还是 \BookCode{512} 个 token，矩形高度 $c$ 没变，宽度 $h$ 却在随着前序历史推进不断拉长。
+\item 左侧矩形项 $c h$ 反映新分块中的每个 token 跨过分界线去回望读取历史上下文 KV 缓存的工作量；哪怕当前计算的新块还是 \BookCode{512} 个 token，矩形高度 $c$ 没变，宽度 $h$ 却在随着前序历史推进不断拉长。
 
+\end{itemize}
 代入 \BookCode{c = 512} 定量核对 \BookCode{8K} 长输入（共 \BookCode{16} 块）：处理第 \BookCode{1} 块时（$h = 0$），注意力配对数为 $0 + 512 \times 513 / 2 = 131,328$；推进至末块（第 \BookCode{16} 块，前方已积累 $h = 7,680$ 个上下文 token），配对数立即升高至 $512 \times 7680 + 131,328 = 4,063,488$，达到首块的 \BookCode{31} 倍。尽管各层线性投影和 FFN 全连接部分每块仍严格只处理 \BookCode{512} 行向量而保持工时不变，注意力部分的扩张在实测逐块记录（11 条请求各 16 块记录）中依然推高了整块主干计算时间：首块与末块相比，主干算量总体高出约 \BookCode{32\%}，执行耗时中位数也从约 \BookCode{25.30 ms} 上升到了约 \BookCode{35.07 ms}（增幅约 \BookCode{39\%}）。
 
 既然如此，把块长 $c$ 切得越来越小（比如把 \BookCode{256} token 拆为两个 \BookCode{128} token 块）不就能让每次停顿极短吗？这会触发另一侧的权重复读税：虽然调度颗粒更细了，但原本只需读一遍矩阵就能算完 \BookCode{256} 行的计算被强制劈开为两轮执行，每轮都得重读一次完整权重。单以 \BookCode{Qwen3-8B} 一层 FFN \BookCode{288 MiB} 权重计，两次执行导致同一层的 FFN 显存搬运量立即从 \BookCode{288 MiB} 翻倍至 \BookCode{576 MiB}。而且在实际使用 \BookCode{CUDA Graph}（第 5.5 节）重放加速的引擎上，还存在静态分桶形状（Bucket Shape）导致的填充约束：假设系统预先捕获了 \BookCode{16} 行和 \BookCode{32} 行两种离散规格的计算图，实际来流只要落在 \BookCode{17\textasciitilde{}32} 行之间就会统一被填充扩充至 \BookCode{32} 行图去运行。把工作从 \BookCode{18} 行微调减为 \BookCode{17} 行依然占用 \BookCode{32} 行图耗时不变，必须减至 \BookCode{16} 行才能降档切换进小图；反过来如果为每一种行宽都捕获专属图，图准备启动时间与长期驻留显存的静态重放缓冲又会大幅侵占第 8.1.2 节公式里的 $M_u$。
@@ -149,10 +161,12 @@
 \subsection{预留、碎片与 PagedAttention 分页映射}
 在连续内存分配引擎中，由于调度器预先不知道请求最终会在哪个位置终止输出，如果按照“允许最大输出长度”一次性为每条请求划拨整段连续物理显存，会同时引发三类空间浪费（图 8-5 上栏）：
 
-\noindent\textbullet\quad 预留过度（Over-reservation）：按上限预留的末尾大半截空间，往往直到请求提前结束都没有写进一个字节。
+\begin{itemize}
+\item 预留过度（Over-reservation）：按上限预留的末尾大半截空间，往往直到请求提前结束都没有写进一个字节。
 
-\noindent\textbullet\quad 内部碎片与外部碎片：即便请求只增长少量字节，如果邻接物理区域已经被其他请求占用，系统要么面临有零散空余块总和够大却拼不出一段完整连续区的外部碎片问题，要么不得不暂停运算搬迁整张旧表腾出空间。
+\item 内部碎片与外部碎片：即便请求只增长少量字节，如果邻接物理区域已经被其他请求占用，系统要么面临有零散空余块总和够大却拼不出一段完整连续区的外部碎片问题，要么不得不暂停运算搬迁整张旧表腾出空间。
 
+\end{itemize}
 借鉴现代操作系统运行虚拟内存的设计思路，可以把每条序列理解成一本活页夹：读者逻辑上按页码 \BookCode{0, 1, 2...} 连贯阅读上下文，可印刷出来的物理活页纸并不需要紧挨在一起存放在相邻内存地址里，只需要在夹首页附一张目录对照表即可。2023 年伯克利研究团队在 \BookCode{vLLM} 中提出的 \textbf{\BookCode{PagedAttention}} 将这种分页映射引入推理注意力算子。这里需要严密分辨两个高频术语的分工：\BookCode{FlashAttention} 是工作在底层算子核内部的分块计算方法（在 SRAM 与 HBM 之间切分矩阵块以避免存下庞大中间矩阵），而 \BookCode{PagedAttention} 则是工作在状态管理与算子取址接口的分页地址映射机制（将逻辑连续序列切分至分散存储的物理页块并由硬件核依块表按需寻址读取）。
 
 \BookFigure{figure-08-05}{PagedAttention 分页块表映射机制与连续预留碎片消减对比}
@@ -161,19 +175,23 @@
 \[ \text{Waste}_{\text{tail}} = p \left\lceil \frac{L}{p} \right\rceil - L \le p - 1 \]
 块尺寸 $p$ 越小，每条请求的尾部浪费上限越低，但同时维护块表所需的项数与物理页动态申请次数也会同步增多。在示例 \BookCode{4} 条最大允许 \BookCode{16} token 的请求对比中（当前长度分别为 A:\BookCode{9}、B:\BookCode{13}、C:\BookCode{5}、D:\BookCode{15}，实际有效使用共计 \BookCode{42} 个 token）：
 
-\noindent\textbullet\quad 整段连续静态预留：需划拨 \BookCode{4 × 16 = 64} 槽位，净空置多达 \BookCode{22} 个槽位；
+\begin{itemize}
+\item 整段连续静态预留：需划拨 \BookCode{4 × 16 = 64} 槽位，净空置多达 \BookCode{22} 个槽位；
 
-\noindent\textbullet\quad 分页按需分配（取块长 $p = 4$）：四条分别动态领用 \BookCode{3, 4, 2, 4} 块（对应 \BookCode{12, 16, 8, 16} 槽位），总预占立即降至 \BookCode{52} 槽位（尾部未用余量缩减半数以上至 \BookCode{10} 个槽位）；
+\item 分页按需分配（取块长 $p = 4$）：四条分别动态领用 \BookCode{3, 4, 2, 4} 块（对应 \BookCode{12, 16, 8, 16} 槽位），总预占立即降至 \BookCode{52} 槽位（尾部未用余量缩减半数以上至 \BookCode{10} 个槽位）；
 
-\noindent\textbullet\quad 叠加前缀块复用：倘若进一步发现 A 与 B 前 \BookCode{8} 个 token 内容完全一致，两者块表的前 \BookCode{2} 项只需共同指向同一对物理块，整体占用的物理总容量即可压低至仅 \BookCode{44} 槽位（接近实际有效长度 \BookCode{42}）。
+\item 叠加前缀块复用：倘若进一步发现 A 与 B 前 \BookCode{8} 个 token 内容完全一致，两者块表的前 \BookCode{2} 项只需共同指向同一对物理块，整体占用的物理总容量即可压低至仅 \BookCode{44} 槽位（接近实际有效长度 \BookCode{42}）。
 
+\end{itemize}
 \subsection{分支共享、写时复制与双条件安全释放}
 一旦允许不同请求（例如并行采样多条答案束、或是带有共同系统提示词的不同会话）同时指代同一块物理 KV 显存，内存分配器的并发与生命周期管理就必须保持严格一致，否则极易酿成数据错乱或提前覆写冲突。物理共享的工程底座由两大关键机制支撑：
 
-1. \textbf{引用计数（Reference Counting）与写时复制（Copy-on-Write, CoW）}：每个物理 KV 块在全局分配器内维护着一个整型的 \BookCode{ref\_count}，用以记录当下共有多少张活跃块表正指向自己。当分支 A 和 B 共有前两个满块且引用均为 \BookCode{2} 时，即便 A 先步进完毕退出，A 只是将这两个块的计数减 \BookCode{1} 保留为 \BookCode{1}，不会销毁物理内容而让 B 继续安全读取（直到最后一个引用降为 \BookCode{0} 才可回收）。而当两条分支正共享着一个仅填入 \BookCode{a, b, c} 三个相同 token 的未填满尾块、下一步 A 写入新分支词 \BookCode{x} 而 B 写入 \BookCode{y} 时，由于不能直接在原块同一位置冲突覆盖，触发写时复制：写方各自在物理空闲池申请一个全新的独占物理尾块，把共享块里的前 \BookCode{3} 个相同历史向量拷贝过去后，分别独立追加上自己分叉的 \BookCode{x} 或 \BookCode{y} 写入，而此前已经写满的只读历史块依然维持零拷贝共享。在实验观测的 \BookCode{4} 分支并行生成测试中（公共前缀 \BookCode{95} 块 + 各分支私有 \BookCode{9} 块），若分开独立存储需要占用 $4 \times (95 + 9) = 416$ 块，依托页表去重和写时复制后，全实例仅消耗 $95 + 4 \times 9 = 131$ 块，物理显存节省幅度高达 \BookCode{69\%}。
+\begin{enumerate}
+\item \textbf{引用计数（Reference Counting）与写时复制（Copy-on-Write, CoW）}：每个物理 KV 块在全局分配器内维护着一个整型的 \BookCode{ref\_count}，用以记录当下共有多少张活跃块表正指向自己。当分支 A 和 B 共有前两个满块且引用均为 \BookCode{2} 时，即便 A 先步进完毕退出，A 只是将这两个块的计数减 \BookCode{1} 保留为 \BookCode{1}，不会销毁物理内容而让 B 继续安全读取（直到最后一个引用降为 \BookCode{0} 才可回收）。而当两条分支正共享着一个仅填入 \BookCode{a, b, c} 三个相同 token 的未填满尾块、下一步 A 写入新分支词 \BookCode{x} 而 B 写入 \BookCode{y} 时，由于不能直接在原块同一位置冲突覆盖，触发写时复制：写方各自在物理空闲池申请一个全新的独占物理尾块，把共享块里的前 \BookCode{3} 个相同历史向量拷贝过去后，分别独立追加上自己分叉的 \BookCode{x} 或 \BookCode{y} 写入，而此前已经写满的只读历史块依然维持零拷贝共享。在实验观测的 \BookCode{4} 分支并行生成测试中（公共前缀 \BookCode{95} 块 + 各分支私有 \BookCode{9} 块），若分开独立存储需要占用 $4 \times (95 + 9) = 416$ 块，依托页表去重和写时复制后，全实例仅消耗 $95 + 4 \times 9 = 131$ 块，物理显存节省幅度高达 \BookCode{69\%}。
 
-2. 双条件物理安全释放与显存池\textbf{抢占（Preemption）}：不能把“软件层记录 \BookCode{ref\_count == 0}”当作物理内存已可立即改写给其他请求的唯一条件。回顾第 5 章与第 7 章讨论过的异构异步执行特性：CPU 调度器先发出了算子与取消命令便迅速返回，GPU 计算流上已发射的核函数队列其实可能还要过几十毫秒才实际读写完毕该位置。在一组取消生命周期观测实验中，客户端调用取消接口仅耗时 \BookCode{1.55 ms}（约 \BookCode{1.6 ms}）便拿到了同步返回，可一直等到加速器硬件确认这批待计算任务完全执行完毕并真正完成对应 \BookCode{104} 个物理块安全解除占用时，实际耗费了约 \BookCode{31.41 ms}（约 \BookCode{31 ms}）。因此物理空闲池严格遵循双条件回收：必须同时满足 \BookCode{ref\_count == 0} 且已下发至该块的硬件操作全部执行完成，方准重新加入自由块池分配。另外在突发显存出现容量枯竭但业务需优先保障高优任务时，引擎还可执行抢占操作：暂停一条低优请求的推进并临时释放它持有的 KV 块让出显存，待池内余量恢复后再依据保存过的文本重新计算恢复其 KV（在对照测试中，使用 \BookCode{1 GiB} 窄 KV 池因发生一次抢占重算额外多耗了 \BookCode{1,805} 个输入 token 计算工作，换用 \BookCode{2 GiB} 池则全程零重算通过）。
+\item 双条件物理安全释放与显存池\textbf{抢占（Preemption）}：不能把“软件层记录 \BookCode{ref\_count == 0}”当作物理内存已可立即改写给其他请求的唯一条件。回顾第 5 章与第 7 章讨论过的异构异步执行特性：CPU 调度器先发出了算子与取消命令便迅速返回，GPU 计算流上已发射的核函数队列其实可能还要过几十毫秒才实际读写完毕该位置。在一组取消生命周期观测实验中，客户端调用取消接口仅耗时 \BookCode{1.55 ms}（约 \BookCode{1.6 ms}）便拿到了同步返回，可一直等到加速器硬件确认这批待计算任务完全执行完毕并真正完成对应 \BookCode{104} 个物理块安全解除占用时，实际耗费了约 \BookCode{31.41 ms}（约 \BookCode{31 ms}）。因此物理空闲池严格遵循双条件回收：必须同时满足 \BookCode{ref\_count == 0} 且已下发至该块的硬件操作全部执行完成，方准重新加入自由块池分配。另外在突发显存出现容量枯竭但业务需优先保障高优任务时，引擎还可执行抢占操作：暂停一条低优请求的推进并临时释放它持有的 KV 块让出显存，待池内余量恢复后再依据保存过的文本重新计算恢复其 KV（在对照测试中，使用 \BookCode{1 GiB} 窄 KV 池因发生一次抢占重算额外多耗了 \BookCode{1,805} 个输入 token 计算工作，换用 \BookCode{2 GiB} 池则全程零重算通过）。
 
+\end{enumerate}
 \BookFigure{figure-08-06}{分支共享写时复制与双条件安全释放及抢占流转图}
 现在回到章首的 \BookCode{16} 条长上下文并发问题做一次完整核对：每条请求拥有 \BookCode{6,144} 个公共输入前缀 token（占 \BookCode{864 MiB}）和 \BookCode{8,192 - 6,144 + 255 = 2,303} 个私有后续 token（按 \BookCode{16}-token 块向上对齐为 \BookCode{2,304} 槽位，即 \BookCode{324 MiB}）。启用分页共享之后，整组 \BookCode{16} 条长请求直到底层全部生成完所耗费的物理 KV 总体积变为：
 
@@ -185,25 +203,31 @@
 
 初学者配置前缀缓存时必须牢记前缀匹配与重排的四项基本约束：
 
-1. 必须从第 \BookCode{1} 个 token 起连续严格一一匹配：倘若两条提示词前 \BookCode{100} 个 token 一致、第 \BookCode{101} 个发生了分叉，即便第 \BookCode{102\textasciitilde{}8000} 个字重新变得逐字一样，由于自回归位置 \BookCode{101} 之后的注意力上下文依赖早已被修改，后续部分完全不能再沿用旧缓存。因此设计 Agent 提示词工程时，应当避免把实时变动的时间戳、请求流水号放置在最开头（一旦开头变动，背后数千字的工具说明与历史档案全部丧失复用资格），而应严格把静态系统指令与工具 Schema 置于前段、把高频变化参数或用户尾问追加至最末。
+\begin{enumerate}
+\item 必须从第 \BookCode{1} 个 token 起连续严格一一匹配：倘若两条提示词前 \BookCode{100} 个 token 一致、第 \BookCode{101} 个发生了分叉，即便第 \BookCode{102\textasciitilde{}8000} 个字重新变得逐字一样，由于自回归位置 \BookCode{101} 之后的注意力上下文依赖早已被修改，后续部分完全不能再沿用旧缓存。因此设计 Agent 提示词工程时，应当避免把实时变动的时间戳、请求流水号放置在最开头（一旦开头变动，背后数千字的工具说明与历史档案全部丧失复用资格），而应严格把静态系统指令与工具 Schema 置于前段、把高频变化参数或用户尾问追加至最末。
 
-2. 状态等价要素必须完全对齐：同模型权重版本、未修改的位置编码规则（如 RoPE 缩放参数）、同一套挂接的 LoRA 适配器以及一致的数值量化存储格式。
+\item 状态等价要素必须完全对齐：同模型权重版本、未修改的位置编码规则（如 RoPE 缩放参数）、同一套挂接的 LoRA 适配器以及一致的数值量化存储格式。
 
-3. 针对多轮上下文编辑的不同策略代偿（图 8-7 上栏与中栏比较）：面对已缓存 \BookCode{8K} 历史的对话再追加 \BookCode{1K} 工具返还值时，直接末尾追加可 \BookCode{100\%} 复用原有 \BookCode{8K} 而只需计算新增的 \BookCode{1K}；若回头改写了开头词条，则 \BookCode{9K} 须彻底重头计算；而若采取主动对长历史做摘要压缩将其总结成 \BookCode{2K} 文本后再续 \BookCode{1K} 新输入，虽然后续长程生成步每轮搬移和读取的上下文显著变短，但也必须额外付出一笔召唤大模型总结并重建全套 \BookCode{3K} KV 的一次性前序开销。
+\item 针对多轮上下文编辑的不同策略代偿（图 8-7 上栏与中栏比较）：面对已缓存 \BookCode{8K} 历史的对话再追加 \BookCode{1K} 工具返还值时，直接末尾追加可 \BookCode{100\%} 复用原有 \BookCode{8K} 而只需计算新增的 \BookCode{1K}；若回头改写了开头词条，则 \BookCode{9K} 须彻底重头计算；而若采取主动对长历史做摘要压缩将其总结成 \BookCode{2K} 文本后再续 \BookCode{1K} 新输入，虽然后续长程生成步每轮搬移和读取的上下文显著变短，但也必须额外付出一笔召唤大模型总结并重建全套 \BookCode{3K} KV 的一次性前序开销。
 
+\end{enumerate}
 \BookFigure{figure-08-07}{前缀树复用、混合状态快照恢复与 CED 恢复路径图}
 当模型家族从单纯全注意力拓展到混合注意力 / 线性递推架构（如 \BookCode{Kimi K3 / KDA}）以及 \BookCode{DeepSeek V4.1} 因果编码解码结构（CED）时，跨轮次前缀复用的物理状态规则会发生深刻演化：
 
-\noindent\textbullet\quad 递推模型状态断点快照（\BookCode{Marconi} 类方案）：纯注意力模型为每一个 token 单独保存一组 K 和 V，因此截断回溯任意一点的代价为零；而线性递推状态会把整段历史折叠凝聚成固定尺寸的高维压缩矩阵（不记录沿途所有 token 单独状态），要想从中途任意截断点恢复，必须在序列化过程中额外定时落盘状态快照（Snapshot Checkpoint）。例如在一段匹配总长度达 \BookCode{10,752} token 的文本中，倘若系统仅在第 \BookCode{4,096} 和 \BookCode{8,192} 位置各保存过一次递推状态快照，那引擎就只能加载最近的 \BookCode{8,192} 断点，并对尾段那 $10,752 - 8,192 = 2,560$ 个输入执行重新计算递推追赶（在 \BookCode{KDA} \BookCode{TP8} 切分算例下，单张卡每保 \BookCode{1} 份状态快照占约 \BookCode{53.6 MiB}：若只存 \BookCode{2} 份仅耗 \BookCode{107 MiB} 但平均重算距离长；存到 \BookCode{32} 份虽可把重算间隔缩短却立即占去 \BookCode{1,714 MiB} 显存，是典型的“以快照内存换重算算力”）。
+\begin{itemize}
+\item 递推模型状态断点快照（\BookCode{Marconi} 类方案）：纯注意力模型为每一个 token 单独保存一组 K 和 V，因此截断回溯任意一点的代价为零；而线性递推状态会把整段历史折叠凝聚成固定尺寸的高维压缩矩阵（不记录沿途所有 token 单独状态），要想从中途任意截断点恢复，必须在序列化过程中额外定时落盘状态快照（Snapshot Checkpoint）。例如在一段匹配总长度达 \BookCode{10,752} token 的文本中，倘若系统仅在第 \BookCode{4,096} 和 \BookCode{8,192} 位置各保存过一次递推状态快照，那引擎就只能加载最近的 \BookCode{8,192} 断点，并对尾段那 $10,752 - 8,192 = 2,560$ 个输入执行重新计算递推追赶（在 \BookCode{KDA} \BookCode{TP8} 切分算例下，单张卡每保 \BookCode{1} 份状态快照占约 \BookCode{53.6 MiB}：若只存 \BookCode{2} 份仅耗 \BookCode{107 MiB} 但平均重算距离长；存到 \BookCode{32} 份虽可把重算间隔缩短却立即占去 \BookCode{1,714 MiB} 显存，是典型的“以快照内存换重算算力”）。
 
-\noindent\textbullet\quad \BookCode{DeepSeek V4.1} CED 两级局部 SWA 与长期全局缓存分层策略：回忆第 2 章模型结构，V4.1 把主干划分为因果编码器（Encoder）和解码器（Decoder），各自保有局部滑动窗口注意力（SWA）状态以及共用的长期全局压缩 KV。在生产部署的持久化层策略里：长期全局 KV 会被留存在持久缓存池供长远跨对话复用；解码器 SWA 只为当轮生成服务，不在跨轮次前景中作为前缀缓存持久化（因此 \BookCode{40} 层活跃局部 SWA 容量须与长期前缀区分别核算）；至于编码器 SWA 则仅放在主机大内存 DRAM 池中做短期跨轮接续缓存。由此演化出精确的三条前缀恢复分支（图 8-7 下栏）：
+\item \BookCode{DeepSeek V4.1} CED 两级局部 SWA 与长期全局缓存分层策略：回忆第 2 章模型结构，V4.1 把主干划分为因果编码器（Encoder）和解码器（Decoder），各自保有局部滑动窗口注意力（SWA）状态以及共用的长期全局压缩 KV。在生产部署的持久化层策略里：长期全局 KV 会被留存在持久缓存池供长远跨对话复用；解码器 SWA 只为当轮生成服务，不在跨轮次前景中作为前缀缓存持久化（因此 \BookCode{40} 层活跃局部 SWA 容量须与长期前缀区分别核算）；至于编码器 SWA 则仅放在主机大内存 DRAM 池中做短期跨轮接续缓存。由此演化出精确的三条前缀恢复分支（图 8-7 下栏）：
 
-1. 编码器 SWA 与全局 KV 双命中：编码器直接基于现场状态继续计算追加新词；
+\begin{enumerate}
+\item 编码器 SWA 与全局 KV 双命中：编码器直接基于现场状态继续计算追加新词；
 
-2. 仅全局 KV 命中而编码器 SWA 丢失：编码器只需重放已命中前缀末尾最多 \BookCode{128} 个 token 重新激活编码器 SWA，同时继续借用已算好的既有全局 KV（注意这里短窗口重放建立出来的状态被称为近似恢复状态，因为多层局部窗口堆叠其实间接感知过窗口之外更早期历史，从 \BookCode{128} 界线重跑会略微改变这段间接依赖历史）；
+\item 仅全局 KV 命中而编码器 SWA 丢失：编码器只需重放已命中前缀末尾最多 \BookCode{128} 个 token 重新激活编码器 SWA，同时继续借用已算好的既有全局 KV（注意这里短窗口重放建立出来的状态被称为近似恢复状态，因为多层局部窗口堆叠其实间接感知过窗口之外更早期历史，从 \BookCode{128} 界线重跑会略微改变这段间接依赖历史）；
 
-3. 全局 KV 亦未命中：从零重算全部缺失输入段。
+\item 全局 KV 亦未命中：从零重算全部缺失输入段。
 
+\end{enumerate}
+\end{itemize}
 更统一之处在于：以上三条路径在进入解码器前都会共同穿过一步固定操作，即截取完整提示最末最多 \BookCode{128} token 经过 \BookCode{20} 层解码器重构解码器 SWA。这种“把占比近 \BookCode{1/2} 的短期 SWA 移出长期持久池、同时将长期全局 KV 压缩至原来的约 \BookCode{1/4}”的分层改造，令 V4.1 相比老版本在长周期持久存储容量上压缩为了原本的 $1/2 \times 1/4 = 1/8$。
 
 \subsection{缓存准入、淘汰权重与有限池容量门槛}
@@ -212,11 +236,13 @@
 \[ V_h = p_h (T_r - T_f) - T_m \]
 代入章首 \BookCode{6,144} token 公共前缀（占 \BookCode{864 MiB}，折十进制约 \BookCode{0.906 GB}）检验换出至主机 DDR 内存的经济学门槛：在 \BookCode{RTX PRO 6000} 上按实验 \BookCode{8-1} 测得的 \BookCode{62\%} \BookCode{BF16} 有效算力利用率计算 \BookCode{96.5 TFLOP} 前向矩阵运算量，重新算出这段前缀共需要耗费 $T_r \approx 307.9\text{ ms}$。
 
-\noindent\textbullet\quad 当配置在工作站标配 \BookCode{PCIe Gen5 x16}（单向 \BookCode{64 GB/s}）链路上时：将这 \BookCode{0.906 GB} 写往主机再读取回显存各耗时 $T_m = T_f = 0.906 / 64 \approx 14.2\text{ ms}$。若日后命中概率 $p_h = 50\%$，每次期望净节省高达 $0.5 \times (307.9 - 14.2) - 14.2 \approx 132.7\text{ ms}$。令 $V_h > 0$ 反解保本的最低复用概率要求：
+\begin{itemize}
+\item 当配置在工作站标配 \BookCode{PCIe Gen5 x16}（单向 \BookCode{64 GB/s}）链路上时：将这 \BookCode{0.906 GB} 写往主机再读取回显存各耗时 $T_m = T_f = 0.906 / 64 \approx 14.2\text{ ms}$。若日后命中概率 $p_h = 50\%$，每次期望净节省高达 $0.5 \times (307.9 - 14.2) - 14.2 \approx 132.7\text{ ms}$。令 $V_h > 0$ 反解保本的最低复用概率要求：
 
 \[ p_h > \frac{T_m}{T_r - T_f} = \frac{14.2}{307.9 - 14.2} \approx 4.8\% \]
-\noindent\textbullet\quad 而如果服务器老化降至 \BookCode{PCIe Gen4 x16}（单向 \BookCode{32 GB/s}）链路，读写时间翻倍为 \BookCode{28.3 ms}，命中率盈亏门槛立即提升至 $28.3 / (307.9 - 28.3) \approx 10.1\%$。
+\item 而如果服务器老化降至 \BookCode{PCIe Gen4 x16}（单向 \BookCode{32 GB/s}）链路，读写时间翻倍为 \BookCode{28.3 ms}，命中率盈亏门槛立即提升至 $28.3 / (307.9 - 28.3) \approx 10.1\%$。
 
+\end{itemize}
 更进一步，当大家都达到“值得留下来”的准入门槛，可有限高速池里却只剩余恰好 \BookCode{864 MiB} 空间时，究竟应当力保 \BookCode{1} 份体积庞大的 \BookCode{6,144} token 前缀 A，还是留住 \BookCode{3} 份体积各自只有 \BookCode{288 MiB} 的 \BookCode{2,048} token 独立前缀 B？（见图 8-8 右栏容量竞争）。假定三组小前缀在相同机器上重算耗 \BookCode{94.7 ms}、搬运各耗 \BookCode{4.7 ms}，且命中率同为 \BookCode{50\%}：每个小前缀期望净赚 $0.5 \times (94.7 - 4.7) - 4.7 = 40.3\text{ ms}$，\BookCode{3} 个凑齐总共赚回 \BookCode{120.9 ms}；而保留同样大小空间的单个长前缀 A 却能单份获得 \BookCode{132.7 ms} 的净收益（单位显存产出达 \BookCode{0.154 ms/MiB} 对小前缀的 \BookCode{0.140 ms/MiB}）。原因正藏在前面公式揭示的非线性本质里：长度翻到三倍时，计入注意力平方增长后的重算耗时升到了 \BookCode{3.25} 倍（\BookCode{307.9 / 94.7}），长前缀的每兆字节时间重算杠杆天然更高。
 
 当然一切预测都依赖一个基本条件：缓存容量必须充裕到足以撑到下一轮相同前缀用户到访。在一段包含 \BookCode{19,556} 个累计输入 token 的 \BookCode{12} 轮 Agent 真实请求重放记录里（并发伴随干扰请求流）：当实例保留 \BookCode{6 GiB} 缓存池时，总共命中复用 \BookCode{16,304} 个 token，全过程只需从头新算仅 \BookCode{3,252} 个；而将缓存池紧缩为 \BookCode{1 GiB} 后，前缀在轮间等待期间便被完全淘汰清除，命中率跌回 \BookCode{0}，哪怕刻意把相邻两轮对话的时间间隔人为延迟 \BookCode{0.2 s} 依然无效，说明单纯增大请求间隔无法解决物理池容量过小造成的反复换出与缓存抖动。
@@ -230,18 +256,22 @@
 
 以张量计算生态中常用于压缩容量的 \BookCode{GGML Q2\_K} 格式为例做精确字节核算：其底层以 \BookCode{256} 个参数作为一个独立存储块组：
 
-\noindent\textbullet\quad 主编码载荷：每个参数用 \BookCode{2 bit} 编码，占用 $256 \times 2 / 8 = 64\text{ bytes}$；
+\begin{itemize}
+\item 主编码载荷：每个参数用 \BookCode{2 bit} 编码，占用 $256 \times 2 / 8 = 64\text{ bytes}$；
 
-\noindent\textbullet\quad 组级缩放与偏移元数据：每组另须伴随存放双层级量化因子及最小值参数等辅助信息合计占 \BookCode{20 bytes}；
+\item 组级缩放与偏移元数据：每组另须伴随存放双层级量化因子及最小值参数等辅助信息合计占 \BookCode{20 bytes}；
 
-\noindent\textbullet\quad 合计单组体积为 \BookCode{64 + 20 = 84 bytes}，实际平均每参数所耗存储位数（bpb）达到 $84 \times 8 / 256 = 2.625\text{ bit}$，元数据一项即占据了总存储体积的约 \BookCode{24\%}。
+\item 合计单组体积为 \BookCode{64 + 20 = 84 bytes}，实际平均每参数所耗存储位数（bpb）达到 $84 \times 8 / 256 = 2.625\text{ bit}$，元数据一项即占据了总存储体积的约 \BookCode{24\%}。
 
+\end{itemize}
 把这笔计算带进统一内存端侧运行环境（实验 \BookCode{8-7} 实测的 \BookCode{Apple M2 Max} 工作站，统一内存物理标称十进制 \BookCode{96 GB}，折合二进制精确总量为 $96 \times 10^9 / 2^{30} \approx 89.41\text{ GiB}$；扣除操作系统内核常驻与基本运算工作区预留 \BookCode{8 GiB} 后，可供模型文件加载及上下文 KV 使用的自由安全上限为 \BookCode{81.41 GiB}），观察加载 \BookCode{Qwen3-235B-A22B} 两个主流 \BookCode{2-bit} 混合变体文件的不同结果：
 
-\noindent\textbullet\quad 变体一（标准 \BookCode{Q2\_K}，混合精度与元信息排布）：编码及未量化浮点核心占 \BookCode{64.43 GiB} + 元数据占 \BookCode{15.37 GiB} + 文件头对齐，总计 \BookCode{79.81 GiB}（精确 \BookCode{85,691,002,112 bytes}）。装入 \BookCode{81.41 GiB} 空间后尚余 \BookCode{1.60 GiB}，足以接纳 \BookCode{1} 条 \BookCode{8K} 上下文的 \BookCode{BF16 KV}（需约 \BookCode{1.47 GiB}）并富余 \BookCode{0.13 GiB}；但若上下文拉长至 \BookCode{32K}（需约 \BookCode{5.88 GiB} KV），显存便会出现不足。
+\begin{itemize}
+\item 变体一（标准 \BookCode{Q2\_K}，混合精度与元信息排布）：编码及未量化浮点核心占 \BookCode{64.43 GiB} + 元数据占 \BookCode{15.37 GiB} + 文件头对齐，总计 \BookCode{79.81 GiB}（精确 \BookCode{85,691,002,112 bytes}）。装入 \BookCode{81.41 GiB} 空间后尚余 \BookCode{1.60 GiB}，足以接纳 \BookCode{1} 条 \BookCode{8K} 上下文的 \BookCode{BF16 KV}（需约 \BookCode{1.47 GiB}）并富余 \BookCode{0.13 GiB}；但若上下文拉长至 \BookCode{32K}（需约 \BookCode{5.88 GiB} KV），显存便会出现不足。
 
-\noindent\textbullet\quad 变体二（略增高精度保留比例的 \BookCode{UD-Q2\_K\_XL}）：体积为 \BookCode{81.97 GiB}。尽管两者体积仅相差 \BookCode{2.16 GiB}，但在 \BookCode{81.41 GiB} 的可用上限前，前者能够正常运行一条 \BookCode{8K} 推理请求，而后者超过可用物理内存 \BookCode{0.56 GiB}，陷入反复缺页抖动（在统一内存系统中，一旦活跃访问体积跨越物理内存边界，系统就会被迫在主存与固态硬盘页面交换文件之间高频换页，导致步长大幅劣化）。
+\item 变体二（略增高精度保留比例的 \BookCode{UD-Q2\_K\_XL}）：体积为 \BookCode{81.97 GiB}。尽管两者体积仅相差 \BookCode{2.16 GiB}，但在 \BookCode{81.41 GiB} 的可用上限前，前者能够正常运行一条 \BookCode{8K} 推理请求，而后者超过可用物理内存 \BookCode{0.56 GiB}，陷入反复缺页抖动（在统一内存系统中，一旦活跃访问体积跨越物理内存边界，系统就会被迫在主存与固态硬盘页面交换文件之间高频换页，导致步长大幅劣化）。
 
+\end{itemize}
 \subsection{KV 分组量化、长度拐点与精度压缩收益方程}
 静态权重压缩决定了模型是否能够驻留内存，而在高并发生产集群里，随并发数和对话长度线性增长的 KV 缓存量化，直接决定了实例最高并发上限与单位 token 的内存读写开销。
 
@@ -263,16 +293,20 @@
 
 以 \BookCode{Qwen3-8B} 为例定量估算：全模型共有 \BookCode{36} 层，单个 \BookCode{BF16} FFN 模块（包含三张矩阵）占 \BookCode{288 MiB}。假设采取“每 \BookCode{4} 层卸载 \BookCode{1} 层 FFN”的局部策略，总共卸载 \BookCode{9} 份 FFN 即可腾出 $9 \times 288 = 2,592\text{ MiB}$ 的显卡空间。注意由于 GPU 上至少必须额外扣留预取缓冲区（Prefetch Buffer）来安放正准备投入计算的权重，扣除缓冲区净省下来的可用容量取决于同步策略：
 
-\noindent\textbullet\quad 单缓冲区（Serial Copy \& Compute）：腾出 \BookCode{2,592 MiB} 减去 \BookCode{1} 份 \BookCode{288 MiB} 缓冲，净得 \BookCode{2,304 MiB}（在 \BookCode{1,152 MiB} 纯输入或 \BookCode{1,188 MiB} 含输出口径下各自可多接纳 \BookCode{2} 条输入或 \BookCode{1} 条完整请求）；缺点是算完了这层才能继续往同一块空间里搬下一层，搬运与计算完全串行等待。
+\begin{itemize}
+\item 单缓冲区（Serial Copy \& Compute）：腾出 \BookCode{2,592 MiB} 减去 \BookCode{1} 份 \BookCode{288 MiB} 缓冲，净得 \BookCode{2,304 MiB}（在 \BookCode{1,152 MiB} 纯输入或 \BookCode{1,188 MiB} 含输出口径下各自可多接纳 \BookCode{2} 条输入或 \BookCode{1} 条完整请求）；缺点是算完了这层才能继续往同一块空间里搬下一层，搬运与计算完全串行等待。
 
-\noindent\textbullet\quad 双缓冲区（Double Buffering Overlap）：留出 \BookCode{2} 份合计 \BookCode{576 MiB} 缓冲，净腾出 \BookCode{2,016 MiB}（可额外多纳 \BookCode{1} 条长请求）；好处是 GPU 正在基于缓冲 A 计算当前层时，DMA 传输引擎可以在独立的拷贝流里并行把下一批需要的权重填入缓冲 B，形成计算与数据搬运重叠掩盖（注意遵守两条依赖边界：搬入完成才能计算、计算完毕不再读取后才能覆盖下一层）。
+\item 双缓冲区（Double Buffering Overlap）：留出 \BookCode{2} 份合计 \BookCode{576 MiB} 缓冲，净腾出 \BookCode{2,016 MiB}（可额外多纳 \BookCode{1} 条长请求）；好处是 GPU 正在基于缓冲 A 计算当前层时，DMA 传输引擎可以在独立的拷贝流里并行把下一批需要的权重填入缓冲 B，形成计算与数据搬运重叠掩盖（注意遵守两条依赖边界：搬入完成才能计算、计算完毕不再读取后才能覆盖下一层）。
 
+\end{itemize}
 无论双缓冲重叠设计得多精密，整轮每步都必须通过连接总线把这 \BookCode{2,592 MiB}（十进制约 \BookCode{2.72 GB}）完整地拷贝进显卡一次，这就为“卸载能否满足延迟时限”划定了一道物理下界：单步搬移链路耗时的物理下界必须短于 GPU 计算每一步的时间，否则计算单元算完后空等总线的瓶颈便会显现。把同一笔 \BookCode{2.72 GB} 代入工作站与超节点两条典型总线比较（图 8-9 右栏）：
 
-\noindent\textbullet\quad 在标配工作站 \BookCode{PCIe Gen5 x16}（单向理论 \BookCode{64 GB/s}）总线上：每轮传输耗时下界为 $T_{\text{copy}} \ge 2.72\text{ GB} / 64\text{ GB/s} \approx 42.5\text{ ms}$。相比单步 Decode 原先仅有的 \BookCode{26.26 ms} 高出近七成；哪怕其余算子全能被重叠掩盖，每轮步长也被锁死在 \BookCode{42.5 ms} 以上（\BookCode{4} 条并发也只能输出不到 \BookCode{94 token/s}）；累积到 \BookCode{255} 轮生成期，权重搬运就独占 \BookCode{10.8 秒}，会超出章首限定的 \BookCode{7 秒} 时限。
+\begin{itemize}
+\item 在标配工作站 \BookCode{PCIe Gen5 x16}（单向理论 \BookCode{64 GB/s}）总线上：每轮传输耗时下界为 $T_{\text{copy}} \ge 2.72\text{ GB} / 64\text{ GB/s} \approx 42.5\text{ ms}$。相比单步 Decode 原先仅有的 \BookCode{26.26 ms} 高出近七成；哪怕其余算子全能被重叠掩盖，每轮步长也被锁死在 \BookCode{42.5 ms} 以上（\BookCode{4} 条并发也只能输出不到 \BookCode{94 token/s}）；累积到 \BookCode{255} 轮生成期，权重搬运就独占 \BookCode{10.8 秒}，会超出章首限定的 \BookCode{7 秒} 时限。
 
-\noindent\textbullet\quad 而放到 \BookCode{GH200} 的 \BookCode{NVLink-C2C} 高速一致性总线上（单向 \BookCode{450 GB/s}）：搬运同等 \BookCode{2.72 GB} 每轮降至仅 \BookCode{6.0 ms}（全生成期 \BookCode{255} 步合计约 \BookCode{1.54 s}），短于算力计算步长，双缓冲才能真正实现计算与数据传输的重叠隐藏。
+\item 而放到 \BookCode{GH200} 的 \BookCode{NVLink-C2C} 高速一致性总线上（单向 \BookCode{450 GB/s}）：搬运同等 \BookCode{2.72 GB} 每轮降至仅 \BookCode{6.0 ms}（全生成期 \BookCode{255} 步合计约 \BookCode{1.54 s}），短于算力计算步长，双缓冲才能真正实现计算与数据传输的重叠隐藏。
 
+\end{itemize}
 进一步延伸思考：假使为了缩短跨 \BookCode{PCIe} 的传输耗时，我们在主存一侧先把卸载权重按比例 $r$（如 $r = 0.25$ 压缩为原体积四分之一）压缩再经链路传输，到显卡内部再现场以吞吐速度 $R_{\text{dec}}$（按解压恢复输出的原始字节量计量）解压还原，这样做究竟何时合算？直接传输原体积 $S$ 耗时 $S / B_{\text{link}}$，先传压缩包再解压耗时 $r S / B_{\text{link}} + S / R_{\text{dec}}$。令后者严格小于前者并消去 $S$：
 
 \[ \frac{r}{B_{\text{link}}} + \frac{1}{R_{\text{dec}}} < \frac{1}{B_{\text{link}}} \implies R_{\text{dec}} > \frac{B_{\text{link}}}{1 - r} \]
@@ -283,12 +317,14 @@
 
 为把这一机制孤立查明，系统研究在 \BookCode{Qwen3-8B}（权重严格固定为 \BookCode{BF16}）上设计了一组涵盖 \BookCode{8} 道固定检索任务（四份 \BookCode{128} 条与四份 \BookCode{512} 条六位数字检索长文本，各在并发 \BookCode{1} 与 \BookCode{4} 下运行两遍，共计 \BookCode{32} 次自然停止测试）的单变量对照试验（图 8-10）：
 
-\noindent\textbullet\quad \BookCode{BF16 KV} 基线（左图）：全过程答对 \BookCode{28 / 32} 次，其中 \BookCode{任务 5}（长文本 \BookCode{n512-r0}）在四次测试中均答错；
+\begin{itemize}
+\item \BookCode{BF16 KV} 基线（左图）：全过程答对 \BookCode{28 / 32} 次，其中 \BookCode{任务 5}（长文本 \BookCode{n512-r0}）在四次测试中均答错；
 
-\noindent\textbullet\quad 原始默认 \BookCode{FP8} 注意力实现（中图）：整体正确数跌为 \BookCode{26 / 32}，除了出现新的错题 \BookCode{任务 6} 之外，\BookCode{任务 5} 的行为也发生不确定摆动；
+\item 原始默认 \BookCode{FP8} 注意力实现（中图）：整体正确数跌为 \BookCode{26 / 32}，除了出现新的错题 \BookCode{任务 6} 之外，\BookCode{任务 5} 的行为也发生不确定摆动；
 
-\noindent\textbullet\quad 固定 \BookCode{FP8 KV} + 单独恢复查询向量 \BookCode{Q} 为 \BookCode{BF16} 精度（右图）：总体答对数量完整回升至和全精基线持平的 \BookCode{28 / 32}。不过在单题粒度上出现了值得关注的精度“错位交换”：此前在全精度下四次必错的 \BookCode{任务 5} 在本配置下均全部答对，而原本正确的 \BookCode{任务 6}（\BookCode{n512-r1}）则全部回答错误。
+\item 固定 \BookCode{FP8 KV} + 单独恢复查询向量 \BookCode{Q} 为 \BookCode{BF16} 精度（右图）：总体答对数量完整回升至和全精基线持平的 \BookCode{28 / 32}。不过在单题粒度上出现了值得关注的精度“错位交换”：此前在全精度下四次必错的 \BookCode{任务 5} 在本配置下均全部答对，而原本正确的 \BookCode{任务 6}（\BookCode{n512-r1}）则全部回答错误。
 
+\end{itemize}
 \BookFigure{figure-08-10}{KV 与查询 Q 数值精度对输出正确性的逐题反转影响及重试惩罚}
 这一组极具诊断价值的对照实验揭示了两个系统级准则：第一，量化测试不能仅看宏平均分，还须按单题对齐对比，很多时候整体正确率下挫的原因并不全在压缩了 KV 存储位宽，而在于执行后端隐式将 \BookCode{Query}、\BookCode{Softmax} 归一化归约一起降格所致（同组在固定 \BookCode{FP8} 权重下的对照亦同样验证 \BookCode{BF16 Q} 取得 \BookCode{32/32} 而默认低精度路径跌至 \BookCode{28/32}）；第二，输出错误会触发用户的二次重算与重试，抵消原本算出来的端到端加速红利。在配套自然生成记录统计中，仅两次失败后的自动重试虽修正了最终结果，却在平均每道正确答复背后额外引入了约 \BookCode{2.0 秒} 无效等待与 \BookCode{92} 个无效 token 算力。如果一种激进压缩策略仅令每轮节省了零点几毫秒，却让错误重试率微微上浮，整个端到端用户任务耗时反而比不压缩更慢。
 
@@ -302,29 +338,35 @@
 
 由 Leviathan 等人证明的\textbf{推测采样（Speculative Sampling）}无损验收与拒绝修正机制给出了严格的数学保障，我们逐步推演如何保证最终输出严格无偏地服从目标模型原分布 $p(x)$：
 
-1. 设在当前上下文位置下，目标大模型真实条件概率分布为 $p(x)$，而快速草稿模型给出草稿词分布为 $q(x)$。第一步先从草稿分布中独立随机抽取一个候选词 $x \sim q(x)$；
+\begin{enumerate}
+\item 设在当前上下文位置下，目标大模型真实条件概率分布为 $p(x)$，而快速草稿模型给出草稿词分布为 $q(x)$。第一步先从草稿分布中独立随机抽取一个候选词 $x \sim q(x)$；
 
-2. 由目标大模型一次性并行算出每个候选处对应的概率值 $p(x)$，并设定以下接受概率 $\alpha(x)$：
+\item 由目标大模型一次性并行算出每个候选处对应的概率值 $p(x)$，并设定以下接受概率 $\alpha(x)$：
 
 \[ \alpha(x) = \min \left(1,\ \frac{p(x)}{q(x)} \right) \]
+\end{enumerate}
 物理意义直观：凡是草稿没有高估的词（$q(x) \le p(x)$），接受率取满 $1$，直接采纳；凡是草稿自身高估了概率的词（$q(x) > p(x)$），只以比率 $p(x)/q(x)$ 保留它，多出的概率质量以 $1 - p(x)/q(x)$ 的概率予以拒绝。于是经过“先被草稿抽中再被直接留用”这两步相乘，任何词 $x$ 在直接接收分支里落袋的联合概率为：
 
 \[ P_{\text{accept}}(x) = q(x) \cdot \min \left(1,\ \frac{p(x)}{q(x)} \right) = \min\bigl(p(x),\ q(x)\bigr) \]
-3. 要让词 $x$ 最终出现的总概率不多不少恰好补齐为目标原配概率 $p(x)$，目前差出来的那一块概率缺口即为 $[p(x) - q(x)]_+$（其中记号 $[z]_+ = \max(z, 0)$ 只保留正差额）。现在关键来校验当草稿发生拒绝时，“触发拒绝事件的总概率”有多大：把全部词汇表上所有草稿词的直接接收概率求和取补集：
+\begin{enumerate}[start=3]
+\item 要让词 $x$ 最终出现的总概率不多不少恰好补齐为目标原配概率 $p(x)$，目前差出来的那一块概率缺口即为 $[p(x) - q(x)]_+$（其中记号 $[z]_+ = \max(z, 0)$ 只保留正差额）。现在关键来校验当草稿发生拒绝时，“触发拒绝事件的总概率”有多大：把全部词汇表上所有草稿词的直接接收概率求和取补集：
 
 \[ P_{\text{reject\_event}} = 1 - \sum_{y} \min\bigl(p(y),\ q(y)\bigr) = \sum_{y} p(y) - \sum_{y} \min\bigl(p(y),\ q(y)\bigr) = \sum_{y} [p(y) - q(y)]_+ \]
-4. 因此每当发生拒绝时，只要引擎按剩余归一化分布 $p'(x) = \frac{[p(x) - q(x)]_+}{\sum_y [p(y) - q(y)]_+}$ 重新采样一个替代新词作为输出，词 $x$ 依靠这一拒绝后重新采样分支获胜的概率乘积正好抵消了分母：
+\item 因此每当发生拒绝时，只要引擎按剩余归一化分布 $p'(x) = \frac{[p(x) - q(x)]_+}{\sum_y [p(y) - q(y)]_+}$ 重新采样一个替代新词作为输出，词 $x$ 依靠这一拒绝后重新采样分支获胜的概率乘积正好抵消了分母：
 
 \[ P_{\text{resample}}(x) = P_{\text{reject\_event}} \cdot p'(x) = \left(\sum_{y} [p(y) - q(y)]_+\right) \cdot \frac{[p(x) - q(x)]_+}{\sum_{y} [p(y) - q(y)]_+} = [p(x) - q(x)]_+ \]
-5. 合并直接接受与拒绝重采样两条互斥分支，词 $x$ 最终被系统采纳呈现给用户的严格边际概率恒等于：
+\item 合并直接接受与拒绝重采样两条互斥分支，词 $x$ 最终被系统采纳呈现给用户的严格边际概率恒等于：
 
 \[ P_{\text{final}}(x) = \min\bigl(p(x),\ q(x)\bigr) + [p(x) - q(x)]_+ \equiv p(x) \]
+\end{enumerate}
 这条代数恒等式给出了数学上的无偏证明。我们可以在图 8-11 右上栏仅有 \BookCode{A, B} 两个符号的二元分布算例（目标分布设定为 $p(A) = 1/4, p(B) = 3/4$）上验证这一结果：
 
-\noindent\textbullet\quad 假如配备一个每次恒猜低概率词 \BookCode{A}（即 $q(A) = 1, q(B) = 0$）的低命中率草稿：因 $q(A) > p(A)$，系统只按 $p(A)/q(A) = 1/4$ 的概率直接接纳 \BookCode{A}；其余 \BookCode{3/4} 概率下拒绝 \BookCode{A}，并从正差额 $[3/4 - 0]_+$ 归一化后必选输出 \BookCode{B}。最终端到端输出仍严格维持 \BookCode{P(A) = 1/4, P(B) = 3/4}。
+\begin{itemize}
+\item 假如配备一个每次恒猜低概率词 \BookCode{A}（即 $q(A) = 1, q(B) = 0$）的低命中率草稿：因 $q(A) > p(A)$，系统只按 $p(A)/q(A) = 1/4$ 的概率直接接纳 \BookCode{A}；其余 \BookCode{3/4} 概率下拒绝 \BookCode{A}，并从正差额 $[3/4 - 0]_+$ 归一化后必选输出 \BookCode{B}。最终端到端输出仍严格维持 \BookCode{P(A) = 1/4, P(B) = 3/4}。
 
-\noindent\textbullet\quad 假如改用每次恒猜高频词 \BookCode{B}（即 $q(B) = 1, q(A) = 0$）的精准草稿：接纳 \BookCode{B} 的直接概率升到 \BookCode{3/4}，仅 \BookCode{1/4} 拒后改出 \BookCode{A}，最终分布同样严守 \BookCode{1/4, 3/4}，但草稿的直接接受率（Acceptance Rate）提升了三倍。换言之：草稿是否精准不改变输出分布的无偏正确性，只决定单轮平均接受 token 数以及加速倍数。
+\item 假如改用每次恒猜高频词 \BookCode{B}（即 $q(B) = 1, q(A) = 0$）的精准草稿：接纳 \BookCode{B} 的直接概率升到 \BookCode{3/4}，仅 \BookCode{1/4} 拒后改出 \BookCode{A}，最终分布同样严守 \BookCode{1/4, 3/4}，但草稿的直接接受率（Acceptance Rate）提升了三倍。换言之：草稿是否精准不改变输出分布的无偏正确性，只决定单轮平均接受 token 数以及加速倍数。
 
+\end{itemize}
 最后在每一轮验证完结确定最终截断有效位置后，调度器与内存池必须同步回收废弃的后缀：将 KV 页表中超出确认末端位置的尾块映射与无效 KV 长度回退清零，连带把语言约束采样器与语法状态机（Structured Output FSM，用来强制输出遵循 JSON Schema 格式的状态指针）也同步回滚对齐至已确认的最后那个有效词，随后才能开启新一轮推进。
 
 \BookFigure{figure-08-11}{推测解码无损验证机制与草稿查询开销盈亏线}
@@ -339,31 +381,39 @@
 \[ \mathbb{E}[N] = 1 + a + a^2 + a^3 + a^4 \]
 分别代入两组对比分布核算（以 \BookCode{RTX PRO 6000} 上 \BookCode{batch = 1, 2K} 上下文基准单步耗时 \BookCode{26.26 ms} 计）：
 
-\noindent\textbullet\quad 当验证 \BookCode{5} 个位置而不是只算 \BookCode{1} 个位置时，模型权重与历史上下文 KV 的物理搬移量保持不变，仅多做了四行词向量的线性乘加约 \BookCode{65 GFLOP}（按 \BookCode{62\%} 有效算力仅约 \BookCode{0.2 ms}，与实验 \BookCode{8-5} 测得 \BookCode{DFlash} 并行验证 \BookCode{8} 位置一步中位耗时 \BookCode{15.2 ms} 相比普通 Decode 一步 \BookCode{16.9 ms} 相当的实证相符），验证阶段近似仍计为 \BookCode{26.26 ms}。假设每次检索草稿花费 \BookCode{0.1 ms}，一轮共耗 \BookCode{26.36 ms}：
+\begin{itemize}
+\item 当验证 \BookCode{5} 个位置而不是只算 \BookCode{1} 个位置时，模型权重与历史上下文 KV 的物理搬移量保持不变，仅多做了四行词向量的线性乘加约 \BookCode{65 GFLOP}（按 \BookCode{62\%} 有效算力仅约 \BookCode{0.2 ms}，与实验 \BookCode{8-5} 测得 \BookCode{DFlash} 并行验证 \BookCode{8} 位置一步中位耗时 \BookCode{15.2 ms} 相比普通 Decode 一步 \BookCode{16.9 ms} 相当的实证相符），验证阶段近似仍计为 \BookCode{26.26 ms}。假设每次检索草稿花费 \BookCode{0.1 ms}，一轮共耗 \BookCode{26.36 ms}：
 
-\noindent\textbullet\quad 草稿全猜 \BookCode{AAAA}（$a = 1/4$）：平均输出 $\mathbb{E}[N] = 1 + 0.25 + 0.0625 + 0.0156 + 0.0039 \approx 1.33\text{ token}$，每 token 均耗降至 $26.36 / 1.33 \approx 19.8\text{ ms}$（即使准确率较低仍快于基准的 \BookCode{26.26 ms}，因为最坏情况保底也有 \BookCode{1} 个正确字输出）；
+\begin{itemize}
+\item 草稿全猜 \BookCode{AAAA}（$a = 1/4$）：平均输出 $\mathbb{E}[N] = 1 + 0.25 + 0.0625 + 0.0156 + 0.0039 \approx 1.33\text{ token}$，每 token 均耗降至 $26.36 / 1.33 \approx 19.8\text{ ms}$（即使准确率较低仍快于基准的 \BookCode{26.26 ms}，因为最坏情况保底也有 \BookCode{1} 个正确字输出）；
 
-\noindent\textbullet\quad 草稿全猜 \BookCode{BBBB}（$a = 3/4$）：平均输出达到 \BookCode{3.05 token}，每 token 均耗降至 $26.36 / 3.05 \approx 8.64\text{ ms}$（加速超过三倍）。
+\item 草稿全猜 \BookCode{BBBB}（$a = 3/4$）：平均输出达到 \BookCode{3.05 token}，每 token 均耗降至 $26.36 / 3.05 \approx 8.64\text{ ms}$（加速超过三倍）。
 
+\end{itemize}
+\end{itemize}
 但草稿生成与查找环节自身的时间支出 $T_{\text{draft}}$ 并不能无上限增加。要确保总比普通每步 \BookCode{26.26 ms} 合算，单轮总长 $(26.26 + T_{\text{draft}})$ 必须严格小于 \BookCode{26.26 × E[N]}：由此反解两类接受率所容忍的最大草稿查询预算（图 8-11 下栏斜线）：\BookCode{AAAA} 草稿最多只许花去 \BookCode{(1.33 - 1) × 26.26 \ensuremath{\approx} 8.7 ms}，一旦找草稿超了 \BookCode{9 ms} 便得不偿失；而高命中率 \BookCode{BBBB} 却允许承受长达 \BookCode{53.9 ms} 的前期草稿准备工作。至于进入真正工作前的一次性索引前置耗时（例如花 \BookCode{2 秒} 为长参考资料构造 N-gram 查找树），由于每生成一个词可比普通执行多节省 $26.26 - 8.64 \approx 17.6\text{ ms}$，只需持续输出达到 $\lceil 2000 / 17.6 \rceil \approx 114$ 个词就能抵消前期建索引成本：对一条输出 \BookCode{256} 词的完整请求而言，普通解码需 \BookCode{6.72 s}，建索引再行 \BookCode{BBBB} 解码的期望用时压缩至约 \BookCode{4.22 s}（如果该索引还能像公共系统提示一样跨请求复用，平摊成本便接近于零）。
 
 \subsection{草稿来源全景图与串行、并行生成的折中}
 既然“草稿生成开销 $T_{\text{draft}}$”与“命中率 $a$”共同主宰了推测解码成败，现代系统围绕这两项参数演变出四种主力草稿供应架构（如图 8-12 左侧面板概括）：
 
-1. 基于上下文与统计的无参数查找（N-gram / Prompt Lookup）：完全免模型算力与零显存权重开销，直接在输入的文档原文、工具返还代码库或已生成的历史对答段落里做前缀子串精确匹配。在代码修改、长文章摘录改写与知识库问答场景下命中率较高，代价仅在于极短的内存索引建设时间。
+\begin{enumerate}
+\item 基于上下文与统计的无参数查找（N-gram / Prompt Lookup）：完全免模型算力与零显存权重开销，直接在输入的文档原文、工具返还代码库或已生成的历史对答段落里做前缀子串精确匹配。在代码修改、长文章摘录改写与知识库问答场景下命中率较高，代价仅在于极短的内存索引建设时间。
 
-2. 独立轻量自回归小草稿模型（Draft LLM）：配一个同族的极小规模独立语言模型（如用 \BookCode{0.5B/1.5B} 辅助 \BookCode{32B/70B}）。需额外维持独立权重与独立 KV，并且若是逐个步进输出 \BookCode{4} 个草稿字，必须单独跑 \BookCode{4} 轮自回归前向。
+\item 独立轻量自回归小草稿模型（Draft LLM）：配一个同族的极小规模独立语言模型（如用 \BookCode{0.5B/1.5B} 辅助 \BookCode{32B/70B}）。需额外维持独立权重与独立 KV，并且若是逐个步进输出 \BookCode{4} 个草稿字，必须单独跑 \BookCode{4} 轮自回归前向。
 
-3. 特征复用轻型外挂预测头（\BookCode{EAGLE} 系列架构）：不再自己从底层文本重新计算上下文理解，而是直接抽取目标大模型上一轮算完倒数第二层隐藏状态的高密度隐含特征（Hidden Features），输入到一个仅有单层的轻型预测网络中串行连续预测后续词。大幅缩窄了计算量且准确率高于常规独立小模型。
+\item 特征复用轻型外挂预测头（\BookCode{EAGLE} 系列架构）：不再自己从底层文本重新计算上下文理解，而是直接抽取目标大模型上一轮算完倒数第二层隐藏状态的高密度隐含特征（Hidden Features），输入到一个仅有单层的轻型预测网络中串行连续预测后续词。大幅缩窄了计算量且准确率高于常规独立小模型。
 
-4. 单轮多头并行草稿预测（\BookCode{DFlash} 类及模型原生 \BookCode{MTP} 多 token 预测头）：将生成多步草稿本身的“串行自回归步骤”也改为并行一次产出。例如 \BookCode{DFlash} 草稿网络每调用一次前向就并行输出 \BookCode{7} 个草稿位置，或像 \BookCode{DeepSeek} 系列训练期就共同耦合嵌入的多步预测头（Multi-Token Prediction, MTP）。
+\item 单轮多头并行草稿预测（\BookCode{DFlash} 类及模型原生 \BookCode{MTP} 多 token 预测头）：将生成多步草稿本身的“串行自回归步骤”也改为并行一次产出。例如 \BookCode{DFlash} 草稿网络每调用一次前向就并行输出 \BookCode{7} 个草稿位置，或像 \BookCode{DeepSeek} 系列训练期就共同耦合嵌入的多步预测头（Multi-Token Prediction, MTP）。
 
+\end{enumerate}
 需要指出，并行一次生成多个草稿位置并不必然优于串行生成。我们用实验 \BookCode{8-5} 的实测参数进行定量对照：该配置的 \BookCode{DFlash} 网络权重重约 \BookCode{1.95 GiB}（约 \BookCode{2.10 GB}），沿 \BookCode{RTX PRO 6000} 在 \BookCode{batch = 1} 时展现的实际搬移有效带宽（\BookCode{26.26 ms} 搬完 \BookCode{15.44 GB}，约 \BookCode{588 GB/s}）推算，该草稿模型跑一次前向需耗时约 \BookCode{3.57 ms}。
 
-\noindent\textbullet\quad 若串行跑 \BookCode{4} 次，草稿耗时 $4 \times 3.57 = 14.28\text{ ms}$，加目标验证 \BookCode{26.26 ms}，在假设平均一轮都能净产 \BookCode{3} 词前提下，单字耗费 $(14.28 + 26.26)/3 \approx 13.5\text{ ms}$；而 \BookCode{DFlash} 并行一次前向仅耗 \BookCode{3.57 ms}，同样能净产 \BookCode{3} 词时均速直接压到 $(3.57 + 26.26)/3 \approx 9.9\text{ ms}$。
+\begin{itemize}
+\item 若串行跑 \BookCode{4} 次，草稿耗时 $4 \times 3.57 = 14.28\text{ ms}$，加目标验证 \BookCode{26.26 ms}，在假设平均一轮都能净产 \BookCode{3} 词前提下，单字耗费 $(14.28 + 26.26)/3 \approx 13.5\text{ ms}$；而 \BookCode{DFlash} 并行一次前向仅耗 \BookCode{3.57 ms}，同样能净产 \BookCode{3} 词时均速直接压到 $(3.57 + 26.26)/3 \approx 9.9\text{ ms}$。
 
-\noindent\textbullet\quad 反转条件：一旦由于并行预测丢失了草稿词之间的先后自回归因果条件依赖，导致并行生成的草稿命中率滑坡、每轮平均有效出词跌到 \BookCode{2} 个，那么单字耗时就会回弹至 $(3.57 + 26.26)/2 \approx 14.9\text{ ms}$，反而不及虽然串行生成但命中率更高的 \BookCode{13.5 ms}。只有综合考量耗时节省能否压过命中折损，并行生成才能兑现实际加速。
+\item 反转条件：一旦由于并行预测丢失了草稿词之间的先后自回归因果条件依赖，导致并行生成的草稿命中率滑坡、每轮平均有效出词跌到 \BookCode{2} 个，那么单字耗时就会回弹至 $(3.57 + 26.26)/2 \approx 14.9\text{ ms}$，反而不及虽然串行生成但命中率更高的 \BookCode{13.5 ms}。只有综合考量耗时节省能否压过命中折损，并行生成才能兑现实际加速。
 
+\end{itemize}
 \BookFigure{figure-08-12}{草稿生成拓扑路径与分块长度边界跳变图}
 \subsection{草稿长度的动态边界与高并发下的退化机制}
 即使确定了具体的草稿生成器类型，运行时调度器依然要在每一轮动态决定：“这一步到底猜 \BookCode{4} 个、\BookCode{7} 个还是 \BookCode{15} 个草稿 token 最划算？”
@@ -398,12 +448,14 @@
 \BookFigure{figure-08-13}{连续批处理在不同到达率下的完成吞吐、有效 Goodput 与单合格答案能耗对照}
 实验 \BookCode{8-9} 在基准 \BookCode{RTX PRO 6000} 上以相同的八道检索题（限定严格的 \BookCode{3 秒} 时限）真实测出了在线服务过载后效用下降的全貌（每条件 \BookCode{3} 个连续 \BookCode{16} 请求窗口，全程累计 \BookCode{336} 次回答中虽有 \BookCode{294} 次答案本身正确，却只有 \BookCode{155} 次赶在 \BookCode{3 秒} 内完成，其余 \BookCode{139} 个正确但超时返回的答案因超期而失效）：
 
-\noindent\textbullet\quad 低负载平稳态（\BookCode{1 req/s}）：队列几乎随时畅通，无论是逐个接纳串行处理还是连续批处理，最终兑现的合格有效 Goodput 均保持在约 \BookCode{0.90 req/s}；
+\begin{itemize}
+\item 低负载平稳态（\BookCode{1 req/s}）：队列几乎随时畅通，无论是逐个接纳串行处理还是连续批处理，最终兑现的合格有效 Goodput 均保持在约 \BookCode{0.90 req/s}；
 
-\noindent\textbullet\quad 中高负载合批凸显态（\BookCode{4 req/s}）：逐个接纳串行模式表面上虽然还能跑出 \BookCode{1.22 req/s} 的完成吞吐，但大量积压排队的后到请求在队列中等待超时，导致真实有效 Goodput 下降至仅 \BookCode{0.31 req/s}，分摊到每一份合格答复上甚至消耗了高达 \BookCode{1,982.3 J}（测量覆盖 GPU 与 CPU 整机芯片封装能耗）的能耗。而改用连续批处理后，实例能及时合批消化增长的负载，将完成吞吐推高到 \BookCode{2.33 req/s}、同时保住有效 Goodput 达到 \BookCode{1.02 req/s}（单合格品能耗更是由 \BookCode{1,982.3 J} 降至 \BookCode{652.0 J}，接近轻载态的 \BookCode{615.0 J}）；
+\item 中高负载合批凸显态（\BookCode{4 req/s}）：逐个接纳串行模式表面上虽然还能跑出 \BookCode{1.22 req/s} 的完成吞吐，但大量积压排队的后到请求在队列中等待超时，导致真实有效 Goodput 下降至仅 \BookCode{0.31 req/s}，分摊到每一份合格答复上甚至消耗了高达 \BookCode{1,982.3 J}（测量覆盖 GPU 与 CPU 整机芯片封装能耗）的能耗。而改用连续批处理后，实例能及时合批消化增长的负载，将完成吞吐推高到 \BookCode{2.33 req/s}、同时保住有效 Goodput 达到 \BookCode{1.02 req/s}（单合格品能耗更是由 \BookCode{1,982.3 J} 降至 \BookCode{652.0 J}，接近轻载态的 \BookCode{615.0 J}）；
 
-\noindent\textbullet\quad 高过载退化态（\BookCode{16 req/s} 连续批处理）：如果系统不加限流、继续把到达率推升到 \BookCode{16 req/s}，从完成吞吐上看看似略微上升了一点至 \BookCode{2.38 req/s}，可不断增大的批大小拉高了单轮等待时长，导致半数请求超出服务时限，真正确保质量且按时的 Goodput 反而下降 \BookCode{41\%} 跌至仅 \BookCode{0.60 req/s}，每个合格答复所消耗的整机能耗反向回升 \BookCode{66\%} 升至 \BookCode{1,083.7 J}。
+\item 高过载退化态（\BookCode{16 req/s} 连续批处理）：如果系统不加限流、继续把到达率推升到 \BookCode{16 req/s}，从完成吞吐上看看似略微上升了一点至 \BookCode{2.38 req/s}，可不断增大的批大小拉高了单轮等待时长，导致半数请求超出服务时限，真正确保质量且按时的 Goodput 反而下降 \BookCode{41\%} 跌至仅 \BookCode{0.60 req/s}，每个合格答复所消耗的整机能耗反向回升 \BookCode{66\%} 升至 \BookCode{1,083.7 J}。
 
+\end{itemize}
 这一组实证数据为在线服务架构确立了一项基本调优原则：绝对不能靠无限制放行请求去拉高表面完成吞吐数据，必须实测绘出 Goodput 随到达率升降的倒 U 形拐点曲线，在效用转折拐点以内严格布置准入限流防线。同时注意在评测外部排队策略时（如逐个串行进引擎），计时起点必须卡在用户请求的原始到达时刻 $t_a$ 而非进入模型内存池的时刻，才能把排队等待公正纳入总成本。
 
 \subsection{阶段速度建模、16 请求综合选型与 Agent 全链路封顶}
@@ -434,37 +486,49 @@ Prefill 实测算力利用率（MFU） & 62\% & 61\% & 61\% & 58\% \\
 \bottomrule\end{longtable}\end{BookTable}
 严密校验与决策如下：
 
-1. 第一关：显存容量门限（$\le 12\text{ GiB}$）：
+\begin{enumerate}
+\item 第一关：显存容量门限（$\le 12\text{ GiB}$）：
 
-\noindent\textbullet\quad 方案 A 需 \BookCode{16 × 1,188 = 19,008 MiB}（\BookCode{18.56 GiB}），远超 \BookCode{12 GiB} 上限，物理上无法并发容纳而被淘汰。
+\begin{itemize}
+\item 方案 A 需 \BookCode{16 × 1,188 = 19,008 MiB}（\BookCode{18.56 GiB}），远超 \BookCode{12 GiB} 上限，物理上无法并发容纳而被淘汰。
 
-\noindent\textbullet\quad 方案 B 仅占 \BookCode{864 + 16 × 324 = 6,048 MiB}（约 \BookCode{5.91 GiB}），轻松达标。
+\item 方案 B 仅占 \BookCode{864 + 16 × 324 = 6,048 MiB}（约 \BookCode{5.91 GiB}），轻松达标。
 
-\noindent\textbullet\quad 方案 C 按 \BookCode{34/64} 比例缩减独立存储总占 \BookCode{9.86 GiB}，亦可装入。
+\item 方案 C 按 \BookCode{34/64} 比例缩减独立存储总占 \BookCode{9.86 GiB}，亦可装入。
 
-\noindent\textbullet\quad 方案 D 在 B（\BookCode{6,048 MiB}）基础上额外叠入 \BookCode{3,188 MiB} 草稿模型权重与状态峰值，共需 \BookCode{9,236 MiB}（约 \BookCode{9.02 GiB}），满足 \BookCode{12 GiB} 门槛。
+\item 方案 D 在 B（\BookCode{6,048 MiB}）基础上额外叠入 \BookCode{3,188 MiB} 草稿模型权重与状态峰值，共需 \BookCode{9,236 MiB}（约 \BookCode{9.02 GiB}），满足 \BookCode{12 GiB} 门槛。
 
-2. 第二关：完成期限门限（$\le 7\text{ s}$）：
+\end{itemize}
+\item 第二关：完成期限门限（$\le 7\text{ s}$）：
 
-\noindent\textbullet\quad 方案 B：总耗 $2.04 + 255 \times 0.02735 \approx 9.01\text{ s}$（与实验实测中位耗时 \BookCode{9.02 s} 高度吻合，却由于 \BookCode{255} 次步进累积超过 \BookCode{7 秒} 而全批超期作废，每合格输出 \BookCode{0}，占用资源全损）。
+\begin{itemize}
+\item 方案 B：总耗 $2.04 + 255 \times 0.02735 \approx 9.01\text{ s}$（与实验实测中位耗时 \BookCode{9.02 s} 高度吻合，却由于 \BookCode{255} 次步进累积超过 \BookCode{7 秒} 而全批超期作废，每合格输出 \BookCode{0}，占用资源全损）。
 
-\noindent\textbullet\quad 方案 C：未开前缀复用加上量化的额外读取开销，总耗时升至 $7.34 + 255 \times 0.02826 \approx 14.55\text{ s}$（同样大幅超时）。
+\item 方案 C：未开前缀复用加上量化的额外读取开销，总耗时升至 $7.34 + 255 \times 0.02826 \approx 14.55\text{ s}$（同样大幅超时）。
 
-\noindent\textbullet\quad 方案 D：依托并行推测将 \BookCode{255} 步压缩为 \BookCode{85} 轮执行，整批总耗时变为：
+\item 方案 D：依托并行推测将 \BookCode{255} 步压缩为 \BookCode{85} 轮执行，整批总耗时变为：
 
 \[ T_D = 2.23 + 85 \times 0.02735 \approx 4.56\text{ s} \]
+\end{itemize}
+\end{enumerate}
 显著低于 \BookCode{7 s} 时限约束。
 
-3. 第三关：单位成本与边界敏感度推演：
+\begin{enumerate}[start=3]
+\item 第三关：单位成本与边界敏感度推演：
 
-\noindent\textbullet\quad 在原始条件（\BookCode{12 GiB / 7 s}）下，唯有方案 D 落于图 8-14 左栏阴影可行域之内。分摊算力成本仅需 \BookCode{4.56 / 16 \ensuremath{\approx} 0.285 GPU-秒/合格请求}，按 \BookCode{600 W} 满载计能耗不超过 \BookCode{171 J/合格请求}（而方案 B 消耗 \BookCode{9.01 s} 却产出零合格答案）。
+\begin{itemize}
+\item 在原始条件（\BookCode{12 GiB / 7 s}）下，唯有方案 D 落于图 8-14 左栏阴影可行域之内。分摊算力成本仅需 \BookCode{4.56 / 16 \ensuremath{\approx} 0.285 GPU-秒/合格请求}，按 \BookCode{600 W} 满载计能耗不超过 \BookCode{171 J/合格请求}（而方案 B 消耗 \BookCode{9.01 s} 却产出零合格答案）。
 
-\noindent\textbullet\quad 条件改变后的选型反转：
+\item 条件改变后的选型反转：
 
-\noindent\textbullet\quad 若可用 KV 与缓冲空间缩减至 \BookCode{6 GiB}：方案 D 的 \BookCode{9.02 GiB} 会超出显存上限，方案 B 虽然装得下 \BookCode{5.91 GiB} 却注定超时，此时唯一出路是放宽时限、限制生成长度，或放弃占用显存的小草稿网络改用驻留主机内存的零显存上下文查找草稿（如练习 \BookCode{8-9} 中的方案 E）；
+\begin{itemize}
+\item 若可用 KV 与缓冲空间缩减至 \BookCode{6 GiB}：方案 D 的 \BookCode{9.02 GiB} 会超出显存上限，方案 B 虽然装得下 \BookCode{5.91 GiB} 却注定超时，此时唯一出路是放宽时限、限制生成长度，或放弃占用显存的小草稿网络改用驻留主机内存的零显存上下文查找草稿（如练习 \BookCode{8-9} 中的方案 E）；
 
-\noindent\textbullet\quad 若显存不变但任务仅要求输出 \BookCode{16} 个简短 token：方案 B 耗时 $2.04 + 15 \times 0.02735 \approx 2.45\text{ s}$，方案 D 则耗 $2.23 + 5 \times 0.02735 \approx 2.37\text{ s}$：此时由于草稿模型自身多出的 \BookCode{0.19 s} Prefill 延迟几乎抵消了少执行 \BookCode{10} 步解码节省出来的那点时间，两者几乎打平，没有必要再引入复杂且多耗显存的推测网络。
+\item 若显存不变但任务仅要求输出 \BookCode{16} 个简短 token：方案 B 耗时 $2.04 + 15 \times 0.02735 \approx 2.45\text{ s}$，方案 D 则耗 $2.23 + 5 \times 0.02735 \approx 2.37\text{ s}$：此时由于草稿模型自身多出的 \BookCode{0.19 s} Prefill 延迟几乎抵消了少执行 \BookCode{10} 步解码节省出来的那点时间，两者几乎打平，没有必要再引入复杂且多耗显存的推测网络。
 
+\end{itemize}
+\end{itemize}
+\end{enumerate}
 \end{BookExample}
 \BookFigure{figure-08-14}{16 条长请求综合方案可行域二维平面与 Agent 全链路 Amdahl 封顶}
 最后站在完整 AI Agent 真实任务的高度审视单机加速效果（图 8-14 右栏曲线）：假设一次自动化 Agent 工具交互全流程耗时 \BookCode{100 秒}，其中模型推理的 Decode 阶段原占比为 $f$，即便工程团队通过上述所有量化、批处理与推测技巧把 Decode 阶段的生成速度成倍提速至 $s$ 倍，只要其余 Prefill、网络传输及等待外部工具检索执行的时间保持不变，由 \textbf{Amdahl 定律}决定整条完整任务能拿到的真实总加速比 $S_{\text{task}}$ 封顶为：
@@ -473,28 +537,37 @@ Prefill 实测算力利用率（MFU） & 62\% & 61\% & 61\% & 58\% \\
 如果 Decode 原本在长工具链路中仅占 $f = 20\%$（\BookCode{20 秒}），把单实例 Decode 提速到 \BookCode{4} 倍也只能将总任务从 \BookCode{100} 压到 \BookCode{85 秒}（总体提速不过约 \BookCode{1.18} 倍）；当且仅当 Decode 占到基线时间的一半甚至 \BookCode{80\%} 以上时，深度推演加速比才真正具备可观的端到端投资回报率。而能耗和 GPU 占用成本同样必须用观测周期总能耗 $E_{\text{obs}}$ 除以合格交付数 $N_g$ 进行完整闭合核算。
 
 \BookUnnumberedSection{常见误区与排雷}
-1. \textbf{误区一：增大并发批大小（Batch Size）在所有模型长度和硬件上，总能大幅降低每生成 token 的访存成本并提升效率。}
+\begin{enumerate}
+\item \textbf{误区一：增大并发批大小（Batch Size）在所有模型长度和硬件上，总能大幅降低每生成 token 的访存成本并提升效率。}
 
+\end{enumerate}
 定量排雷：依据第 8.2.1 节推导，批处理分摊的只是静态共享权重 $D_w / b$，而各请求各自的上下文读取量 $L k$ 丝毫不会减少。在 \BookCode{Qwen3-8B} \BookCode{8K} 上下文下，只要并发到达 $b_{\text{KV}} = 13$ 条，KV 搬运就反超权重变成主要耗时项；更进一步，如果未来把只读权重放到独立高速 ROM 介质后，每步 HBM 读取只剩下水平定值 $K$，靠大 Batch 分摊的传统收益随之消失，且一味拉大并发会显著推高单步耗时与 TTFT（\BookCode{2K} 下并发升到 \BookCode{64} 让 TTFT 从 \BookCode{96 ms} 恶化至 \BookCode{3.29 s}）。
 
-2. \textbf{误区二：长输入切片做分块 Prefill 之后，同一块长下首尾每块的耗时基本一样，且块切得越小越能平滑服务。}
+\begin{enumerate}[start=2]
+\item \textbf{误区二：长输入切片做分块 Prefill 之后，同一块长下首尾每块的耗时基本一样，且块切得越小越能平滑服务。}
 
+\end{enumerate}
 定量排雷：第 8.2.3 节算式表明，同样处理 \BookCode{c = 512} token 新块，由于第 $k$ 块需要回溯读取之前已经积累的 $h$ 个历史上下文，注意力配对公式 $c h + c(c + 1)/2$ 导致 \BookCode{8K} 末块配对数从首块的 \BookCode{13.1 万} 跃升至 \BookCode{406.3 万}（整整 \BookCode{31} 倍），实测主干总耗时由 \BookCode{25.3 ms} 增长近四成至 \BookCode{35.1 ms}。同时，若不顾成本把块切得过小（如把 \BookCode{256} 拆为两份 \BookCode{128}），单层 \BookCode{288 MiB} FFN 权重搬移被迫多读一次翻倍到 \BookCode{576 MiB}，还会碰撞离散 \BookCode{CUDA Graph} 分桶的向上填充浪费。
 
-3. \textbf{误区三：把模型权重或 KV 缓存改成低比特量化，位宽减半体积必然精确减半，且数据变小推理速度一定变快。}
+\begin{enumerate}[start=3]
+\item \textbf{误区三：把模型权重或 KV 缓存改成低比特量化，位宽减半体积必然精确减半，且数据变小推理速度一定变快。}
 
+\end{enumerate}
 定量排雷：由于存在逐组缩放因子与零点元数据，\BookCode{GGML Q2\_K}（名义 \BookCode{2 bit}）的 \BookCode{20 B/组} 元数据占去总容量 \BookCode{24\%}，实际折合每值 \BookCode{2.625 bit}；\BookCode{q4\_0} 实占 \BookCode{4.5 bit}。在端侧 \BookCode{M2 Max}（\BookCode{81.41 GiB} 可用）上仅差 \BookCode{2.16 GiB} 就决定模型能否运行。速度上受制于反量化转换耗时 $T_c$（公式 $\Delta D / \beta - T_c$）：\BookCode{Llama-3.1-8B} 的 \BookCode{FP8} 与 \BookCode{BF16} 直到序列长过 \BookCode{7,000} token 才发生速率反转，\BookCode{2K} 短输入下 \BookCode{FP8} 反而略慢于 \BookCode{BF16}；而更不能忽略的是底层算子精度变差造成的答案失败和高达 \BookCode{2.0 秒} 的重试返工代价。
 
-4. \textbf{误区四：推测解码会改变原大模型概率输出分布导致回答质量变差，且并行草稿或越长草稿永远快过串行短草稿。}
+\begin{enumerate}[start=4]
+\item \textbf{误区四：推测解码会改变原大模型概率输出分布导致回答质量变差，且并行草稿或越长草稿永远快过串行短草稿。}
 
+\end{enumerate}
 定量排雷：第 8.5.1 节已严格证明配合 $\min(1, p/q)$ 验收与 $[p - q]_+$ 残差重采样机制，推测采样边际概率恒等保持与原模型分布 $p(x)$ 完全无偏一致，无论草稿好坏都不损伤质量。可效能上并非“越多越快”或“并行必胜”：若并行草稿缺少互依使得均轮产出由 \BookCode{3} 词降至 \BookCode{2} 词，单字用时就从 \BookCode{9.9 ms} 反弹到 \BookCode{14.9 ms} 而输给串行的 \BookCode{13.5 ms}；而依据边际准则 $\Delta T / \Delta N < T / N$，草稿超出验证桶阈值或步进概率迅速下降时（如 \BookCode{K7 -> K15} 仅仅从 \BookCode{30.58} 略降到 \BookCode{29.43 ms} 且大量无效草稿被丢弃），过度拉长与高并发争抢同样拖慢系统。
 
-5. \textbf{误区五：线上调度只要尽量提高并发数使 GPU 利用率和每秒总产出（Completion Throughput）达最高，就是最优配置。}
+\begin{enumerate}[start=5]
+\item \textbf{误区五：线上调度只要尽量提高并发数使 GPU 利用率和每秒总产出（Completion Throughput）达最高，就是最优配置。}
 
+\end{enumerate}
 定量排雷：衡量商业服务的正确指标是结合质量与按期 SLO 交付的 Goodput（有效吞吐）。实验 \BookCode{8-9} 在 \BookCode{3 秒} 时限约束下给出明确证据：用连续批处理把到达率从 \BookCode{4 req/s} 硬推向 \BookCode{16 req/s} 时，总完成吞吐看似略升（\BookCode{2.33 -> 2.38 req/s}），但排队拥堵使绝大部分答案超出 \BookCode{3 秒} 时限，真正有效的 Goodput 下降 \BookCode{41\%} 至 \BookCode{0.60 req/s}，平均每条合格答案消耗的系统封装总电量也从 \BookCode{652 J} 升至 \BookCode{1,083.7 J}。必须在效用拐点以内启用严格准入控制。
 
 \BookUnnumberedSection{本章小结}
 本章站在单推理实例（单卡或单一不可拆分的紧耦合张量并行组）边界之内，揭示了在底层算子与芯片物理参数既定前提下成倍盘活产能的系统调度逻辑：从单条请求到达、预填充到逐字解码的生命周期与显存守恒公式出发，看清权重复用红利与 KV 线性膨胀之间在批大小 $b_{\text{KV}}$ 处的角色反转；依靠迭代级连续批处理与基于因果矩形几何倒推的分块 Prefill，在不影响在线解码字间流畅度的前提下消除执行槽空转；借用虚拟页表分配（PagedAttention）、基于引用计数和硬件围栏的写时复制与 Radix 前缀树复用，使原本超出单卡容量的 \BookCode{16} 条长上下文请求压入同一张卡的高速缓存内，并明确混合递推快照与长期/短期分层管理法则；在极致压缩侧核算出了分组元数据税、端侧边界、\BookCode{PCIe vs NVLink-C2C} 卸载搬运下界与精度退化引起重试代价的严谨账本；接着以边际分布严密不变的推测采样突破低并发单步出字上限，再将所有技术置于连续排队负载、Goodput 效用拐点与全流程 Amdahl 封顶平面中完成最终决策验证。
 
 至此，在单台推理实例内部能够发掘的系统调度潜力已被基本推至物理上界。可当在线请求规模真正超越单台服务器能够容纳的模型权重、状态体积或吞吐容量，或者哪怕单台机器内部同时跑着的 \BookCode{Prefill}（算力密集、长输入大块吞吐）与 \BookCode{Decode}（带宽密集、低延高频轻量）两大阶段互相干扰难以兼顾时，问题便突破了单实例调度范畴：当一个完整服务实例必须横跨多机拆分部署为各自独立的池化资源池时，应当如何把高算力芯片与高带宽内存芯片分配给各阶段？算子之间跨节点甚至跨越全数据中心转移数以百兆计的 KV 状态时，该如何选定拓扑与容灾策略以防止系统出现拥塞与队列积压？在下一章 [\href{第 9 章：当一个推理实例撑破单机，计算与状态该摆在哪里？揭秘分布式推理.md) 中，我们将把视野拓展到跨机、多实例乃至异构混布的服务集群之上，完整构建大规模分布式推理系统的放置、缓存与容灾蓝图}{ 9 章：当一个推理实例撑破单机，计算与状态该摆在哪里？揭秘分布式推理}
-

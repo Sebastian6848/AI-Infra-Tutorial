@@ -1,0 +1,75 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 403" width="1140" height="403">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<pattern id="hatch-b" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#4385d2" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+<pattern id="hatch-o" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#dd963d" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+<pattern id="hatch-p" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#9174c4" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+<pattern id="hatch-r" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#d1495b" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="18.0" font-size="11.5" font-weight="700" text-anchor="middle" fill="#152a39">CPUAdam 梯度卸载转换路径对比与临界带宽 B* = 147 GB/s</text>
+<rect x="14" y="30" width="326" height="196" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="177.0" y="46" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">96 MiB BF16 -&gt; 192 MiB FP32 两条路径</text>
+
+<text x="26.0" y="58.0" font-size="8.2" font-weight="700" fill="#259b72">路径 1 (PCIe 最优): 先传 BF16 再在 CPU 转换</text>
+<rect x="26.0" y="66.0" width="82.0" height="28.0" rx="4" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.1"/>
+<text x="67.0" y="83.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">GPU: 96 MiB</text>
+<line x1="108.0" y1="80.0" x2="186.0" y2="80.0" stroke="#259b72" stroke-width="1.5" marker-end="url(#arr-g)"/>
+<rect x="124.3" y="67.4" width="45.3" height="10.6" rx="2" fill="#ffffff" fill-opacity="0.88"/>
+<text x="147.0" y="75.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#259b72">传 96 MiB</text>
+<rect x="186.0" y="66.0" width="138.0" height="28.0" rx="4" fill="#259b72" fill-opacity="0.16" stroke="#259b72" stroke-width="1.1"/>
+<text x="255.0" y="79.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#259b72">CPU 转 FP32 (192 MiB)</text>
+<text x="255.0" y="90.0" font-size="7.5" text-anchor="middle" fill="#64748b">PCIe 4.0 总耗时 4.13 ms</text>
+<text x="26.0" y="126.0" font-size="8.2" font-weight="700" fill="#d1495b">路径 2 (C2C 最优): 先在 GPU 转换再传 FP32</text>
+<rect x="26.0" y="134.0" width="108.0" height="44.0" rx="4" fill="#d1495b" fill-opacity="0.14" stroke="#d1495b" stroke-width="1.1"/>
+<text x="80.0" y="150.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#d1495b">GPU: 96+192</text>
+<text x="80.0" y="164.0" font-size="7.8" font-weight="700" text-anchor="middle" fill="#d1495b">峰值 288 MiB</text>
+<line x1="134.0" y1="156.0" x2="212.0" y2="156.0" stroke="#d1495b" stroke-width="1.5" marker-end="url(#arr-r)"/>
+<rect x="147.7" y="142.4" width="50.5" height="10.6" rx="2" fill="#ffffff" fill-opacity="0.88"/>
+<text x="173.0" y="150.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#d1495b">传 192 MiB</text>
+<rect x="212.0" y="138.0" width="112.0" height="34.0" rx="4" fill="#dd963d" fill-opacity="0.16" stroke="#dd963d" stroke-width="1.1"/>
+<text x="268.0" y="153.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#152a39">CPU 收 192 MiB</text>
+<text x="268.0" y="165.0" font-size="7.5" text-anchor="middle" fill="#64748b">PCIe 4.0 总耗时 6.59 ms</text>
+<text x="177.0" y="206.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#152a39">NVLink-C2C (450 GB/s): 路径 1 耗 1.21 ms, 路径 2 仅 0.75 ms</text>
+<rect x="354" y="30" width="312" height="196" rx="6" fill="#dd963d" fill-opacity="0.03" stroke="#dd963d" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="510.0" y="46" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">总耗时随链路带宽 B 变化 (交叉点 B* ≈ 147 GB/s)</text>
+
+<line x1="398.0" y1="186.0" x2="646.0" y2="186.0" stroke="#152a39" stroke-width="1.2"/>
+<line x1="398.0" y1="62.0" x2="398.0" y2="186.0" stroke="#152a39" stroke-width="1.2"/>
+<line x1="398.0" y1="186.0" x2="646.0" y2="186.0" stroke="#cbd5e1" stroke-width="0.7"/>
+<text x="393.0" y="189.0" font-size="7.6" text-anchor="end" fill="#64748b">0</text>
+<line x1="398.0" y1="155.0" x2="646.0" y2="155.0" stroke="#cbd5e1" stroke-width="0.7"/>
+<text x="393.0" y="158.0" font-size="7.6" text-anchor="end" fill="#64748b">2</text>
+<line x1="398.0" y1="124.0" x2="646.0" y2="124.0" stroke="#cbd5e1" stroke-width="0.7"/>
+<text x="393.0" y="127.0" font-size="7.6" text-anchor="end" fill="#64748b">4</text>
+<line x1="398.0" y1="93.0" x2="646.0" y2="93.0" stroke="#cbd5e1" stroke-width="0.7"/>
+<text x="393.0" y="96.0" font-size="7.6" text-anchor="end" fill="#64748b">6</text>
+<line x1="398.0" y1="62.0" x2="646.0" y2="62.0" stroke="#cbd5e1" stroke-width="0.7"/>
+<text x="393.0" y="65.0" font-size="7.6" text-anchor="end" fill="#64748b">8</text>
+<text x="368.0" y="124.0" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">耗时</text>
+<text x="368.0" y="134.0" font-size="7.5" text-anchor="middle" fill="#64748b">(ms)</text>
+<line x1="432.3" y1="62.0" x2="432.3" y2="186.0" stroke="#cbd5e1" stroke-width="0.7"/>
+<text x="432.3" y="198.0" font-size="7.5" text-anchor="middle" fill="#64748b">32</text>
+<line x1="482.8" y1="62.0" x2="482.8" y2="186.0" stroke="#cbd5e1" stroke-width="0.7"/>
+<text x="482.8" y="198.0" font-size="7.5" text-anchor="middle" fill="#64748b">64</text>
+<line x1="543.4" y1="62.0" x2="543.4" y2="186.0" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="543.4" y="198.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">147</text>
+<line x1="625.0" y1="62.0" x2="625.0" y2="186.0" stroke="#cbd5e1" stroke-width="0.7"/>
+<text x="625.0" y="198.0" font-size="7.5" text-anchor="middle" fill="#64748b">450</text>
+<text x="522.0" y="211.0" font-size="8.0" font-weight="600" text-anchor="middle" fill="#152a39">链路有效带宽 B (GB/s, 对数刻度)</text>
+<polyline points="398.0,92.7 404.2,99.1 410.4,104.9 416.6,110.3 422.8,115.2 429.0,119.8 435.2,123.9 441.4,127.7 447.6,131.2 453.8,134.5 460.0,137.4 466.2,140.1 472.4,142.6 478.6,144.9 484.8,147.0 491.0,149.0 497.2,150.7 503.4,152.4 509.6,153.9 515.8,155.3 522.0,156.5 528.2,157.7 534.4,158.7 540.6,159.7 546.8,160.6 553.0,161.5 559.2,162.2 565.4,162.9 571.6,163.5 577.8,164.1 584.0,164.7 590.2,165.2 596.4,165.6 602.6,166.0 608.8,166.4 615.0,166.8 621.2,167.1 627.4,167.4 633.6,167.7 639.8,167.9 646.0,168.2" fill="none" stroke="#259b72" stroke-width="1.8"/>
+<polyline points="398.0,65.1 404.2,65.1 410.4,65.1 416.6,65.1 422.8,70.3 429.0,79.4 435.2,87.7 441.4,95.3 447.6,102.3 453.8,108.8 460.0,114.7 466.2,120.1 472.4,125.1 478.6,129.7 484.8,133.9 491.0,137.8 497.2,141.3 503.4,144.6 509.6,147.6 515.8,150.3 522.0,152.9 528.2,155.2 534.4,157.3 540.6,159.3 546.8,161.1 553.0,162.7 559.2,164.3 565.4,165.6 571.6,166.9 577.8,168.1 584.0,169.2 590.2,170.2 596.4,171.1 602.6,171.9 608.8,172.7 615.0,173.4 621.2,174.0 627.4,174.6 633.6,175.2 639.8,175.7 646.0,176.2" fill="none" stroke="#d1495b" stroke-width="1.8"/>
+<circle cx="543.4" cy="160.1" r="3.5" fill="#dd963d" stroke="#152a39" stroke-width="1"/>
+<rect x="549.4" y="144.3" width="73.0" height="10.8" rx="2" fill="#ffffff" fill-opacity="0.88"/>
+<text x="551.4" y="152.1" font-size="7.8" font-weight="700" fill="#dd963d">B* ≈ 147 GB/s</text>
+<text x="436.3" y="79.9" font-size="7.5" font-weight="600" fill="#d1495b">GPU转换</text>
+<text x="436.3" y="116.0" font-size="7.5" font-weight="600" fill="#259b72">CPU转换</text>
+</g>
+</svg>

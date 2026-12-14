@@ -4,3 +4,5 @@
 /output/
 /Reference/
 /SDD/
+__pycache__/
+*.pyc

@@ -1,0 +1,63 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 386" width="1140" height="386">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+<pattern id="hatch-b" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#4385d2" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+<pattern id="hatch-o" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#dd963d" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+<pattern id="hatch-p" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#9174c4" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+<pattern id="hatch-r" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><line x1="0" y1="0" x2="0" y2="6" stroke="#d1495b" stroke-width="1.4" stroke-opacity="0.45"/></pattern>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="18.0" font-size="11.5" font-weight="700" text-anchor="middle" fill="#152a39">100B token (30 天预算, 40% MFU)：计算需求卡数 vs 显存下限</text>
+<rect x="14" y="30" width="652" height="186" rx="6" fill="#64748b" fill-opacity="0.03" stroke="#64748b" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="340.0" y="46" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">计算受限区间：所需卡数由算力吞吐而非显存容量决定</text>
+
+<line x1="76.0" y1="178.0" x2="636.0" y2="178.0" stroke="#152a39" stroke-width="1.2"/>
+<line x1="76.0" y1="62.0" x2="76.0" y2="178.0" stroke="#152a39" stroke-width="1.2"/>
+<line x1="76.0" y1="178.0" x2="636.0" y2="178.0" stroke="#cbd5e1" stroke-width="0.7"/>
+<text x="70.0" y="181.0" font-size="8.0" text-anchor="end" fill="#64748b">0</text>
+<line x1="76.0" y1="149.0" x2="636.0" y2="149.0" stroke="#cbd5e1" stroke-width="0.7"/>
+<text x="70.0" y="152.0" font-size="8.0" text-anchor="end" fill="#64748b">10</text>
+<line x1="76.0" y1="120.0" x2="636.0" y2="120.0" stroke="#cbd5e1" stroke-width="0.7"/>
+<text x="70.0" y="123.0" font-size="8.0" text-anchor="end" fill="#64748b">20</text>
+<line x1="76.0" y1="91.0" x2="636.0" y2="91.0" stroke="#cbd5e1" stroke-width="0.7"/>
+<text x="70.0" y="94.0" font-size="8.0" text-anchor="end" fill="#64748b">30</text>
+<line x1="76.0" y1="62.0" x2="636.0" y2="62.0" stroke="#cbd5e1" stroke-width="0.7"/>
+<text x="70.0" y="65.0" font-size="8.0" text-anchor="end" fill="#64748b">40</text>
+<text x="30.0" y="120.0" font-size="8.5" font-weight="600" text-anchor="middle" fill="#152a39">卡数</text>
+<rect x="124.0" y="88.1" width="52.0" height="89.9" rx="3" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/>
+<text x="150.0" y="82.1" font-size="8.8" font-weight="700" text-anchor="middle" fill="#4385d2">31 张</text>
+<polygon points="150,155.6 155,160.6 150,165.6 145,160.6" fill="#dd963d" fill-opacity="0.85" stroke="#152a39" stroke-width="0.9"/>
+<rect x="158.0" y="156.0" width="28.0" height="10.6" rx="2" fill="#ffffff" fill-opacity="0.88"/>
+<text x="160.0" y="163.6" font-size="7.6" font-weight="600" fill="#dd963d">显存 6</text>
+<text x="150.0" y="193.0" font-size="8.2" font-weight="600" text-anchor="middle" fill="#152a39">RTX 4090 (24GB)</text>
+<rect x="259.0" y="128.7" width="52.0" height="49.3" rx="3" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/>
+<text x="285.0" y="122.7" font-size="8.8" font-weight="700" text-anchor="middle" fill="#4385d2">17 张</text>
+<polygon points="285,167.2 290,172.2 285,177.2 280,172.2" fill="#dd963d" fill-opacity="0.85" stroke="#152a39" stroke-width="0.9"/>
+<rect x="291.0" y="157.6" width="28.0" height="10.6" rx="2" fill="#ffffff" fill-opacity="0.88"/>
+<text x="293.0" y="165.2" font-size="7.6" font-weight="600" fill="#dd963d">显存 2</text>
+<text x="285.0" y="193.0" font-size="8.2" font-weight="600" text-anchor="middle" fill="#152a39">A100 SXM (80GB)</text>
+<rect x="394.0" y="160.6" width="52.0" height="17.4" rx="3" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/>
+<text x="420.0" y="154.6" font-size="8.8" font-weight="700" text-anchor="middle" fill="#4385d2">6 张</text>
+<polygon points="420,167.2 425,172.2 420,177.2 415,172.2" fill="#dd963d" fill-opacity="0.85" stroke="#152a39" stroke-width="0.9"/>
+<rect x="426.0" y="157.6" width="28.0" height="10.6" rx="2" fill="#ffffff" fill-opacity="0.88"/>
+<text x="428.0" y="165.2" font-size="7.6" font-weight="600" fill="#dd963d">显存 2</text>
+<text x="420.0" y="193.0" font-size="8.2" font-weight="600" text-anchor="middle" fill="#152a39">H100 SXM (80GB)</text>
+<rect x="529.0" y="169.3" width="52.0" height="8.7" rx="3" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/>
+<text x="555.0" y="163.3" font-size="8.8" font-weight="700" text-anchor="middle" fill="#4385d2">3 张</text>
+<polygon points="555,170.1 560,175.1 555,180.1 550,175.1" fill="#dd963d" fill-opacity="0.85" stroke="#152a39" stroke-width="0.9"/>
+<rect x="561.0" y="160.5" width="28.0" height="10.6" rx="2" fill="#ffffff" fill-opacity="0.88"/>
+<text x="563.0" y="168.1" font-size="7.6" font-weight="600" fill="#dd963d">显存 1</text>
+<text x="555.0" y="193.0" font-size="8.2" font-weight="600" text-anchor="middle" fill="#152a39">B200 (192GB)</text>
+<rect x="430.0" y="68.0" width="12.0" height="12.0" rx="4" fill="#4385d2" fill-opacity="0.25" stroke="#4385d2" stroke-width="1.1"/>
+<text x="447.0" y="77.0" font-size="8.0" font-weight="600" fill="#152a39">40% MFU 计算所需卡数</text>
+<polygon points="436,88 442,94 436,100 430,94" fill="#dd963d" fill-opacity="0.85" stroke="#152a39" stroke-width="0.9"/>
+<text x="447.0" y="97.0" font-size="8.0" font-weight="600" fill="#152a39">常驻状态显存下限</text>
+</g>
+</svg>

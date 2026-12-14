@@ -1,0 +1,73 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 396" width="1140" height="396">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="17.0" font-size="11.2" font-weight="700" text-anchor="middle" fill="#152a39">长期带宽不足与跨轮闭环约束：缓冲耗尽斜率 vs 截图 Agent 依赖循环</text>
+<rect x="14" y="28" width="344" height="196" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="186.0" y="43" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">持续带宽不足下的缓冲耗尽 (播 256 vs 收 130 kbit/s)</text>
+
+<line x1="58.0" y1="194.0" x2="336.0" y2="194.0" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="53.0" y="197.0" font-size="7.5" text-anchor="end" fill="#64748b">0</text>
+<line x1="58.0" y1="153.4" x2="336.0" y2="153.4" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="53.0" y="156.4" font-size="7.5" text-anchor="end" fill="#64748b">10</text>
+<line x1="58.0" y1="112.8" x2="336.0" y2="112.8" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="53.0" y="115.8" font-size="7.5" text-anchor="end" fill="#64748b">20</text>
+<line x1="58.0" y1="72.2" x2="336.0" y2="72.2" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="53.0" y="75.2" font-size="7.5" text-anchor="end" fill="#64748b">30</text>
+<text x="24.0" y="126.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#152a39">待播量</text>
+<text x="24.0" y="136.0" font-size="7.5" text-anchor="middle" fill="#64748b">(kbit)</text>
+<line x1="58.0" y1="56.0" x2="58.0" y2="194.0" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="58.0" y="206.0" font-size="7.5" text-anchor="middle" fill="#64748b">0</text>
+<line x1="119.8" y1="56.0" x2="119.8" y2="194.0" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="119.8" y="206.0" font-size="7.5" text-anchor="middle" fill="#64748b">60</text>
+<line x1="183.6" y1="56.0" x2="183.6" y2="194.0" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="183.6" y="206.0" font-size="7.5" text-anchor="middle" fill="#64748b">122</text>
+<line x1="243.3" y1="56.0" x2="243.3" y2="194.0" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="243.3" y="206.0" font-size="7.5" text-anchor="middle" fill="#64748b">180</text>
+<line x1="309.2" y1="56.0" x2="309.2" y2="194.0" stroke="#cbd5e1" stroke-width="0.7" stroke-dasharray="3 2"/>
+<text x="309.2" y="206.0" font-size="7.5" text-anchor="middle" fill="#64748b">244</text>
+<text x="197.0" y="217.0" font-size="7.7" font-weight="600" text-anchor="middle" fill="#152a39">播放开始后的时间 (ms)</text>
+<line x1="58.0" y1="194.0" x2="336.0" y2="194.0" stroke="#152a39" stroke-width="1.0"/>
+<line x1="58.0" y1="56.0" x2="58.0" y2="194.0" stroke="#152a39" stroke-width="1.0"/>
+<line x1="58.0" y1="131.7" x2="183.5" y2="194.0" stroke="#dd963d" stroke-width="2.0"/>
+<circle cx="183.5" cy="194.0" r="3.2" fill="#dd963d" stroke="#ffffff" stroke-width="0.9"/>
+<rect x="122.9" y="144.3" width="109.9" height="10.1" rx="2" fill="#ffffff" fill-opacity="0.90"/>
+<text x="124.9" y="151.4" font-size="7.6" font-weight="600" fill="#dd963d">初始 60 ms -&gt; 0.12 s 耗尽</text>
+<line x1="58.0" y1="69.3" x2="309.0" y2="194.0" stroke="#4385d2" stroke-width="2.0"/>
+<circle cx="309.0" cy="194.0" r="3.2" fill="#4385d2" stroke="#ffffff" stroke-width="0.9"/>
+<rect x="179.6" y="99.6" width="114.4" height="10.1" rx="2" fill="#ffffff" fill-opacity="0.90"/>
+<text x="181.6" y="106.7" font-size="7.6" font-weight="600" fill="#4385d2">初始 120 ms -&gt; 0.24 s 耗尽</text>
+<rect x="207.7" y="71.3" width="102.1" height="10.0" rx="2" fill="#ffffff" fill-opacity="0.90"/>
+<text x="258.8" y="78.3" font-size="7.5" font-weight="700" text-anchor="middle" fill="#d1495b">下降斜率同为 -126 kbit/s</text>
+<rect x="370" y="28" width="296" height="196" rx="6" fill="#9174c4" fill-opacity="0.03" stroke="#9174c4" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="518.0" y="43" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">Computer Use 截图 Agent 跨轮串行闭环 (3.5 s/轮)</text>
+
+<rect x="390.0" y="66.0" width="98.0" height="40.0" rx="4" fill="#9174c4" fill-opacity="0.14" stroke="#9174c4" stroke-width="1.1"/>
+<text x="439.0" y="83.0" font-size="8.2" font-weight="700" text-anchor="middle" fill="#9174c4">1. 截取界面 v</text>
+<text x="439.0" y="97.0" font-size="7.5" text-anchor="middle" fill="#152a39">0.8 MB 截图</text>
+<rect x="534.0" y="66.0" width="114.0" height="40.0" rx="4" fill="#4385d2" fill-opacity="0.14" stroke="#4385d2" stroke-width="1.1"/>
+<text x="591.0" y="83.0" font-size="8.2" font-weight="700" text-anchor="middle" fill="#4385d2">2. 上传与模型判断</text>
+<text x="591.0" y="97.0" font-size="7.5" text-anchor="middle" fill="#152a39">1.0+0.2+2.0 = 3.2 s</text>
+<rect x="534.0" y="146.0" width="114.0" height="40.0" rx="4" fill="#dd963d" fill-opacity="0.14" stroke="#dd963d" stroke-width="1.1"/>
+<text x="591.0" y="163.0" font-size="8.2" font-weight="700" text-anchor="middle" fill="#dd963d">3. 终端执行点击</text>
+<text x="591.0" y="177.0" font-size="7.5" text-anchor="middle" fill="#152a39">局部界面发生变更</text>
+<rect x="390.0" y="146.0" width="98.0" height="40.0" rx="4" fill="#259b72" fill-opacity="0.14" stroke="#259b72" stroke-width="1.1"/>
+<text x="439.0" y="163.0" font-size="8.2" font-weight="700" text-anchor="middle" fill="#259b72">4. 界面更新 v+1</text>
+<text x="439.0" y="177.0" font-size="7.5" text-anchor="middle" fill="#152a39">观测交互 0.3 s</text>
+<line x1="488.0" y1="86.0" x2="534.0" y2="86.0" stroke="#4385d2" stroke-width="1.5" marker-end="url(#arr-b)"/>
+<line x1="591.0" y1="106.0" x2="591.0" y2="146.0" stroke="#dd963d" stroke-width="1.5" marker-end="url(#arr-o)"/>
+<line x1="534.0" y1="166.0" x2="488.0" y2="166.0" stroke="#259b72" stroke-width="1.5" marker-end="url(#arr-g)"/>
+<line x1="439.0" y1="146.0" x2="439.0" y2="106.0" stroke="#d1495b" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#arr-r)"/>
+<rect x="471.4" y="118.9" width="89.3" height="10.1" rx="2" fill="#ffffff" fill-opacity="0.90"/>
+<text x="516.0" y="126.0" font-size="7.6" font-weight="700" text-anchor="middle" fill="#d1495b">更新完成后才能截下一轮</text>
+<text x="518.0" y="211.0" font-size="7.7" font-weight="600" text-anchor="middle" fill="#152a39">30 轮串行累积 = 105 s (难以跨轮重叠)</text>
+</g>
+</svg>

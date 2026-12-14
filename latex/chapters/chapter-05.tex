@@ -765,7 +765,6 @@ vLLM 在 2024 年 9 月发布 v0.6.0 前后的对比，是这一规律的真实�
 逐步核算：
 \begin{enumerate}
 \item 小输入场景（\BookCode{[256, 4096]} BF16，$X_{\text{in}} = 2\text{ MiB}$）：总读写 $4\text{ MiB} = 4,194,304\text{ bytes}$，复制耗时：
-\end{enumerate}
 
 \[
 T_{\text{copy, 2M}} = \frac{4,194,304}{1.792 \times 10^{12}} \approx 2.34\text{ }\mu\text{s}
@@ -773,7 +772,7 @@ T_{\text{copy, 2M}} = \frac{4,194,304}{1.792 \times 10^{12}} \approx 2.34\text{ 
 
 总耗时 $5 + 2.34 + 20 = 27.34\text{ }\mu\text{s}$，比普通提交净省 12.66 $\mu$s。
 
-2. 大输入场景（\BookCode{[2048, 4096]} BF16，$X_{\text{in}} = 16\text{ MiB}$）：总读写 $32\text{ MiB} = 33,554,432\text{ bytes}$，复制耗时：
+\item 大输入场景（\BookCode{[2048, 4096]} BF16，$X_{\text{in}} = 16\text{ MiB}$）：总读写 $32\text{ MiB} = 33,554,432\text{ bytes}$，复制耗时：
 
 \[
 T_{\text{copy, 16M}} = \frac{33,554,432}{1.792 \times 10^{12}} \approx 18.72\text{ }\mu\text{s}
@@ -781,13 +780,14 @@ T_{\text{copy, 16M}} = \frac{33,554,432}{1.792 \times 10^{12}} \approx 18.72\tex
 
 总耗时升至 $5 + 18.72 + 20 = 43.72\text{ }\mu\text{s}$，反而比普通提交慢 3.72 $\mu$s。
 
-3. 精确临界体积：令 $2 X_{\text{in}} / R < 15\text{ }\mu\text{s}$，得：
+\item 精确临界体积：令 $2 X_{\text{in}} / R < 15\text{ }\mu\text{s}$，得：
 
 \[
 X_{\text{in}}^* = \frac{15 \times 10^{-6}\text{ s} \times 1.792 \times 10^{12}\text{ bytes/s}}{2} = 13,440,000\text{ bytes} \approx 12.82\text{ MiB}
 \]
 
 因此捕获计算图时应尽量从张量较窄的边界切入，或让上游算子直接将结果就地写入固定图缓冲 \BookCode{G}。
+\end{enumerate}
 \end{BookExample}
 
 复用“规划结果”的另一项核心实践是 Plan 与 Run 分离。推理算子库 FlashInfer 注意到，同一步推理中模型的 36 层共享完全相同的请求长度与 PagedAttention KV 页表位置：如果每层都重新根据请求长度划分任务块、选择内核、分配工作区并把元数据传给 GPU，相当于重复做 36 次相同的规划工作。把生成执行计划的 \BookCode{plan()} 提到层循环外只做一次，层内仅调用兼容 CUDA Graph 的 \BookCode{run()}，本书在 RTX PRO 6000 上的两组对比实验显示，36 层注意力耗时从约 2.0 ms、2.4 ms 分别降至 0.72 ms、0.75 ms，H2D 元数据复制从 144 次锐减到 4 次，设备端实际执行的 Kernel 数量则保持不变（务必注意一旦下一轮请求长度发生变化就必须重新 \BookCode{plan()}，否则按旧长度计算会出错）。

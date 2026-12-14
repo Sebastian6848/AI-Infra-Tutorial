@@ -26,7 +26,7 @@
 \tracinglostchars=3
 
 \definecolor{BookBlue}{HTML}{1E3A6B}
-\hypersetup{colorlinks=true,linkcolor=BookBlue,urlcolor=BookBlue,bookmarksdepth=2}
+\hypersetup{colorlinks=true,linkcolor=BookBlue,urlcolor=BookBlue,bookmarksdepth=2,bookmarksnumbered=true}
 \urlstyle{same}
 \ctexset{
   chapter = {
@@ -65,7 +65,12 @@
 \widowpenalty=4500
 \displaywidowpenalty=3000
 \allowdisplaybreaks[1]
-\setlist{nosep,topsep=3pt,leftmargin=2em,itemsep=2pt}
+% Hanging indentation applies to every line and follows the semantic list depth.
+\setlist{topsep=5pt plus 1pt,partopsep=0pt,itemsep=3pt plus 1pt,
+  parsep=2pt,listparindent=0pt,labelsep=.6em,leftmargin=2\ccwd}
+\setlist[itemize]{label=\textcolor{BookBlue}{\textbullet}}
+\setlist[enumerate,1]{label=\arabic*.,ref=\arabic*}
+\setlist[enumerate,2]{label=(\arabic*),ref=\theenumi.\arabic*}
 
 \pagestyle{fancy}
 \fancyhf{}

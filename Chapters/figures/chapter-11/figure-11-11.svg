@@ -1,0 +1,60 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 403" width="1140" height="403">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="18.0" font-size="11.5" font-weight="700" text-anchor="middle" fill="#152a39">流式验证提交时序与 DSec CUDA 性能验证后端架构</text>
+<rect x="14" y="30" width="326" height="196" rx="6" fill="#4385d2" fill-opacity="0.03" stroke="#4385d2" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="177.0" y="46" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">样本到达 (0/10/20 s) 提交时机差 20 s</text>
+
+<text x="24.0" y="78.0" font-size="7.8" font-weight="700" fill="#259b72">流式提交</text>
+<text x="24.0" y="90.0" font-size="7.5" fill="#259b72">(30 s 完)</text>
+<rect x="75.0" y="70.0" width="45.3" height="18.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.1"/>
+<text x="97.7" y="82.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">样1</text>
+<rect x="122.3" y="70.0" width="45.3" height="18.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.1"/>
+<text x="145.0" y="82.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">样2</text>
+<rect x="169.6" y="70.0" width="45.3" height="18.0" rx="2" fill="#259b72" fill-opacity="0.22" stroke="#259b72" stroke-width="1.1"/>
+<text x="192.3" y="82.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">样3</text>
+<text x="24.0" y="126.0" font-size="7.8" font-weight="700" fill="#d1495b">凑批提交</text>
+<text x="24.0" y="138.0" font-size="7.5" fill="#d1495b">(50 s 完)</text>
+<rect x="74.0" y="118.0" width="94.6" height="18.0" rx="2" fill="#64748b" fill-opacity="0.08" stroke="#64748b" stroke-width="1.0" stroke-dasharray="2 2"/>
+<text x="121.3" y="130.0" font-size="7.5" text-anchor="middle" fill="#64748b">干等至第 20 s</text>
+<rect x="169.6" y="118.0" width="45.3" height="18.0" rx="2" fill="#d1495b" fill-opacity="0.22" stroke="#d1495b" stroke-width="1.1"/>
+<text x="192.3" y="130.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#d1495b">样1</text>
+<rect x="216.9" y="118.0" width="45.3" height="18.0" rx="2" fill="#d1495b" fill-opacity="0.22" stroke="#d1495b" stroke-width="1.1"/>
+<text x="239.6" y="130.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#d1495b">样2</text>
+<rect x="264.2" y="118.0" width="45.3" height="18.0" rx="2" fill="#d1495b" fill-opacity="0.22" stroke="#d1495b" stroke-width="1.1"/>
+<text x="286.9" y="130.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#d1495b">样3</text>
+<text x="74.0" y="156.0" font-size="7.5" text-anchor="middle" fill="#64748b">0s</text>
+<text x="121.3" y="156.0" font-size="7.5" text-anchor="middle" fill="#64748b">10s</text>
+<text x="168.6" y="156.0" font-size="7.5" text-anchor="middle" fill="#64748b">20s</text>
+<text x="215.9" y="156.0" font-size="7.5" text-anchor="middle" fill="#64748b">30s</text>
+<text x="263.2" y="156.0" font-size="7.5" text-anchor="middle" fill="#64748b">40s</text>
+<text x="310.5" y="156.0" font-size="7.5" text-anchor="middle" fill="#64748b">50s</text>
+<rect x="26.0" y="170.0" width="302.0" height="44.0" rx="4" fill="#dd963d" fill-opacity="0.1" stroke="#dd963d" stroke-width="1.1"/>
+<text x="177.0" y="186.0" font-size="7.6" font-weight="600" text-anchor="middle" fill="#152a39">DistRS 长尾估计: 9 条 1 s + 1 条 100 s</text>
+<text x="177.0" y="202.0" font-size="7.5" font-weight="700" text-anchor="middle" fill="#dd963d">已跑 10 s 未完 -&gt; E[S-e|S&gt;10] = 90 s (非 0.9 s)</text>
+<rect x="354" y="30" width="312" height="196" rx="6" fill="#9174c4" fill-opacity="0.03" stroke="#9174c4" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="510.0" y="46" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">DSec CUDA 性能验证三层解耦后端</text>
+
+<rect x="370.0" y="60.0" width="124.0" height="52.0" rx="4" fill="#4385d2" fill-opacity="0.16" stroke="#4385d2" stroke-width="1.1"/>
+<text x="432.0" y="82.0" font-size="8.2" font-weight="700" text-anchor="middle" fill="#4385d2">CPU 编译池</text>
+<text x="432.0" y="97.0" font-size="7.5" text-anchor="middle" fill="#152a39">先编译, 不占 GPU</text>
+<line x1="494.0" y1="86.0" x2="530.0" y2="86.0" stroke="#152a39" stroke-width="1.3" marker-end="url(#arr-k)"/>
+<rect x="530.0" y="60.0" width="122.0" height="52.0" rx="4" fill="#9174c4" fill-opacity="0.16" stroke="#9174c4" stroke-width="1.1"/>
+<text x="591.0" y="82.0" font-size="8.2" font-weight="700" text-anchor="middle" fill="#9174c4">预热 Python 池</text>
+<text x="591.0" y="97.0" font-size="7.5" text-anchor="middle" fill="#152a39">已导库, 零启动等</text>
+<line x1="591.0" y1="112.0" x2="591.0" y2="138.0" stroke="#152a39" stroke-width="1.3" marker-end="url(#arr-k)"/>
+<rect x="370.0" y="138.0" width="282.0" height="52.0" rx="4" fill="#259b72" fill-opacity="0.14" stroke="#259b72" stroke-width="1.1"/>
+<text x="511.0" y="156.0" font-size="8.2" font-weight="700" text-anchor="middle" fill="#259b72">NVIDIA MIG 硬件隔离实例</text>
+<text x="511.0" y="172.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#152a39">并发核函数测量互不干扰 | 超时必杀子进程 (0.8 ms)</text>
+<text x="510.0" y="212.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#d1495b">若仅返回超时而不杀后台线程: 竞争持续 130 ms</text>
+</g>
+</svg>

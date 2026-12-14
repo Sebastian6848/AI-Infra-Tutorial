@@ -1,0 +1,54 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-weight="400" fill="currentColor" style="color:#152a39" viewBox="0 0 1140 420" width="1140" height="420">
+<defs>
+<marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#152a39"/></marker>
+<marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b"/></marker>
+<marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4385d2"/></marker>
+<marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#259b72"/></marker>
+<marker id="arr-o" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dd963d"/></marker>
+<marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d1495b"/></marker>
+<marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9174c4"/></marker>
+</defs>
+<g transform="scale(1.6764705882352942)">
+<text x="340.0" y="18.0" font-size="11.5" font-weight="700" text-anchor="middle" fill="#152a39">SpecBox 预测提前准备时序对比 (准备 P=2 s, 准确率 h=0.75)</text>
+<rect x="14" y="30" width="652" height="206" rx="6" fill="#64748b" fill-opacity="0.03" stroke="#64748b" stroke-opacity="0.40" stroke-width="1.1"/>
+<text x="340.0" y="46" font-size="9.2" font-weight="700" text-anchor="middle" fill="#152a39">虚线标出第 4 s 工具调用到达时刻：过早准备增加空闲内存占用</text>
+
+<line x1="455.2" y1="56.0" x2="455.2" y2="206.0" stroke="#d1495b" stroke-width="1.3" stroke-dasharray="4 3"/>
+<rect x="426.7" y="56.2" width="57.0" height="10.8" rx="2" fill="#ffffff" fill-opacity="0.88"/>
+<text x="455.2" y="64.0" font-size="7.8" font-weight="700" text-anchor="middle" fill="#d1495b">第 4 s 调用到达</text>
+<text x="24.0" y="87.0" font-size="7.8" font-weight="600" fill="#152a39">1. 按需创建 (等 2 s)</text>
+<rect x="456.2" y="74.0" width="142.6" height="18.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/>
+<text x="527.5" y="86.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">准备 2 s</text>
+<text x="603.5" y="87.0" font-size="7.5" font-weight="600" fill="#64748b">平均等 2.0 s</text>
+<text x="24.0" y="113.0" font-size="7.8" font-weight="600" fill="#152a39">2. 提前 1 s 命中</text>
+<rect x="383.9" y="100.0" width="142.6" height="18.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/>
+<text x="455.2" y="112.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">准备 2 s (等 1 s)</text>
+<text x="603.5" y="113.0" font-size="7.5" font-weight="600" fill="#64748b">平均等 1.25 s</text>
+<text x="24.0" y="139.0" font-size="7.8" font-weight="600" fill="#152a39">3. 提前 2 s 命中 (最优)</text>
+<rect x="311.6" y="126.0" width="142.6" height="18.0" rx="2" fill="#259b72" fill-opacity="0.24" stroke="#259b72" stroke-width="1.1"/>
+<text x="382.9" y="138.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#259b72">恰好第 4 s 就绪</text>
+<text x="603.5" y="139.0" font-size="7.5" font-weight="600" fill="#64748b">平均等 0.5 s</text>
+<text x="24.0" y="165.0" font-size="7.8" font-weight="600" fill="#152a39">4. 提前 3 s 命中 (过早)</text>
+<rect x="239.3" y="152.0" width="142.6" height="18.0" rx="2" fill="#4385d2" fill-opacity="0.22" stroke="#4385d2" stroke-width="1.1"/>
+<text x="310.6" y="164.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#4385d2">准备 2 s</text>
+<rect x="383.9" y="152.0" width="70.3" height="18.0" rx="2" fill="#dd963d" fill-opacity="0.28" stroke="#dd963d" stroke-width="1.1"/>
+<text x="419.1" y="164.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#dd963d">空等 1 s</text>
+<text x="603.5" y="165.0" font-size="7.5" font-weight="600" fill="#64748b">多占 1.5 GiB·s</text>
+<text x="24.0" y="191.0" font-size="7.8" font-weight="600" fill="#152a39">5. 提前 2 s 猜错取消</text>
+<rect x="311.6" y="178.0" width="142.6" height="18.0" rx="2" fill="#64748b" fill-opacity="0.16" stroke="#64748b" stroke-width="1.1"/>
+<text x="382.9" y="190.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#64748b">误选取消</text>
+<rect x="456.2" y="178.0" width="142.6" height="18.0" rx="2" fill="#d1495b" fill-opacity="0.22" stroke="#d1495b" stroke-width="1.1"/>
+<text x="527.5" y="190.0" font-size="7.5" font-weight="600" text-anchor="middle" fill="#d1495b">重建 2 s</text>
+<text x="603.5" y="191.0" font-size="7.5" font-weight="600" fill="#64748b">回退按需</text>
+<line x1="166.0" y1="208.0" x2="636.0" y2="208.0" stroke="#152a39" stroke-width="1.0"/>
+<text x="166.0" y="220.0" font-size="7.5" text-anchor="middle" fill="#64748b">0s</text>
+<text x="238.3" y="220.0" font-size="7.5" text-anchor="middle" fill="#64748b">1s</text>
+<text x="310.6" y="220.0" font-size="7.5" text-anchor="middle" fill="#64748b">2s</text>
+<text x="382.9" y="220.0" font-size="7.5" text-anchor="middle" fill="#64748b">3s</text>
+<text x="455.2" y="220.0" font-size="7.5" text-anchor="middle" fill="#64748b">4s</text>
+<text x="527.5" y="220.0" font-size="7.5" text-anchor="middle" fill="#64748b">5s</text>
+<text x="599.8" y="220.0" font-size="7.5" text-anchor="middle" fill="#64748b">6s</text>
+<text x="401.0" y="231.0" font-size="7.8" font-weight="600" text-anchor="middle" fill="#152a39">预期等待 E[W] = P - h·min(P, L)</text>
+</g>
+</svg>
